@@ -1,0 +1,183 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Public multiplayer avatar and world state for a Mahigo MyLife player (strictly non-PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the player."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Player display name."
+        },
+        "country": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Player country or region in Mahigo Internationals."
+        },
+        "miiName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Mii character name."
+        },
+        "miiStoreData": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 512,
+          "description": "Base64 or Hex Mii StoreData string."
+        },
+        "miiSourceId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "NNID, Pretendo ID, CMOC, or preset label."
+        },
+        "shirtColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "maxLength": 7
+        },
+        "pantsColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "maxLength": 7
+        },
+        "outfitId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "accessoryId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "azureCoins": {
+          "type": "number",
+          "description": "Player balance of Azure Coins."
+        },
+        "ownedBuildings": {
+          "type": "array",
+          "description": "IDs of buildings and apartments owned by the player (max 12)."
+        },
+        "inventory": {
+          "type": "array",
+          "description": "IDs of purchased items from Shwapno, Artisan, and Tilottoma (max 40)."
+        },
+        "lastX": { "type": "number" },
+        "lastY": { "type": "number" },
+        "lastZ": { "type": "number" },
+        "lastYaw": { "type": "number" },
+        "expression": { "type": "number" },
+        "peerId": {
+          "type": "string",
+          "maxLength": 96
+        },
+        "online": { "type": "boolean" },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "country",
+        "miiName",
+        "miiStoreData",
+        "shirtColor",
+        "pantsColor",
+        "azureCoins",
+        "ownedBuildings",
+        "inventory",
+        "online",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Social chat message sent in Mahigo MyLife.",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "country": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["plaza", "global", "friends"],
+          "maxLength": 16
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorUid",
+        "authorName",
+        "country",
+        "channel",
+        "text",
+        "createdAt"
+      ]
+    },
+    "PrivateAccount": {
+      "title": "PrivateAccount",
+      "description": "Isolated private user metadata (email, settings).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/players/{playerId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Public multiplayer cloud player directory and avatar persistence."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateAccount" },
+      "description": "Strictly owner-only private PII account settings."
+    },
+    "/chat_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Cloud-synced social chat messages."
+    }
+  }
+}

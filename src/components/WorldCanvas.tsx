@@ -1,0 +1,858 @@
+import React, { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { resolveAutoExpression } from '../game/expressions';
+import type {
+  CameraPOV,
+  GameScreenState,
+  PlayerAvatarConfig,
+  RemotePlayerState,
+  WorldZone,
+} from '../game/types';
+import {
+  findNearestInteractable,
+  getSpawnForZone,
+  resolveMovement,
+  type InteractTarget,
+} from '../game/worldData';
+import { switchAudio } from '../audio/switchAudio';
+import { createCharacterRig, createFirstPersonArm, type CharacterRig } from '../three/characterRig';
+import { createAmbientToonSkyDome } from '../three/toonMaterials';
+import { buildMahigoWorld } from '../three/worldBuilder';
+import { localFflRuntime } from '../three/miiHeadLoader';
+
+export interface MobileInputState {
+  moveX: number; // -1..1
+  moveY: number; // -1..1
+  sprint: boolean;
+}
+
+export interface WorldCanvasHandle {
+  enterZone: (zone: WorldZone) => void;
+  triggerInteract: () => void;
+  triggerJump: () => void;
+  triggerEmote: (emote: 'love' | 'wink' | 'money' | 'cheeky') => void;
+  loadLocalFflResource: (buffer: ArrayBuffer) => Promise<boolean>;
+  requestPointerLock: () => void;
+  getPlayerPosition: () => { x: number; y: number; z: number; yaw: number };
+}
+
+interface WorldCanvasProps {
+  screenState: GameScreenState;
+  pov: CameraPOV;
+  zone: WorldZone;
+  avatar: PlayerAvatarConfig;
+  manualExpression: number | null;
+  remotePlayers: RemotePlayerState[];
+  mobileInputRef: React.MutableRefObject<MobileInputState>;
+  worldHandleRef: React.MutableRefObject<WorldCanvasHandle | null>;
+  onCoinCollected: (amount: number) => void;
+  onInteractTargetChange: (target: InteractTarget | null) => void;
+  onZoneChange: (nextZone: WorldZone) => void;
+  onTalkNpc: (npcId: string) => void;
+  onActiveExpressionChange: (exp: number) => void;
+  onPointerLockChange: (locked: boolean) => void;
+  onMiiSourceResolved: (source: 'ffl-wasm' | 'arian-glb' | 'procedural-fallback') => void;
+  onTogglePov: () => void;
+  onStateBroadcast: (state: {
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    expression: number;
+    zone: WorldZone;
+    isMoving: boolean;
+    isSprinting: boolean;
+    isJumping: boolean;
+  }) => void;
+}
+
+// Reusable scratch vectors (zero GC in render loop)
+const _camGoal = new THREE.Vector3();
+const _lookGoal = new THREE.Vector3();
+const _currentLook = new THREE.Vector3();
+
+export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+
+  // Store reactive props in refs so WebGLRenderer mounts ONCE and never resets
+  const propsRef = useRef(props);
+  propsRef.current = props;
+
+  const avatarKeyRef = useRef('');
+  const localRigRef = useRef<CharacterRig | null>(null);
+  const fpsArmRef = useRef<ReturnType<typeof createFirstPersonArm> | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const sceneZoneSetterRef = useRef<((zone: WorldZone) => void) | null>(null);
+
+  // Reload local Mii head & outfit whenever avatar config changes
+  useEffect(() => {
+    const rig = localRigRef.current;
+    if (!rig) return;
+    rig.updateAppearance({
+      shirtColor: props.avatar.shirtColor,
+      pantsColor: props.avatar.pantsColor,
+      accessoryId: props.avatar.accessoryId,
+    });
+    fpsArmRef.current?.updateColor(props.avatar.shirtColor);
+
+    const headKey = `${props.avatar.miiStoreData}|${props.avatar.shaderType}|${props.avatar.texResolution}`;
+    if (headKey !== avatarKeyRef.current) {
+      avatarKeyRef.current = headKey;
+      void rig
+        .setHeadFromOptions({
+          storeData: props.avatar.miiStoreData,
+          shaderType: props.avatar.shaderType,
+          texResolution: props.avatar.texResolution,
+        })
+        .then((src) => propsRef.current.onMiiSourceResolved(src));
+    }
+  }, [props.avatar]);
+
+  // Sync zone visibility when React zone state changes
+  useEffect(() => {
+    sceneZoneSetterRef.current?.(props.zone);
+  }, [props.zone]);
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const isSoftwareGl = (() => {
+      const probe = document.createElement('canvas');
+      const gl = probe.getContext('webgl2');
+      if (!gl) return true;
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+      const gpu = String(gl.getParameter(param));
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    })();
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !isSoftwareGl,
+      powerPreference: 'high-performance',
+    });
+    rendererRef.current = renderer;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#ccebff');
+    scene.fog = new THREE.Fog('#ccebff', 45, 145);
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmremGenerator.dispose();
+
+    const camera = new THREE.PerspectiveCamera(
+      68,
+      (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
+      0.1,
+      280,
+    );
+    scene.add(camera);
+
+    // Ambient Toon Sky Dome
+    const skyDome = createAmbientToonSkyDome();
+    scene.add(skyDome.mesh);
+
+    // Balanced 3-point warm/cool lighting rig
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x86efac, 0.95);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff4d6, 1.55);
+    keyLight.position.set(28, 42, 24);
+    keyLight.castShadow = !isSoftwareGl;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.left = -40;
+    keyLight.shadow.camera.right = 40;
+    keyLight.shadow.camera.top = 40;
+    keyLight.shadow.camera.bottom = -40;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.normalBias = 0.02;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.55);
+    rimLight.position.set(-22, 18, -28);
+    scene.add(rimLight);
+
+    // Build Mahigo Internationals World & Functional 3D Interiors
+    const world = buildMahigoWorld(renderer);
+    scene.add(world.plazaGroup);
+    scene.add(world.interiorGroup);
+    sceneZoneSetterRef.current = (z: WorldZone) => {
+      world.setInteriorZone(z);
+      skyDome.mesh.visible = z === 'plaza';
+      if (z === 'plaza') {
+        scene.fog = new THREE.Fog('#ccebff', 45, 145);
+        scene.background = new THREE.Color('#ccebff');
+      } else {
+        scene.fog = null;
+        scene.background = new THREE.Color('#1e293b');
+      }
+    };
+
+    // Build Local Player Articulated 3D Rig + Neck-Mounted Real Mii Head
+    const initialAvatar = propsRef.current.avatar;
+    const localRig = createCharacterRig({
+      shirtColor: initialAvatar.shirtColor,
+      pantsColor: initialAvatar.pantsColor,
+      accessoryId: initialAvatar.accessoryId,
+    });
+    localRigRef.current = localRig;
+    const initSpawn = getSpawnForZone(propsRef.current.zone);
+    localRig.root.position.set(initSpawn.x, initSpawn.y, initSpawn.z);
+    scene.add(localRig.root);
+
+    avatarKeyRef.current = `${initialAvatar.miiStoreData}|${initialAvatar.shaderType}|${initialAvatar.texResolution}`;
+    void localRig
+      .setHeadFromOptions({
+        storeData: initialAvatar.miiStoreData,
+        shaderType: initialAvatar.shaderType,
+        texResolution: initialAvatar.texResolution,
+      })
+      .then((src) => propsRef.current.onMiiSourceResolved(src));
+
+    // Minecraft-style 1st-person viewmodel arm
+    const fpsArm = createFirstPersonArm(initialAvatar.shirtColor);
+    fpsArmRef.current = fpsArm;
+    camera.add(fpsArm.group);
+    fpsArm.group.visible = false;
+
+    // Remote Multiplayer Player Rigs
+    const remoteRigs = new Map<
+      string,
+      { rig: CharacterRig; storeData: string; x: number; y: number; z: number; yaw: number }
+    >();
+
+    // Mutable simulation state (decoupled from React 60Hz)
+    const sim = {
+      x: initSpawn.x,
+      y: initSpawn.y,
+      z: initSpawn.z,
+      vy: 0,
+      yaw: initSpawn.yaw,
+      pitch: 0.08,
+      isGrounded: true,
+      coyoteTimer: 0,
+      jumpBufferTimer: 0,
+      squashY: 1,
+      sitting: false,
+      activeEmote: null as 'love' | 'wink' | 'money' | 'cheeky' | null,
+      emoteTimer: 0,
+      armSwingTimer: 0,
+      blinkTimer: 3.4,
+      isBlinking: false,
+      lastExpression: -1,
+      lastInteractKey: '',
+      lastHudSync: 0,
+      lastNetSync: 0,
+      draggingLook: false,
+      lastPointerX: 0,
+      lastPointerY: 0,
+    };
+
+    const keys = new Set<string>();
+    let jumpQueued = false;
+
+    const enterZone = (nextZone: WorldZone) => {
+      const prevZone = propsRef.current.zone;
+      const sp = getSpawnForZone(nextZone, prevZone);
+      sim.x = sp.x;
+      sim.y = sp.y;
+      sim.z = sp.z;
+      sim.vy = 0;
+      sim.yaw = sp.yaw;
+      sim.sitting = false;
+      sim.isGrounded = true;
+      localRig.root.position.set(sim.x, sim.y, sim.z);
+      switchAudio.playDoorTransition();
+      propsRef.current.onZoneChange(nextZone);
+    };
+
+    const triggerInteract = () => {
+      if (propsRef.current.screenState !== 'playing') return;
+      sim.armSwingTimer = 0.22;
+      const target = findNearestInteractable(sim.x, sim.z, propsRef.current.zone);
+      if (!target) return;
+
+      if (target.type === 'enter_building') {
+        enterZone(target.building.zone);
+      } else if (target.type === 'exit_building') {
+        enterZone('plaza');
+      } else if (target.type === 'talk_npc') {
+        switchAudio.playInteractChime();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock?.();
+        }
+        propsRef.current.onTalkNpc(target.npc.id);
+      } else if (target.type === 'toggle_lamp') {
+        switchAudio.playUiClick();
+        world.toggleRoomLamp();
+      } else if (target.type === 'sit_sofa') {
+        switchAudio.playUiClick();
+        sim.sitting = !sim.sitting;
+        if (sim.sitting) {
+          sim.x = -2.5;
+          sim.z = -3.4;
+          sim.yaw = Math.PI;
+        }
+      }
+    };
+
+    const triggerJump = () => {
+      if (propsRef.current.screenState !== 'playing') return;
+      jumpQueued = true;
+      sim.jumpBufferTimer = 0.12;
+      sim.sitting = false;
+    };
+
+    const triggerEmote = (emote: 'love' | 'wink' | 'money' | 'cheeky') => {
+      sim.activeEmote = emote;
+      sim.emoteTimer = 2.4;
+      sim.armSwingTimer = 0.22;
+      switchAudio.playInteractChime();
+    };
+
+    propsRef.current.worldHandleRef.current = {
+      enterZone,
+      triggerInteract,
+      triggerJump,
+      triggerEmote,
+      loadLocalFflResource: async (buffer: ArrayBuffer) => {
+        const ok = await localFflRuntime.initWithResourceBuffer(buffer, renderer);
+        if (ok) {
+          const av = propsRef.current.avatar;
+          const src = await localRig.setHeadFromOptions({
+            storeData: av.miiStoreData,
+            shaderType: av.shaderType,
+            texResolution: av.texResolution,
+          });
+          propsRef.current.onMiiSourceResolved(src);
+        }
+        return ok;
+      },
+      requestPointerLock: () => {
+        try {
+          renderer.domElement.requestPointerLock?.();
+        } catch {
+          // ignore pointer lock denial
+        }
+      },
+      getPlayerPosition: () => ({ x: sim.x, y: sim.y, z: sim.z, yaw: sim.yaw }),
+    };
+
+    // Input Listeners (Window keyboard + Canvas pointer lock / mouse look)
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (propsRef.current.screenState !== 'playing') return;
+
+      const code = e.code;
+      keys.add(code);
+
+      if (code === 'Space' && !e.repeat) {
+        e.preventDefault();
+        triggerJump();
+      } else if (code === 'KeyE' && !e.repeat) {
+        e.preventDefault();
+        triggerInteract();
+      } else if (code === 'KeyV' && !e.repeat) {
+        e.preventDefault();
+        switchAudio.playUiClick();
+        propsRef.current.onTogglePov();
+      } else if (code === 'KeyF' && !e.repeat) {
+        triggerEmote('love');
+      } else if (code === 'KeyG' && !e.repeat) {
+        triggerEmote('wink');
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keys.delete(e.code);
+      if (e.code === 'Space' && sim.vy > 0) {
+        sim.vy *= 0.45; // Variable jump height
+      }
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (propsRef.current.screenState !== 'playing') return;
+      switchAudio.unlock();
+      if (e.button === 0 || e.button === 2) {
+        sim.draggingLook = true;
+        sim.lastPointerX = e.clientX;
+        sim.lastPointerY = e.clientY;
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (propsRef.current.screenState !== 'playing') return;
+      if (document.pointerLockElement === renderer.domElement) {
+        sim.yaw -= e.movementX * 0.0026;
+        sim.pitch = THREE.MathUtils.clamp(sim.pitch - e.movementY * 0.0022, -0.65, 0.72);
+      } else if (sim.draggingLook) {
+        const dx = e.clientX - sim.lastPointerX;
+        const dy = e.clientY - sim.lastPointerY;
+        sim.lastPointerX = e.clientX;
+        sim.lastPointerY = e.clientY;
+        sim.yaw -= dx * 0.0055;
+        sim.pitch = THREE.MathUtils.clamp(sim.pitch - dy * 0.0045, -0.65, 0.72);
+      }
+    };
+
+    const onPointerUp = () => {
+      sim.draggingLook = false;
+    };
+
+    const onDoubleClick = () => {
+      if (propsRef.current.screenState === 'playing' && document.pointerLockElement !== renderer.domElement) {
+        try {
+          renderer.domElement.requestPointerLock?.();
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    const onPointerLockChange = () => {
+      propsRef.current.onPointerLockChange(document.pointerLockElement === renderer.domElement);
+    };
+
+    const onBlur = () => {
+      keys.clear();
+      sim.draggingLook = false;
+    };
+
+    const onResize = () => {
+      if (!container) return;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('resize', onResize);
+    document.addEventListener('pointerlockchange', onPointerLockChange);
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('dblclick', onDoubleClick);
+
+    const resizeObserver = new ResizeObserver(onResize);
+    resizeObserver.observe(container);
+
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camera);
+    }
+
+    const clock = new THREE.Clock();
+    let frameId = 0;
+    let destroyed = false;
+
+    function afterDraw(cb: () => void) {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const poll = () => {
+        if (destroyed) return;
+        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (state === gl.UNSIGNALED) {
+          frameId = window.setTimeout(poll, 5);
+        } else {
+          if (sync) gl.deleteSync(sync);
+          frameId = window.setTimeout(cb, 80);
+        }
+      };
+      frameId = window.setTimeout(poll, 5);
+    }
+
+    function syncRemotePlayers(dt: number, elapsed: number) {
+      const currentZone = propsRef.current.zone;
+      const list = propsRef.current.remotePlayers;
+      const activeIds = new Set<string>();
+
+      for (const rp of list) {
+        activeIds.add(rp.id);
+        let entry = remoteRigs.get(rp.id);
+        if (!entry) {
+          const rig = createCharacterRig({
+            shirtColor: rp.shirtColor || '#0ea5e9',
+            pantsColor: rp.pantsColor || '#1e293b',
+            accessoryId: rp.accessoryId || 'none',
+          });
+          rig.setNametag(rp.miiName || rp.displayName, rp.country);
+          void rig.setHeadFromOptions({
+            storeData: rp.miiStoreData,
+            shaderType: 'switch',
+            texResolution: 256,
+          });
+          scene.add(rig.root);
+          entry = { rig, storeData: rp.miiStoreData, x: rp.x, y: rp.y, z: rp.z, yaw: rp.yaw };
+          remoteRigs.set(rp.id, entry);
+        } else if (entry.storeData !== rp.miiStoreData) {
+          entry.storeData = rp.miiStoreData;
+          entry.rig.setNametag(rp.miiName || rp.displayName, rp.country);
+          void entry.rig.setHeadFromOptions({
+            storeData: rp.miiStoreData,
+            shaderType: 'switch',
+            texResolution: 256,
+          });
+        }
+
+        entry.rig.root.visible = rp.zone === currentZone;
+        entry.x = THREE.MathUtils.damp(entry.x, rp.x, 12, dt);
+        entry.y = THREE.MathUtils.damp(entry.y, rp.y, 12, dt);
+        entry.z = THREE.MathUtils.damp(entry.z, rp.z, 12, dt);
+        entry.yaw = rp.yaw;
+        entry.rig.root.position.set(entry.x, entry.y, entry.z);
+        entry.rig.root.rotation.y = entry.yaw;
+        entry.rig.updateAppearance({
+          shirtColor: rp.shirtColor || '#0ea5e9',
+          pantsColor: rp.pantsColor || '#1e293b',
+          accessoryId: rp.accessoryId || 'none',
+        });
+        entry.rig.setExpression(rp.expression || 0);
+        entry.rig.animate({
+          dt,
+          elapsed,
+          speed: rp.isMoving ? (rp.isSprinting ? 8 : 5) : 0,
+          isJumping: rp.isJumping,
+          squashY: 1,
+        });
+      }
+
+      for (const [id, entry] of remoteRigs.entries()) {
+        if (!activeIds.has(id)) {
+          scene.remove(entry.rig.root);
+          entry.rig.dispose();
+          remoteRigs.delete(id);
+        }
+      }
+    }
+
+    function tick() {
+      if (destroyed) return;
+      const rawDt = clock.getDelta();
+      const dt = Math.min(rawDt, 0.05);
+      const elapsed = clock.elapsedTime;
+
+      const { screenState, pov, zone, manualExpression } = propsRef.current;
+
+      // Animate world ambient elements (Toon sky, fountain water, globe, TV, coins)
+      skyDome.material.uniforms.uTime.value = elapsed;
+      world.waterMaterial.uniforms.uTime.value = elapsed;
+      world.globeGroup.rotation.y = elapsed * 0.45;
+      if (world.tvScreenMaterial) {
+        const hue = (elapsed * 0.08) % 1;
+        world.tvScreenMaterial.color.setHSL(hue, 0.65, 0.6);
+      }
+
+      for (const npc of world.npcs) {
+        npc.rig.root.visible = zone === 'plaza';
+        npc.rig.animate({ dt, elapsed, speed: 0, isJumping: false, squashY: 1 });
+      }
+
+      for (const c of world.coins) {
+        const available = elapsed > c.collectedUntil;
+        c.mesh.visible = zone === 'plaza' && available;
+        if (c.mesh.visible) {
+          c.mesh.rotation.y = elapsed * 2.2;
+          c.mesh.position.y = 1.05 + Math.sin(elapsed * 3.1 + c.x) * 0.14;
+        }
+      }
+
+      // Title screen: smooth World Camera Tour flyover around Mahigo Plaza
+      if (screenState === 'title') {
+        localRig.root.visible = true;
+        fpsArm.group.visible = false;
+        localRig.animate({ dt, elapsed, speed: 0, isJumping: false, squashY: 1 });
+
+        const orbitAngle = elapsed * 0.18 + 0.6;
+        _camGoal.set(Math.sin(orbitAngle) * 24, 10.5 + Math.sin(elapsed * 0.4) * 1.2, Math.cos(orbitAngle) * 24);
+        _lookGoal.set(0, 2.2, -3);
+        camera.position.copy(_camGoal);
+        camera.lookAt(_lookGoal);
+
+        renderer.render(scene, camera);
+        if (isSoftwareGl) afterDraw(tick);
+        else frameId = requestAnimationFrame(tick);
+        return;
+      }
+
+      // Playing / Paused simulation
+      let speed = 0;
+      let isSprinting = false;
+
+      if (screenState === 'playing') {
+        const mob = propsRef.current.mobileInputRef.current;
+        let forwardInput = 0;
+        let strafeInput = 0;
+
+        if (keys.has('KeyW') || keys.has('ArrowUp')) forwardInput += 1;
+        if (keys.has('KeyS') || keys.has('ArrowDown')) forwardInput -= 1;
+        if (keys.has('KeyD') || keys.has('ArrowRight')) strafeInput += 1;
+        if (keys.has('KeyA') || keys.has('ArrowLeft')) strafeInput -= 1;
+
+        if (Math.abs(mob.moveX) > 0.05 || Math.abs(mob.moveY) > 0.05) {
+          strafeInput += mob.moveX;
+          forwardInput -= mob.moveY;
+        }
+
+        // Camera turn with Q/E? No, E is Interact; let's allow J/L for keyboard look too
+        if (keys.has('KeyJ')) sim.yaw += 2.2 * dt;
+        if (keys.has('KeyL')) sim.yaw -= 2.2 * dt;
+
+        const inputLen = Math.hypot(forwardInput, strafeInput);
+        if (inputLen > 0.05) {
+          sim.sitting = false;
+          const nf = forwardInput / Math.max(1, inputLen);
+          const ns = strafeInput / Math.max(1, inputLen);
+          isSprinting = keys.has('ShiftLeft') || keys.has('ShiftRight') || mob.sprint;
+          const moveSpeed = isSprinting ? 8.2 : 5.2;
+          speed = moveSpeed * Math.min(1, inputLen);
+
+          // In 2nd POV (front-facing), movement still follows character forward relative to camera yaw
+          const sinY = Math.sin(sim.yaw);
+          const cosY = Math.cos(sim.yaw);
+          const vx = (-sinY * nf + cosY * ns) * speed * dt;
+          const vz = (-cosY * nf - sinY * ns) * speed * dt;
+
+          const resolved = resolveMovement(sim.x, sim.z, vx, vz, zone);
+          sim.x = resolved.x;
+          sim.z = resolved.z;
+
+          // Walk out through the glowing 3D Exit Door inside any Home/Building
+          if (zone !== 'plaza' && sim.z > 5.7 && Math.abs(sim.x) < 1.35) {
+            enterZone('plaza');
+          }
+
+          // Collect Azure Coins
+          if (zone === 'plaza') {
+            for (const c of world.coins) {
+              if (elapsed > c.collectedUntil && Math.hypot(sim.x - c.x, sim.z - c.z) < 1.25) {
+                c.collectedUntil = elapsed + 22;
+                switchAudio.playCoinPickup();
+                propsRef.current.onCoinCollected(15);
+              }
+            }
+          }
+        }
+
+        // Jump & Gravity with coyote time + input buffer
+        if (sim.isGrounded) {
+          sim.coyoteTimer = 0.1;
+        } else {
+          sim.coyoteTimer = Math.max(0, sim.coyoteTimer - dt);
+        }
+        sim.jumpBufferTimer = Math.max(0, sim.jumpBufferTimer - dt);
+
+        if ((jumpQueued || sim.jumpBufferTimer > 0) && sim.coyoteTimer > 0) {
+          sim.vy = 7.4;
+          sim.isGrounded = false;
+          sim.coyoteTimer = 0;
+          sim.jumpBufferTimer = 0;
+          sim.squashY = 1.18;
+          switchAudio.playJump();
+        }
+        jumpQueued = false;
+
+        if (!sim.isGrounded || sim.y > 0) {
+          sim.vy -= 21 * dt;
+          sim.y += sim.vy * dt;
+          if (sim.y <= 0) {
+            sim.y = 0;
+            sim.vy = 0;
+            sim.isGrounded = true;
+            sim.squashY = 0.8;
+          }
+        }
+
+        sim.squashY = THREE.MathUtils.damp(sim.squashY, 1, 12, dt);
+
+        if (sim.armSwingTimer > 0) sim.armSwingTimer = Math.max(0, sim.armSwingTimer - dt);
+        if (sim.emoteTimer > 0) {
+          sim.emoteTimer = Math.max(0, sim.emoteTimer - dt);
+          if (sim.emoteTimer === 0) sim.activeEmote = null;
+        }
+
+        // Auto-Blink Timer (triggers expression 5 for ~150ms every 3-5 seconds)
+        sim.blinkTimer -= dt;
+        if (sim.blinkTimer <= 0) {
+          if (sim.isBlinking) {
+            sim.isBlinking = false;
+            sim.blinkTimer = 3.0 + Math.random() * 2.0;
+          } else {
+            sim.isBlinking = true;
+            sim.blinkTimer = 0.15;
+          }
+        }
+      }
+
+      // Resolve dynamic Mii facial expression (0-27)
+      const activeExp = resolveAutoExpression({
+        isSprinting,
+        isJumping: !sim.isGrounded && sim.vy > 0.2,
+        isFalling: !sim.isGrounded && sim.vy < -1.5,
+        isHazard: false,
+        activeEmote: sim.activeEmote,
+        isBlinking: sim.isBlinking,
+        manualExpression,
+      });
+
+      if (activeExp !== sim.lastExpression) {
+        sim.lastExpression = activeExp;
+        localRig.setExpression(activeExp);
+        propsRef.current.onActiveExpressionChange(activeExp);
+      }
+
+      // Update local rig transform
+      localRig.root.position.set(sim.x, sim.y, sim.z);
+      localRig.root.rotation.y = sim.yaw + Math.PI; // Model faces -Z forward in world
+
+      localRig.animate({
+        dt,
+        elapsed,
+        speed,
+        isJumping: !sim.isGrounded,
+        isSitting: sim.sitting,
+        headPitch: -sim.pitch * 0.65,
+        squashY: sim.squashY,
+      });
+
+      // Camera POV Transitions (1st POV Minecraft-style / 2nd POV front selfie / 3rd POV follow)
+      const sinY = Math.sin(sim.yaw);
+      const cosY = Math.cos(sim.yaw);
+
+      if (pov === '1st') {
+        localRig.root.visible = false;
+        fpsArm.group.visible = true;
+        fpsArm.animate(dt, elapsed, speed, sim.armSwingTimer);
+
+        const eyeY = sim.y + (sim.sitting ? 1.15 : 1.56);
+        _camGoal.set(sim.x, eyeY, sim.z);
+        _lookGoal.set(
+          sim.x - sinY * 10 * Math.cos(sim.pitch),
+          eyeY + Math.sin(sim.pitch) * 10,
+          sim.z - cosY * 10 * Math.cos(sim.pitch),
+        );
+        camera.position.lerp(_camGoal, 1 - Math.exp(-26 * dt));
+        _currentLook.lerp(_lookGoal, 1 - Math.exp(-26 * dt));
+        camera.lookAt(_currentLook);
+      } else if (pov === '2nd') {
+        localRig.root.visible = true;
+        fpsArm.group.visible = false;
+
+        const dist = zone === 'plaza' ? 3.2 : 2.3;
+        _camGoal.set(sim.x - sinY * dist, sim.y + 1.55 - sim.pitch * 1.1, sim.z - cosY * dist);
+        _lookGoal.set(sim.x, sim.y + 1.48, sim.z);
+        camera.position.lerp(_camGoal, 1 - Math.exp(-12 * dt));
+        _currentLook.lerp(_lookGoal, 1 - Math.exp(-14 * dt));
+        camera.lookAt(_currentLook);
+      } else {
+        // 3rd POV Follow Camera
+        localRig.root.visible = true;
+        fpsArm.group.visible = false;
+
+        const dist = zone === 'plaza' ? 5.0 : 3.2;
+        const desiredX = sim.x + sinY * dist;
+        const desiredZ = sim.z + cosY * dist;
+        // Clamp camera inside interior room bounds so it never clips outside walls
+        const maxRoom = zone === 'plaza' ? 60 : 6.2;
+        _camGoal.set(
+          THREE.MathUtils.clamp(desiredX, -maxRoom, maxRoom),
+          sim.y + 2.35 - sim.pitch * 1.6,
+          THREE.MathUtils.clamp(desiredZ, -maxRoom, maxRoom),
+        );
+        _lookGoal.set(sim.x - sinY * 1.5, sim.y + 1.45 + sim.pitch * 1.2, sim.z - cosY * 1.5);
+        camera.position.lerp(_camGoal, 1 - Math.exp(-12 * dt));
+        _currentLook.lerp(_lookGoal, 1 - Math.exp(-14 * dt));
+        camera.lookAt(_currentLook);
+      }
+
+      // Sync remote players smoothly
+      syncRemotePlayers(dt, elapsed);
+
+      // Throttled HUD interaction check (~10Hz)
+      if (elapsed - sim.lastHudSync > 0.1) {
+        sim.lastHudSync = elapsed;
+        const nearest = findNearestInteractable(sim.x, sim.z, zone);
+        const nextKey = nearest ? `${nearest.type}:${nearest.label}` : '';
+        if (nextKey !== sim.lastInteractKey) {
+          sim.lastInteractKey = nextKey;
+          propsRef.current.onInteractTargetChange(nearest);
+        }
+      }
+
+      // Throttled multiplayer state broadcast (~12Hz)
+      if (elapsed - sim.lastNetSync > 0.085) {
+        sim.lastNetSync = elapsed;
+        propsRef.current.onStateBroadcast({
+          x: Number(sim.x.toFixed(2)),
+          y: Number(sim.y.toFixed(2)),
+          z: Number(sim.z.toFixed(2)),
+          yaw: Number(sim.yaw.toFixed(3)),
+          expression: activeExp,
+          zone,
+          isMoving: speed > 0.25,
+          isSprinting,
+          isJumping: !sim.isGrounded,
+        });
+      }
+
+      renderer.render(scene, camera);
+      if (isSoftwareGl) afterDraw(tick);
+      else frameId = requestAnimationFrame(tick);
+    }
+
+    tick();
+
+    return () => {
+      destroyed = true;
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+      resizeObserver.disconnect();
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('pointerlockchange', onPointerLockChange);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('dblclick', onDoubleClick);
+
+      for (const entry of remoteRigs.values()) {
+        entry.rig.dispose();
+      }
+      remoteRigs.clear();
+      localRig.dispose();
+      fpsArm.dispose();
+      world.dispose();
+      skyDome.mesh.geometry.dispose();
+      skyDome.material.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, []);
+
+  return (
+    <div
+      ref={mountRef}
+      data-testid="world-canvas"
+      className="fixed inset-0 w-full h-full overflow-hidden bg-sky-200"
+    />
+  );
+};

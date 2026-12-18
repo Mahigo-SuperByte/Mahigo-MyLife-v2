@@ -1,0 +1,139 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidHexColor(c) {
+      return c is string && c.size() == 7 && c.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidPlayer(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'country', 'miiName', 'miiStoreData',
+          'shirtColor', 'pantsColor', 'azureCoins', 'ownedBuildings',
+          'inventory', 'online', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'country', 'miiName', 'miiStoreData',
+          'miiSourceId', 'shirtColor', 'pantsColor', 'outfitId', 'accessoryId',
+          'azureCoins', 'ownedBuildings', 'inventory',
+          'lastX', 'lastY', 'lastZ', 'lastYaw', 'expression', 'peerId',
+          'online', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && data.country is string && data.country.size() >= 2 && data.country.size() <= 40
+        && data.miiName is string && data.miiName.size() >= 1 && data.miiName.size() <= 32
+        && data.miiStoreData is string && data.miiStoreData.size() >= 8 && data.miiStoreData.size() <= 512
+        && (!data.keys().hasAny(['miiSourceId']) || (data.miiSourceId is string && data.miiSourceId.size() <= 64))
+        && isValidHexColor(data.shirtColor)
+        && isValidHexColor(data.pantsColor)
+        && (!data.keys().hasAny(['outfitId']) || (data.outfitId is string && data.outfitId.size() <= 40))
+        && (!data.keys().hasAny(['accessoryId']) || (data.accessoryId is string && data.accessoryId.size() <= 40))
+        && data.azureCoins is number && data.azureCoins >= 0 && data.azureCoins <= 10000000
+        && data.ownedBuildings is list && data.ownedBuildings.size() <= 12
+        && (data.ownedBuildings.size() == 0 || data.ownedBuildings[0] is string)
+        && data.inventory is list && data.inventory.size() <= 40
+        && (data.inventory.size() == 0 || data.inventory[0] is string)
+        && (!data.keys().hasAny(['lastX']) || data.lastX is number)
+        && (!data.keys().hasAny(['lastY']) || data.lastY is number)
+        && (!data.keys().hasAny(['lastZ']) || data.lastZ is number)
+        && (!data.keys().hasAny(['lastYaw']) || data.lastYaw is number)
+        && (!data.keys().hasAny(['expression']) || (data.expression is number && data.expression >= 0 && data.expression <= 27))
+        && (!data.keys().hasAny(['peerId']) || (data.peerId is string && data.peerId.size() <= 96))
+        && data.online is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPrivateAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && (!data.keys().hasAny(['email']) || (data.email is string && data.email.size() <= 160))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['authorUid', 'authorName', 'country', 'channel', 'text', 'createdAt'])
+        && data.keys().hasOnly(['authorUid', 'authorName', 'country', 'channel', 'text', 'createdAt'])
+        && isValidId(data.authorUid)
+        && data.authorUid == request.auth.uid
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 40
+        && data.country is string && data.country.size() >= 2 && data.country.size() <= 40
+        && data.channel in ['plaza', 'global', 'friends']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 240
+        && data.createdAt == request.time;
+    }
+
+    match /players/{playerId} {
+      allow get: if isSignedIn() && isValidId(playerId);
+      allow list: if isSignedIn() && existing().uid is string;
+      allow create: if isVerifiedUser()
+        && isValidId(playerId)
+        && isOwner(playerId)
+        && isValidPlayer(incoming());
+      allow update: if isVerifiedUser()
+        && isValidId(playerId)
+        && isOwner(playerId)
+        && isValidPlayer(incoming())
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'country', 'miiName', 'miiStoreData', 'miiSourceId',
+          'shirtColor', 'pantsColor', 'outfitId', 'accessoryId',
+          'azureCoins', 'ownedBuildings', 'inventory',
+          'lastX', 'lastY', 'lastZ', 'lastYaw', 'expression', 'peerId',
+          'online', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(playerId) && isOwner(playerId);
+    }
+
+    match /users/{userId}/private/{docId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && isOwner(userId);
+      allow list: if isVerifiedUser() && isValidId(userId) && isOwner(userId) && existing().uid == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && isOwner(userId) && isValidPrivateAccount(incoming(), userId);
+      allow update: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && isOwner(userId)
+        && isValidPrivateAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && isOwner(userId);
+    }
+
+    match /chat_messages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId);
+      allow list: if isSignedIn() && existing().channel in ['plaza', 'global', 'friends'];
+      allow create: if isVerifiedUser() && isValidId(messageId) && isValidChatMessage(incoming());
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(messageId) && existing().authorUid == request.auth.uid;
+    }
+  }
+}

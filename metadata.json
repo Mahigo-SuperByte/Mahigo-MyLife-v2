@@ -1,0 +1,8 @@
+{
+  "name": "Mahigo MyLife",
+  "description": "A 3D WebGL virtual social world affiliated to Mahigo Internationals featuring authentic FFL.js and Arian Kordi 3D Mii avatars with 28 facial expressions, 1st/2nd/3rd POV cameras, Toon-shaded global town plaza, walkable 3D Home and Apartments, purchasable buildings (Shwapno, Artisan, Tilottoma), Nintendo Switch-style multi-track OST, and PeerJS + WebSocket + Cloud multiplayer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

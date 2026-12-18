@@ -1,0 +1,446 @@
+import type { BuildingDefinition, NpcDefinition, OstTrackInfo, ShopItem, WorldZone } from './types';
+import { MII_PRESETS } from './miiUtils';
+
+export const COUNTRIES = [
+  'Bangladesh',
+  'Japan',
+  'United States',
+  'United Kingdom',
+  'Canada',
+  'South Korea',
+  'Germany',
+  'France',
+  'Brazil',
+  'Australia',
+  'India',
+  'Malaysia',
+  'Indonesia',
+  'Singapore',
+  'Italy',
+  'Spain',
+];
+
+export const OST_TRACKS: OstTrackInfo[] = [
+  { id: 'plaza', title: 'Mahigo Plaza Breeze', bpm: 112, mood: 'Sunny Switch Promenade' },
+  { id: 'skyline', title: 'Internationals Skyline', bpm: 118, mood: 'Groovy Rhodes & Bass' },
+  { id: 'home', title: 'Cozy Home Lounge', bpm: 92, mood: 'Warm Afternoon Bossa' },
+  { id: 'market', title: 'Night Market Lanterns', bpm: 106, mood: 'Dreamy Synth Pop' },
+];
+
+export const BUILDINGS: BuildingDefinition[] = [
+  {
+    id: 'home',
+    name: 'Mahigo Home',
+    subtitle: 'Private Residence',
+    zone: 'home',
+    x: -18,
+    z: -16,
+    width: 11,
+    depth: 9,
+    height: 7.5,
+    doorX: -18,
+    doorZ: -11.2,
+    facingYaw: 0,
+    price: 0,
+    isHomeLike: true,
+    accentColor: '#f59e0b',
+    description: 'Your personal 3D residence in Mahigo MyLife. Enter for full 3D living without UI clutter.',
+  },
+  {
+    id: 'apartment_2a',
+    name: 'Mahigo Skyline Apartments',
+    subtitle: 'International Suite 2A',
+    zone: 'apartment_2a',
+    x: 18,
+    z: -18,
+    width: 12,
+    depth: 10,
+    height: 15,
+    doorX: 18,
+    doorZ: -12.7,
+    facingYaw: 0,
+    price: 180,
+    isHomeLike: true,
+    accentColor: '#38bdf8',
+    description: 'Luxury global apartment tower overlooking Mahigo Plaza. Pure 3D penthouse inside.',
+  },
+  {
+    id: 'shwapno',
+    name: 'Shwapno',
+    subtitle: 'Food Mart',
+    zone: 'shwapno',
+    x: -22,
+    z: 10,
+    width: 12,
+    depth: 9,
+    height: 7,
+    doorX: -15.7,
+    doorZ: 10,
+    facingYaw: Math.PI / 2,
+    price: 320,
+    isHomeLike: false,
+    accentColor: '#16a34a',
+    description: 'Fresh snacks, drinks, and international groceries. Own the store deed to earn plaza dividends!',
+  },
+  {
+    id: 'artisan',
+    name: 'Artisan',
+    subtitle: 'Dress Shop',
+    zone: 'artisan',
+    x: 22,
+    z: 10,
+    width: 12,
+    depth: 9,
+    height: 7.5,
+    doorX: 15.7,
+    doorZ: 10,
+    facingYaw: -Math.PI / 2,
+    price: 420,
+    isHomeLike: false,
+    accentColor: '#ec4899',
+    description: 'Tailored outfits, caps, and global fashion styles that customize your 3D Mii body rig.',
+  },
+  {
+    id: 'tilottoma',
+    name: 'Tilottoma (Toto)',
+    subtitle: 'Sanitary Store',
+    zone: 'tilottoma',
+    x: 0,
+    z: -28,
+    width: 13,
+    depth: 9,
+    height: 7.5,
+    doorX: 0,
+    doorZ: -23.2,
+    facingYaw: 0,
+    price: 500,
+    isHomeLike: false,
+    accentColor: '#0284c7',
+    description: 'Modern sanitary fixtures, marble sinks, and home luxury upgrades for your Apartments & Home.',
+  },
+];
+
+export const SHOP_ITEMS: ShopItem[] = [
+  // Shwapno (Food Mart)
+  {
+    id: 'shwapno-mango-lassi',
+    buildingId: 'shwapno',
+    name: 'Dhaka Mango Lassi',
+    price: 15,
+    category: 'food',
+    description: 'Sweet chilled mango yogurt drink that boosts your smile!',
+  },
+  {
+    id: 'shwapno-biryani-box',
+    buildingId: 'shwapno',
+    name: 'Kacchi Bento Box',
+    price: 30,
+    category: 'food',
+    description: 'Aromatic festive meal packed fresh at Shwapno Food Mart.',
+  },
+  {
+    id: 'shwapno-matcha-mochi',
+    buildingId: 'shwapno',
+    name: 'Tokyo Matcha Mochi',
+    price: 25,
+    category: 'food',
+    description: 'Soft international dessert from the Mahigo World Aisle.',
+  },
+  // Artisan (Dress Shop)
+  {
+    id: 'artisan-azure-blazer',
+    buildingId: 'artisan',
+    name: 'Mahigo Azure Jacket',
+    price: 60,
+    category: 'outfit',
+    description: 'Signature Mahigo Internationals sky-azure jacket & slate trousers.',
+    shirtColor: '#0284c7',
+    pantsColor: '#1e293b',
+  },
+  {
+    id: 'artisan-sakura-hoodie',
+    buildingId: 'artisan',
+    name: 'Sakura Street Hoodie',
+    price: 75,
+    category: 'outfit',
+    description: 'Vibrant rose-coral pullover with charcoal joggers.',
+    shirtColor: '#f43f5e',
+    pantsColor: '#27272a',
+    accessoryId: 'headphones',
+  },
+  {
+    id: 'artisan-royal-panjabi',
+    buildingId: 'artisan',
+    name: 'Emerald Royal Tunic',
+    price: 95,
+    category: 'outfit',
+    description: 'Tailored emerald heritage tunic with golden crown accent.',
+    shirtColor: '#059669',
+    pantsColor: '#f8fafc',
+    accessoryId: 'crown',
+  },
+  {
+    id: 'artisan-explorer-cap',
+    buildingId: 'artisan',
+    name: 'World Explorer Cap',
+    price: 45,
+    category: 'outfit',
+    description: 'Sporty cobalt cap & backpack combo for plaza adventures.',
+    shirtColor: '#2563eb',
+    pantsColor: '#334155',
+    accessoryId: 'cap',
+  },
+  // Tilottoma (Toto) (Sanitary Store)
+  {
+    id: 'tilottoma-toto-washlet',
+    buildingId: 'tilottoma',
+    name: 'Toto Smart Washlet',
+    price: 120,
+    category: 'sanitary',
+    description: 'Flagship Japanese-engineered ceramic suite for Mahigo Homes.',
+  },
+  {
+    id: 'tilottoma-marble-vanity',
+    buildingId: 'tilottoma',
+    name: 'Carrara Marble Basin',
+    price: 90,
+    category: 'sanitary',
+    description: 'Sculpted porcelain sink and brushed chrome mixer faucet.',
+  },
+  {
+    id: 'tilottoma-rain-shower',
+    buildingId: 'tilottoma',
+    name: 'Rainforest Spa Head',
+    price: 70,
+    category: 'sanitary',
+    description: 'High-pressure chrome waterfall fixture from Tilottoma.',
+  },
+];
+
+export const NPCS: NpcDefinition[] = [
+  {
+    id: 'npc-guide',
+    name: 'Tariq',
+    role: 'Mahigo Internationals Ambassador',
+    zone: 'plaza',
+    x: 4.5,
+    z: 6,
+    yaw: -0.5,
+    miiStoreData: MII_PRESETS[3].storeData,
+    shirtColor: '#0284c7',
+    pantsColor: '#0f172a',
+    greeting:
+      'Welcome to Mahigo MyLife by Mahigo Internationals! Walk into Mahigo Home, explore Shwapno, Artisan & Tilottoma, or press V to toggle 1st, 2nd & 3rd POV!',
+  },
+  {
+    id: 'npc-shwapno',
+    name: 'Nadia',
+    role: 'Shwapno Food Mart Manager',
+    buildingId: 'shwapno',
+    zone: 'plaza',
+    x: -14.2,
+    z: 12.2,
+    yaw: 1.4,
+    miiStoreData: MII_PRESETS[1].storeData,
+    shirtColor: '#16a34a',
+    pantsColor: '#1e293b',
+    greeting: 'Welcome to Shwapno Food Mart! Grab fresh snacks or buy the Shwapno Store Deed with Azure Coins.',
+  },
+  {
+    id: 'npc-artisan',
+    name: 'Soyun',
+    role: 'Artisan Fashion Director',
+    buildingId: 'artisan',
+    zone: 'plaza',
+    x: 14.2,
+    z: 12.2,
+    yaw: -1.4,
+    miiStoreData: MII_PRESETS[2].storeData,
+    shirtColor: '#ec4899',
+    pantsColor: '#1e293b',
+    greeting: 'Style speaks every language! Try our Artisan outfits to transform your 3D avatar right away.',
+  },
+  {
+    id: 'npc-tilottoma',
+    name: 'Arif',
+    role: 'Tilottoma (Toto) Specialist',
+    buildingId: 'tilottoma',
+    zone: 'plaza',
+    x: 3.2,
+    z: -21.8,
+    yaw: 0.3,
+    miiStoreData: MII_PRESETS[0].storeData,
+    shirtColor: '#0369a1',
+    pantsColor: '#334155',
+    greeting: 'Welcome to Tilottoma (Toto) Sanitary Store! Upgrade your home & apartments with luxury porcelain.',
+  },
+];
+
+export interface AABB {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export function getZoneColliders(zone: WorldZone): AABB[] {
+  if (zone === 'plaza') {
+    const boxes: AABB[] = BUILDINGS.map((b) => ({
+      minX: b.x - b.width / 2 - 0.35,
+      maxX: b.x + b.width / 2 + 0.35,
+      minZ: b.z - b.depth / 2 - 0.35,
+      maxZ: b.z + b.depth / 2 + 0.35,
+    }));
+    // Central fountain collider
+    boxes.push({ minX: -3.6, maxX: 3.6, minZ: -3.6, maxZ: 3.6 });
+    return boxes;
+  }
+
+  // Interior room furniture colliders (room spans x: -6.5..6.5, z: -6.5..6.5)
+  if (zone === 'home' || zone === 'apartment_2a' || zone === 'apartment_1b') {
+    return [
+      // Sofa
+      { minX: -4.2, maxX: -0.8, minZ: -4.8, maxZ: -2.9 },
+      // Bed
+      { minX: 2.2, maxX: 5.8, minZ: -5.6, maxZ: -2.4 },
+      // Kitchen counter
+      { minX: -5.8, maxX: -2.5, minZ: 1.8, maxZ: 5.2 },
+    ];
+  }
+
+  // Shop interior counters
+  return [{ minX: -2.5, maxX: 2.5, minZ: -4.5, maxZ: -2.7 }];
+}
+
+export function resolveMovement(
+  x: number,
+  z: number,
+  dx: number,
+  dz: number,
+  zone: WorldZone,
+  playerRadius = 0.55,
+): { x: number; z: number } {
+  const colliders = getZoneColliders(zone);
+  const bound = zone === 'plaza' ? 46 : 6.1;
+
+  let nextX = Math.max(-bound, Math.min(bound, x + dx));
+  let nextZ = Math.max(-bound, Math.min(bound, z + dz));
+
+  for (const box of colliders) {
+    const minX = box.minX - playerRadius;
+    const maxX = box.maxX + playerRadius;
+    const minZ = box.minZ - playerRadius;
+    const maxZ = box.maxZ + playerRadius;
+
+    if (nextX > minX && nextX < maxX && nextZ > minZ && nextZ < maxZ) {
+      // Resolve along axis of least penetration
+      const penLeft = Math.abs(nextX - minX);
+      const penRight = Math.abs(maxX - nextX);
+      const penTop = Math.abs(nextZ - minZ);
+      const penBottom = Math.abs(maxZ - nextZ);
+      const minPen = Math.min(penLeft, penRight, penTop, penBottom);
+
+      if (minPen === penLeft) nextX = minX;
+      else if (minPen === penRight) nextX = maxX;
+      else if (minPen === penTop) nextZ = minZ;
+      else nextZ = maxZ;
+    }
+  }
+
+  return { x: nextX, z: nextZ };
+}
+
+export type InteractTarget =
+  | { type: 'enter_building'; building: BuildingDefinition; label: string }
+  | { type: 'exit_building'; fromZone: WorldZone; label: string }
+  | { type: 'talk_npc'; npc: NpcDefinition; label: string }
+  | { type: 'toggle_lamp'; label: string }
+  | { type: 'sit_sofa'; label: string };
+
+export function findNearestInteractable(
+  x: number,
+  z: number,
+  zone: WorldZone,
+): InteractTarget | null {
+  if (zone === 'plaza') {
+    let bestDist = 3.2;
+    let best: InteractTarget | null = null;
+
+    for (const b of BUILDINGS) {
+      const d = Math.hypot(x - b.doorX, z - b.doorZ);
+      if (d < bestDist) {
+        bestDist = d;
+        best = {
+          type: 'enter_building',
+          building: b,
+          label: `Enter ${b.name}`,
+        };
+      }
+    }
+
+    for (const npc of NPCS) {
+      if (npc.zone !== 'plaza') continue;
+      const d = Math.hypot(x - npc.x, z - npc.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = {
+          type: 'talk_npc',
+          npc,
+          label: `Talk to ${npc.name}`,
+        };
+      }
+    }
+
+    return best;
+  }
+
+  // Inside a building or home: check Exit Door at (0, 5.8)
+  const exitDist = Math.hypot(x - 0, z - 5.6);
+  if (exitDist < 2.6) {
+    return {
+      type: 'exit_building',
+      fromZone: zone,
+      label: 'Exit to Mahigo Plaza',
+    };
+  }
+
+  if (zone === 'home' || zone === 'apartment_2a' || zone === 'apartment_1b') {
+    if (Math.hypot(x - 4.2, z - 0.5) < 2.2) {
+      return { type: 'toggle_lamp', label: 'Toggle Room Lamp' };
+    }
+    if (Math.hypot(x - (-2.5), z - (-2.2)) < 2.2) {
+      return { type: 'sit_sofa', label: 'Relax on Sofa' };
+    }
+  } else {
+    // Inside shop: cashier NPC at (0, -2.0)
+    const matchingNpc = NPCS.find((n) => n.buildingId === zone);
+    if (matchingNpc && Math.hypot(x - 0, z - (-2.0)) < 2.8) {
+      return {
+        type: 'talk_npc',
+        npc: matchingNpc,
+        label: `Shop at ${matchingNpc.name}'s Counter`,
+      };
+    }
+  }
+
+  return null;
+}
+
+export function getSpawnForZone(zone: WorldZone, exitedFrom?: WorldZone): { x: number; y: number; z: number; yaw: number } {
+  if (zone === 'plaza') {
+    if (exitedFrom && exitedFrom !== 'plaza') {
+      const b = BUILDINGS.find((item) => item.zone === exitedFrom);
+      if (b) {
+        // Spawn cleanly outside the door facing outward
+        const outX = b.doorX + Math.sin(b.facingYaw) * 2.4;
+        const outZ = b.doorZ + Math.cos(b.facingYaw) * 2.4;
+        return { x: outX, y: 0, z: outZ, yaw: b.facingYaw };
+      }
+    }
+    // Initial spawn on open promenade facing central Mahigo Internationals Globe & Buildings
+    return { x: 0, y: 0, z: 14, yaw: Math.PI };
+  }
+
+  // Interior room spawn just inside the door facing into the room
+  return { x: 0, y: 0, z: 3.6, yaw: Math.PI };
+}

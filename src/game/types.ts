@@ -1,0 +1,146 @@
+export type GameScreenState = 'title' | 'playing' | 'paused';
+
+export type CameraPOV = '1st' | '2nd' | '3rd';
+
+export type WorldZone =
+  | 'plaza'
+  | 'home'
+  | 'apartment_2a'
+  | 'apartment_1b'
+  | 'shwapno'
+  | 'artisan'
+  | 'tilottoma';
+
+export type MiiImportMethod = 'pnid' | 'nnid' | 'cmoc' | 'raw' | 'preset';
+
+export type MiiShaderType = 'switch' | 'wiiu' | 'miitomo' | '3ds';
+
+export type DayCyclePhase = 'dawn' | 'sunrise' | 'day' | 'sunset' | 'night' | 'midnight';
+
+export interface DayCycleConfig {
+  phase: DayCyclePhase;
+  syncRealTime: boolean;
+  timeLabel: string;
+}
+
+export type AccessoryId = 'none' | 'cap' | 'headphones' | 'crown' | 'backpack';
+
+export interface MiiPreset {
+  id: string;
+  label: string;
+  sourceLabel: string;
+  miiName: string;
+  country: string;
+  storeData: string;
+  shirtColor: string;
+  pantsColor: string;
+}
+
+export interface PlayerAvatarConfig {
+  displayName: string;
+  country: string;
+  miiName: string;
+  miiStoreData: string;
+  miiSourceId: string;
+  shaderType: MiiShaderType;
+  texResolution: number;
+  shirtColor: string;
+  pantsColor: string;
+  outfitId: string;
+  accessoryId: AccessoryId;
+}
+
+export interface PlayerProgress {
+  azureCoins: number;
+  ownedBuildings: string[];
+  inventory: string[];
+}
+
+export interface RemotePlayerState {
+  id: string;
+  displayName: string;
+  country: string;
+  miiName: string;
+  miiStoreData: string;
+  shirtColor: string;
+  pantsColor: string;
+  outfitId: string;
+  accessoryId: AccessoryId;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  expression: number;
+  zone: WorldZone;
+  isMoving: boolean;
+  isSprinting: boolean;
+  isJumping: boolean;
+  peerId?: string;
+  updatedAt: number;
+}
+
+export interface ChatMessageItem {
+  id: string;
+  authorId: string;
+  authorName: string;
+  country: string;
+  channel: 'plaza' | 'global' | 'friends';
+  text: string;
+  timestamp: number;
+  source?: 'ws' | 'peer' | 'cloud';
+}
+
+export interface BuildingDefinition {
+  id: string;
+  name: string;
+  subtitle: string;
+  zone: WorldZone;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  height: number;
+  doorX: number;
+  doorZ: number;
+  facingYaw: number;
+  price: number;
+  isHomeLike: boolean;
+  accentColor: string;
+  description: string;
+}
+
+export interface ShopItem {
+  id: string;
+  buildingId: 'shwapno' | 'artisan' | 'tilottoma';
+  name: string;
+  price: number;
+  category: 'food' | 'outfit' | 'sanitary';
+  description: string;
+  shirtColor?: string;
+  pantsColor?: string;
+  accessoryId?: AccessoryId;
+}
+
+export interface NpcDefinition {
+  id: string;
+  name: string;
+  role: string;
+  buildingId?: 'shwapno' | 'artisan' | 'tilottoma';
+  zone: WorldZone;
+  x: number;
+  z: number;
+  yaw: number;
+  miiStoreData: string;
+  shirtColor: string;
+  pantsColor: string;
+  greeting: string;
+}
+
+export type OstTrackId = 'plaza' | 'skyline' | 'home' | 'market';
+
+export interface OstTrackInfo {
+  id: OstTrackId;
+  title: string;
+  bpm: number;
+  mood: string;
+}
