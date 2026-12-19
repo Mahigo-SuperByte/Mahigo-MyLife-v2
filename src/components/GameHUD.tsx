@@ -300,9 +300,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             type="button"
             data-testid="interact-prompt-btn"
             onClick={onTriggerInteract}
-            className="pointer-events-auto px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-display font-bold text-sm shadow-xl border-2 border-white transition-transform active:scale-95"
+            className={`pointer-events-auto px-5 py-2.5 rounded-xl font-display font-bold text-sm shadow-xl border-2 transition-transform active:scale-95 ${
+              interactTarget.type === 'building_closed'
+                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-slate-900'
+                : 'bg-sky-500 hover:bg-sky-400 text-slate-950 border-white'
+            }`}
           >
-            [E] {interactTarget.label}
+            {interactTarget.type === 'building_closed' ? '🔒 ' : '[E] '}
+            {interactTarget.label}
           </button>
         )}
 

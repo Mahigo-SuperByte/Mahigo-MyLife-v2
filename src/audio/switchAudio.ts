@@ -630,6 +630,27 @@ class SwitchAudioEngine {
     });
   }
 
+  public playDoorLocked() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;
+    // Double metallic padlock rattle + low closed tone
+    [0, 0.09].forEach((offset, idx) => {
+      const t = ctx.currentTime + offset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(idx === 0 ? 190 : 145, t);
+      osc.frequency.exponentialRampToValueAtTime(92, t + 0.075);
+      gain.gain.setValueAtTime(0.14, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+      osc.connect(gain);
+      gain.connect(this.sfxBus!);
+      this.cleanupNodes(osc, [gain]);
+      osc.start(t);
+      osc.stop(t + 0.09);
+    });
+  }
+
   public playPurchaseFanfare() {
     const ctx = this.ensureContext();
     if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;

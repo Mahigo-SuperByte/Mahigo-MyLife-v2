@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { X, Coins, Building2, ShoppingBag, Check, Volume2 } from 'lucide-react';
+import { X, Coins, Building2, ShoppingBag, Check, Volume2, Lock } from 'lucide-react';
 import {
   BUILDINGS,
   NPCS,
   SHOP_ITEMS,
+  isBuildingClosedForSleep,
 } from '../game/worldData';
-import type { BuildingDefinition, PlayerProgress, ShopItem } from '../game/types';
+import type { BuildingDefinition, DayCyclePhase, PlayerProgress, ShopItem } from '../game/types';
 import { switchAudio } from '../audio/switchAudio';
 import { pickTtsVoiceForNpc, speakMiiText, stopMiiSpeech } from '../services/miiTts';
 
 interface ShopDialogueModalProps {
   npcId: string | null;
+  dayPhase: DayCyclePhase;
   progress: PlayerProgress;
   onBuyItem: (item: ShopItem) => { ok: boolean; reason?: string };
   onBuyBuilding: (building: BuildingDefinition) => { ok: boolean; reason?: string };
@@ -20,6 +22,7 @@ interface ShopDialogueModalProps {
 
 export const ShopDialogueModal: React.FC<ShopDialogueModalProps> = ({
   npcId,
+  dayPhase,
   progress,
   onBuyItem,
   onBuyBuilding,
@@ -231,16 +234,27 @@ export const ShopDialogueModal: React.FC<ShopDialogueModalProps> = ({
                             Buy Deed ({prop.price} AC)
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onEnterBuilding(prop);
-                          }}
-                          className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold whitespace-nowrap"
-                        >
-                          Enter 3D
-                        </button>
+                        {isBuildingClosedForSleep(prop, dayPhase) ? (
+                          <button
+                            type="button"
+                            disabled
+                            className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-slate-200 text-slate-500 text-xs font-semibold whitespace-nowrap cursor-not-allowed"
+                          >
+                            <Lock className="w-3.5 h-3.5" />
+                            <span>Closed</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onEnterBuilding(prop);
+                            }}
+                            className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold whitespace-nowrap"
+                          >
+                            Enter 3D
+                          </button>
+                        )}
                       </div>
                     </div>
                   );

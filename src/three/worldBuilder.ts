@@ -4,9 +4,11 @@ import {
   NPCS,
   NPC_APARTMENT_DOOR,
   PLAYGROUND_CENTER,
+  buildingHasAssignedNpc,
   getCountryWorldTheme,
   getNpcDoorSpawn,
   getNpcPhaseGreeting,
+  isBuildingClosedForSleep,
   isHomeLikeZone,
   isNpcSleepPhase,
 } from '../game/worldData';
@@ -92,7 +94,10 @@ function makeSignTexture(title: string, subtitle: string, bgColor: string, accen
   return tex;
 }
 
-function buildMultiPartBuilding(def: BuildingDefinition): THREE.Group {
+function buildMultiPartBuilding(def: BuildingDefinition): {
+  group: THREE.Group;
+  setClosed: (closed: boolean) => void;
+} {
   const group = new THREE.Group();
   group.position.set(def.x, 0, def.z);
   group.rotation.y = def.facingYaw;
@@ -515,7 +520,67 @@ function buildMultiPartBuilding(def: BuildingDefinition): THREE.Group {
   signBoard.position.set(0, 4.6, d / 2 + 0.25);
   group.add(signBoard);
 
-  return group;
+  // 8. Nighttime Anti-Theft Rolling Security Shutter + Padlock + CLOSED Signboard
+  const supportsNightClosure = !def.isHomeLike && buildingHasAssignedNpc(def.id);
+  let shutterGroup: THREE.Group | null = null;
+  if (supportsNightClosure) {
+    shutterGroup = new THREE.Group();
+    shutterGroup.visible = false;
+
+    const shutterDoor = new THREE.Mesh(
+      new THREE.BoxGeometry(2.08, 2.58, 0.22),
+      createToonMaterial(0x334155),
+    );
+    shutterDoor.position.set(0, 1.63, d / 2 + 0.14);
+    shutterGroup.add(shutterDoor);
+
+    const slatMat = createToonMaterial(0x475569);
+    for (let sy = 0.65; sy <= 2.65; sy += 0.34) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.08, 0.26), slatMat);
+      slat.position.set(0, sy, d / 2 + 0.15);
+      shutterGroup.add(slat);
+    }
+
+    // Golden anti-theft security crossbar & heavy padlock
+    const lockBar = new THREE.Mesh(
+      new THREE.BoxGeometry(1.9, 0.16, 0.28),
+      createToonMaterial(0xfbbf24, { emissive: 0xd97706, emissiveIntensity: 0.25 }),
+    );
+    lockBar.position.set(0, 1.18, d / 2 + 0.18);
+    const padlockBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.44, 0.24),
+      createToonMaterial(0xf59e0b, { emissive: 0xd97706, emissiveIntensity: 0.3 }),
+    );
+    padlockBody.position.set(0, 1.06, d / 2 + 0.25);
+    shutterGroup.add(lockBar, padlockBody);
+
+    const closedTex = makeSignTexture('CLOSED · LOCKED', 'Staff Sleeping · Anti-Theft', '#7f1d1d', '#fbbf24');
+    const closedSign = new THREE.Mesh(
+      new THREE.BoxGeometry(2.3, 0.72, 0.12),
+      [
+        createToonMaterial(0x7f1d1d),
+        createToonMaterial(0x7f1d1d),
+        createToonMaterial(0x7f1d1d),
+        createToonMaterial(0x7f1d1d),
+        new THREE.MeshBasicMaterial({ map: closedTex }),
+        createToonMaterial(0x7f1d1d),
+      ],
+    );
+    closedSign.position.set(0, 2.1, d / 2 + 0.29);
+    shutterGroup.add(closedSign);
+
+    group.add(shutterGroup);
+  }
+
+  return {
+    group,
+    setClosed: (closed: boolean) => {
+      if (!shutterGroup) return;
+      shutterGroup.visible = closed;
+      winMat.emissiveIntensity = closed ? 0.03 : 0.35;
+      winMat.color.setHex(closed ? 0x334155 : 0xbae6fd);
+    },
+  };
 }
 
 export function makeOfficialMahigoFlagTexture(): THREE.CanvasTexture {
@@ -979,9 +1044,15 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
   fountainGroup.add(globeGroup);
   plazaGroup.add(fountainGroup);
 
-  // 3. Buildings (Mahigo Home, Apartments, Shwapno, Artisan, Tilottoma)
+  // 3. Buildings (Mahigo Home, Apartments, Shops & Cultural Landmarks)
+  const buildingControllers: Array<{
+    building: BuildingDefinition;
+    setClosed: (closed: boolean) => void;
+  }> = [];
   for (const b of BUILDINGS) {
-    plazaGroup.add(buildMultiPartBuilding(b));
+    const built = buildMultiPartBuilding(b);
+    plazaGroup.add(built.group);
+    buildingControllers.push({ building: b, setClosed: built.setClosed });
   }
 
   // 4. Central Grand Flagpole flying Official Flag of Mahigo MyLife
@@ -1843,6 +1914,11 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       const nextSleeping = isNpcSleepPhase(phase);
       const greeting = getNpcPhaseGreeting(phase);
       updateCapsulePodVisuals(nextSleeping);
+
+      // Close & lock all NPC-staffed buildings when NPCs go to sleep to prevent thieves
+      buildingControllers.forEach(({ building, setClosed }) => {
+        setClosed(isBuildingClosedForSleep(building, phase));
+      });
 
       if (currentSleepPhase === null) {
         // Initial load: align NPCs cleanly with current real-world Day/Night state

@@ -23,6 +23,7 @@ import type {
 } from './game/types';
 import {
   CARRIED_ITEMS,
+  getBuildingClosedNotice,
   getCurrentDayCyclePhase,
   getNpcPhaseGreeting,
   getSyncedTrackForPhase,
@@ -502,8 +503,8 @@ function MahigoWorldApp() {
     const greeting = getNpcPhaseGreeting(dayCycle.phase);
     showToast(
       sleepingNow
-        ? `🌙 Everyone: "${greeting.bubble}" Heading to NPC Apartments Capsule Hotel.`
-        : `☀️ Everyone: "${greeting.bubble}" Coming outside from NPC Apartments!`,
+        ? `🔒🌙 Everyone: "${greeting.bubble}" Locking buildings against thieves & heading to NPC Apartments.`
+        : `☀️ Everyone: "${greeting.bubble}" Coming out of NPC Apartments & opening buildings!`,
     );
     void speakMiiText(greeting.speech, 'en-US-AriaNeural');
   }, [dayCycle.phase, screenState, showToast]);
@@ -1119,6 +1120,7 @@ function MahigoWorldApp() {
         onDropCarriedItem={handleDropCarriedItem}
         onPickupItem={handlePickupItem}
         onSleepInBed={handleSleepInBed}
+        onBuildingLocked={(b) => showToast(`🔒 ${getBuildingClosedNotice(b)}`)}
         onStateBroadcast={(netState) => {
           mpClientRef.current?.sendState({
             ...netState,
@@ -1328,6 +1330,7 @@ function MahigoWorldApp() {
 
       <ShopDialogueModal
         npcId={!isInsideHome ? activeNpcId : null}
+        dayPhase={dayCycle.phase}
         progress={progress}
         onBuyItem={handleBuyItem}
         onBuyBuilding={handleBuyBuilding}
@@ -1337,6 +1340,7 @@ function MahigoWorldApp() {
 
       <BuildingsDirectoryModal
         open={buildingsOpen && !isInsideHome}
+        dayPhase={dayCycle.phase}
         progress={progress}
         onBuyBuilding={handleBuyBuilding}
         onEnterBuilding={(b) => worldHandleRef.current?.enterZone(b.zone)}

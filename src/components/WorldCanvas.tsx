@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { resolveAutoExpression, type PlayerActionType } from '../game/expressions';
 import { detectMobileTouchDevice } from '../game/device';
 import type {
+  BuildingDefinition,
   CameraPOV,
   CarriedItemId,
   DayCycleConfig,
@@ -15,9 +16,11 @@ import type {
   WorldZone,
 } from '../game/types';
 import {
+  BUILDINGS,
   DAY_CYCLE_PROFILES,
   findNearestInteractable,
   getSpawnForZone,
+  isBuildingClosedForSleep,
   resolveMovement,
   type InteractTarget,
 } from '../game/worldData';
@@ -72,6 +75,7 @@ interface WorldCanvasProps {
   onDropCarriedItem: () => void;
   onPickupItem: (dropped: DroppedItemState) => void;
   onSleepInBed: () => void;
+  onBuildingLocked: (building: BuildingDefinition) => void;
   onStateBroadcast: (state: {
     x: number;
     y: number;
@@ -340,7 +344,18 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       sim.actionTimer = duration;
     };
 
+    const getLiveNpcPositions = () =>
+      world.npcs.map((n) =>
+        n.insideApartment ? { id: n.id, x: 9999, z: 9999 } : { id: n.id, x: n.x, z: n.z },
+      );
+
     const enterZone = (nextZone: WorldZone) => {
+      if (nextZone !== 'plaza' && isBuildingClosedForSleep(nextZone, propsRef.current.dayCycle.phase)) {
+        const lockedBld = BUILDINGS.find((b) => b.zone === nextZone || b.id === nextZone);
+        switchAudio.playDoorLocked();
+        if (lockedBld) propsRef.current.onBuildingLocked(lockedBld);
+        return;
+      }
       const prevZone = liveZoneRef.current;
       const sp = getSpawnForZone(nextZone, prevZone);
       liveZoneRef.current = nextZone;
@@ -360,14 +375,19 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       camera.position.set(sim.x + sinY * dist, sim.y + 2.35, sim.z + cosY * dist);
       _currentLook.set(sim.x - sinY * 1.5, sim.y + 1.45, sim.z - cosY * 1.5);
       camera.lookAt(_currentLook);
+      const immediateTarget = findNearestInteractable(
+        sim.x,
+        sim.z,
+        liveZoneRef.current,
+        getLiveNpcPositions(),
+        propsRef.current.dayCycle.phase,
+        propsRef.current.droppedItems,
+      );
+      sim.lastInteractKey = immediateTarget ? `${immediateTarget.type}:${immediateTarget.label}` : '';
+      propsRef.current.onInteractTargetChange(immediateTarget);
       switchAudio.playDoorTransition();
       propsRef.current.onZoneChange(nextZone);
     };
-
-    const getLiveNpcPositions = () =>
-      world.npcs.map((n) =>
-        n.insideApartment ? { id: n.id, x: 9999, z: 9999 } : { id: n.id, x: n.x, z: n.z },
-      );
 
     const triggerInteract = () => {
       if (propsRef.current.screenState !== 'playing') return;
@@ -388,6 +408,10 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         propsRef.current.onPickupItem(target.dropped);
       } else if (target.type === 'enter_building') {
         enterZone(target.building.zone);
+      } else if (target.type === 'building_closed') {
+        switchAudio.playDoorLocked();
+        triggerAction('bump', 0.8);
+        propsRef.current.onBuildingLocked(target.building);
       } else if (target.type === 'exit_building') {
         enterZone('plaza');
       } else if (target.type === 'talk_npc') {

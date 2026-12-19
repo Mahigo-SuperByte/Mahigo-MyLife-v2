@@ -2469,6 +2469,7 @@ export function resolveMovement(
 
 export type InteractTarget =
   | { type: 'enter_building'; building: BuildingDefinition; label: string }
+  | { type: 'building_closed'; building: BuildingDefinition; label: string }
   | { type: 'exit_building'; fromZone: WorldZone; label: string }
   | { type: 'talk_npc'; npc: NpcDefinition; label: string }
   | { type: 'toggle_lamp'; label: string }
@@ -2526,11 +2527,18 @@ export function findNearestInteractable(
       const d = Math.hypot(x - b.doorX, z - b.doorZ);
       if (d < bestDist) {
         bestDist = d;
-        best = {
-          type: 'enter_building',
-          building: b,
-          label: `Enter ${b.name}`,
-        };
+        const closed = isBuildingClosedForSleep(b, dayPhase);
+        best = closed
+          ? {
+              type: 'building_closed',
+              building: b,
+              label: `${b.name} Closed (Anti-Theft Lock)`,
+            }
+          : {
+              type: 'enter_building',
+              building: b,
+              label: `Enter ${b.name}`,
+            };
       }
     }
 
@@ -2625,6 +2633,35 @@ export function isNpcSleepPhase(phase: DayCyclePhase): boolean {
   return phase === 'night' || phase === 'midnight';
 }
 
+export function buildingHasAssignedNpc(buildingId: string): boolean {
+  return NPCS.some((n) => n.buildingId === buildingId);
+}
+
+/**
+ * When NPCs who belong to a building go to NPC Apartments to sleep (night / midnight),
+ * their buildings lock closed automatically to prevent thieves while residential homes
+ * and the NPC Apartments Capsule Hotel remain open.
+ */
+export function isBuildingClosedForSleep(
+  buildingOrZone: BuildingDefinition | WorldZone | string,
+  dayPhase?: DayCyclePhase,
+): boolean {
+  if (!dayPhase || !isNpcSleepPhase(dayPhase)) return false;
+  const b =
+    typeof buildingOrZone === 'string'
+      ? BUILDINGS.find((item) => item.zone === buildingOrZone || item.id === buildingOrZone)
+      : buildingOrZone;
+  if (!b || b.isHomeLike) return false;
+  return buildingHasAssignedNpc(b.id);
+}
+
+export function getBuildingClosedNotice(building: BuildingDefinition): string {
+  const staff = NPCS.find((n) => n.buildingId === building.id);
+  return staff
+    ? `${building.name} is locked against thieves while ${staff.name} sleeps at NPC Apartments.`
+    : `${building.name} is closed & locked for the night to protect against thieves.`;
+}
+
 export function getNpcPhaseGreeting(phase: DayCyclePhase): {
   bubble: string;
   speech: string;
@@ -2632,14 +2669,15 @@ export function getNpcPhaseGreeting(phase: DayCyclePhase): {
 } {
   if (isNpcSleepPhase(phase)) {
     return {
-      bubble: 'Good Night! 🌙',
-      speech: 'Good night everyone! Going to the NPC Apartments Capsule Hotel to sleep.',
+      bubble: 'Locking up! Good Night! 🔒🌙',
+      speech:
+        'Good night everyone! Locking our buildings against thieves and going to the NPC Apartments Capsule Hotel to sleep.',
       expression: 33, // Sleep
     };
   }
   return {
-    bubble: 'Good Morning! ☀️',
-    speech: 'Good morning everyone! Coming outside from the NPC Apartments.',
+    bubble: 'Good Morning! Opening Up! ☀️',
+    speech: 'Good morning everyone! Waking up at NPC Apartments and opening our shops for the day.',
     expression: 1, // Smile
   };
 }

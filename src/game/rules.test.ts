@@ -25,6 +25,7 @@ import {
   SAARC_COUNTRIES,
   SHOP_ITEMS,
   findNearestInteractable,
+  getBuildingClosedNotice,
   getCountryWorldTheme,
   getCurrentDayCyclePhase,
   getNpcDoorSpawn,
@@ -33,6 +34,7 @@ import {
   getSyncedTrackForPhase,
   getZoneCircleColliders,
   getZoneColliders,
+  isBuildingClosedForSleep,
   isNpcSleepPhase,
   resolveMovement,
 } from './worldData';
@@ -585,3 +587,35 @@ test('every new building has its own unique OST, clean exit spawn outside its do
     }
   }
 });
+
+test('NPC-staffed buildings lock closed against thieves at night/midnight while homes stay open', () => {
+  assert.equal(isNpcSleepPhase('night'), true);
+  assert.equal(isNpcSleepPhase('midnight'), true);
+  assert.equal(isNpcSleepPhase('day'), false);
+
+  for (const b of BUILDINGS) {
+    assert.equal(isBuildingClosedForSleep(b, 'day'), false, `${b.id} open in day`);
+    if (b.isHomeLike) {
+      assert.equal(isBuildingClosedForSleep(b, 'night'), false, `${b.id} home stays open at night`);
+      assert.equal(isBuildingClosedForSleep(b, 'midnight'), false, `${b.id} home stays open at midnight`);
+    } else {
+      assert.equal(isBuildingClosedForSleep(b, 'night'), true, `${b.id} locks at night`);
+      assert.equal(isBuildingClosedForSleep(b, 'midnight'), true, `${b.id} locks at midnight`);
+      assert.match(getBuildingClosedNotice(b), /thieves|NPC Apartments/);
+    }
+  }
+
+  const shwapno = BUILDINGS.find((b) => b.id === 'shwapno')!;
+  const dayTarget = findNearestInteractable(shwapno.doorX, shwapno.doorZ, 'plaza', [], 'day');
+  assert.equal(dayTarget?.type, 'enter_building');
+  const nightTarget = findNearestInteractable(shwapno.doorX, shwapno.doorZ, 'plaza', [], 'night');
+  assert.equal(nightTarget?.type, 'building_closed');
+  assert.match(nightTarget?.label ?? '', /Closed/);
+
+  const apt = BUILDINGS.find((b) => b.id === 'apartment_2a')!;
+  const aptNightTarget = findNearestInteractable(apt.doorX, apt.doorZ, 'plaza', [], 'night');
+  assert.equal(aptNightTarget?.type, 'enter_building');
+
+  assert.match(getNpcPhaseGreeting('night').speech, /thieves/i);
+});
+
