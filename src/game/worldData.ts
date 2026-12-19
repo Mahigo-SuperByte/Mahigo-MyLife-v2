@@ -2,6 +2,7 @@ import type {
   BuildingDefinition,
   DayCyclePhase,
   NpcDefinition,
+  OstTrackId,
   OstTrackInfo,
   ShopItem,
   WorldZone,
@@ -399,6 +400,22 @@ export const OST_TRACKS: OstTrackInfo[] = [
   { id: 'market', title: 'Night Market Lanterns', bpm: 106, mood: 'Dreamy Synth Pop' },
 ];
 
+/**
+ * Syncs background OST track to the current world Day/Night phase and Zone:
+ * - Inside Home/Apartments: Cozy Home Lounge ('home')
+ * - Night / Midnight: Night Market Lanterns ('market')
+ * - Day / Dawn / Sunrise / Sunset: Mahigo Plaza Breeze ('plaza')
+ */
+export function getSyncedTrackForPhase(phase: DayCyclePhase, zone: WorldZone): OstTrackId {
+  if (zone === 'home' || zone === 'apartment_2a' || zone === 'apartment_1b') {
+    return 'home';
+  }
+  if (phase === 'night' || phase === 'midnight') {
+    return 'market';
+  }
+  return 'plaza';
+}
+
 export const BUILDINGS: BuildingDefinition[] = [
   {
     id: 'home',
@@ -594,6 +611,7 @@ export const NPCS: NpcDefinition[] = [
     id: 'npc-guide',
     name: 'Tariq',
     role: 'Mahigo Internationals Ambassador',
+    country: 'Bangladesh',
     zone: 'plaza',
     x: 4.5,
     z: 6,
@@ -601,13 +619,35 @@ export const NPCS: NpcDefinition[] = [
     miiStoreData: MII_PRESETS[3].storeData,
     shirtColor: '#0284c7',
     pantsColor: '#0f172a',
+    accessoryId: 'cap',
+    defaultExpression: 1,
     greeting:
       'Welcome to Mahigo MyLife by Mahigo Internationals! Walk into Mahigo Home, explore Shwapno, Artisan & Tilottoma, or press V to toggle 1st, 2nd & 3rd POV!',
+  },
+  {
+    id: 'npc-jasmine',
+    name: 'Jasmine',
+    role: 'Global Plaza Host',
+    country: 'United States',
+    zone: 'plaza',
+    x: -4.2,
+    z: 6.2,
+    yaw: 0.45,
+    miiStoreData: MII_PRESETS[1].storeData,
+    shirtColor: '#ec4899',
+    pantsColor: '#334155',
+    accessoryId: 'headphones',
+    defaultExpression: 19,
+    patrolCenter: [-4.2, 6.2],
+    patrolRadius: 2.0,
+    greeting:
+      'Hi there! I am Jasmine from Mahigo Internationals! Try the new 0–37 Expressions Wheel—check out Laugh, Cry, Sleep, Dizzy, Disgusted & Furious!',
   },
   {
     id: 'npc-shwapno',
     name: 'Nadia',
     role: 'Shwapno Food Mart Manager',
+    country: 'Bangladesh',
     buildingId: 'shwapno',
     zone: 'plaza',
     x: -14.2,
@@ -616,12 +656,15 @@ export const NPCS: NpcDefinition[] = [
     miiStoreData: MII_PRESETS[1].storeData,
     shirtColor: '#16a34a',
     pantsColor: '#1e293b',
+    accessoryId: 'none',
+    defaultExpression: 7,
     greeting: 'Welcome to Shwapno Food Mart! Grab fresh snacks or buy the Shwapno Store Deed with Azure Coins.',
   },
   {
     id: 'npc-artisan',
     name: 'Soyun',
     role: 'Artisan Fashion Director',
+    country: 'South Korea',
     buildingId: 'artisan',
     zone: 'plaza',
     x: 14.2,
@@ -630,12 +673,15 @@ export const NPCS: NpcDefinition[] = [
     miiStoreData: MII_PRESETS[2].storeData,
     shirtColor: '#ec4899',
     pantsColor: '#1e293b',
+    accessoryId: 'crown',
+    defaultExpression: 31,
     greeting: 'Style speaks every language! Try our Artisan outfits to transform your 3D avatar right away.',
   },
   {
     id: 'npc-tilottoma',
     name: 'Arif',
     role: 'Tilottoma (Toto) Specialist',
+    country: 'Bangladesh',
     buildingId: 'tilottoma',
     zone: 'plaza',
     x: 3.2,
@@ -644,7 +690,93 @@ export const NPCS: NpcDefinition[] = [
     miiStoreData: MII_PRESETS[0].storeData,
     shirtColor: '#0369a1',
     pantsColor: '#334155',
+    accessoryId: 'backpack',
+    defaultExpression: 21,
     greeting: 'Welcome to Tilottoma (Toto) Sanitary Store! Upgrade your home & apartments with luxury porcelain.',
+  },
+  {
+    id: 'npc-amina',
+    name: 'Amina',
+    role: 'SAARC Travel Coordinator',
+    country: 'Afghanistan',
+    zone: 'plaza',
+    x: -2.8,
+    z: -8.6,
+    yaw: 0.25,
+    miiStoreData: MII_PRESETS[1].storeData,
+    shirtColor: '#10b981',
+    pantsColor: '#1e293b',
+    accessoryId: 'backpack',
+    defaultExpression: 1,
+    greeting: 'Salam Alaikum! Visit the Travel Portal right next to me to fly between Afghanistan, Bangladesh, India, Pakistan, Nepal, Bhutan, Maldives & Sri Lanka!',
+  },
+  {
+    id: 'npc-rohan',
+    name: 'Rohan',
+    role: 'Plaza DJ & Music Sync Guide',
+    country: 'India',
+    zone: 'plaza',
+    x: 6.8,
+    z: -1.5,
+    yaw: -1.1,
+    miiStoreData: MII_PRESETS[0].storeData,
+    shirtColor: '#f97316',
+    pantsColor: '#1e293b',
+    accessoryId: 'headphones',
+    defaultExpression: 30,
+    patrolCenter: [6.8, -1.5],
+    patrolRadius: 1.8,
+    greeting: 'Namaste! Listen to the music sync: sunny days play Mahigo Plaza Breeze, and nights switch automatically to Night Market Lanterns!',
+  },
+  {
+    id: 'npc-zoya',
+    name: 'Zoya',
+    role: 'Style & Social Scout',
+    country: 'Pakistan',
+    zone: 'plaza',
+    x: 10.4,
+    z: 6.5,
+    yaw: -0.9,
+    miiStoreData: MII_PRESETS[1].storeData,
+    shirtColor: '#047857',
+    pantsColor: '#0f172a',
+    accessoryId: 'cap',
+    defaultExpression: 20,
+    patrolCenter: [10.4, 6.5],
+    patrolRadius: 1.9,
+    greeting: 'Khushamdeed! Every jump, sprint, coin pickup, and purchase syncs your Mii face expression in real time.',
+  },
+  {
+    id: 'npc-tenzin',
+    name: 'Tenzin',
+    role: 'Skyline Explorer',
+    country: 'Nepal',
+    zone: 'plaza',
+    x: -11.5,
+    z: -8.5,
+    yaw: 0.7,
+    miiStoreData: MII_PRESETS[0].storeData,
+    shirtColor: '#dc2626',
+    pantsColor: '#334155',
+    accessoryId: 'backpack',
+    defaultExpression: 4,
+    greeting: 'Namaste from Kathmandu! Step inside Mahigo Home or Skyline Apartments anytime for pure UI-free 3D living.',
+  },
+  {
+    id: 'npc-akira',
+    name: 'Akira',
+    role: 'Tokyo Visitor',
+    country: 'Japan',
+    zone: 'plaza',
+    x: 14.5,
+    z: -10.5,
+    yaw: -0.6,
+    miiStoreData: MII_PRESETS[3].storeData,
+    shirtColor: '#ef4444',
+    pantsColor: '#1f2937',
+    accessoryId: 'cap',
+    defaultExpression: 33,
+    greeting: 'Konnichiwa! I walked all the way from Tokyo to hang out at Mahigo Skyline Apartments. Catch me catching Z’s!',
   },
 ];
 
@@ -734,6 +866,7 @@ export function findNearestInteractable(
   x: number,
   z: number,
   zone: WorldZone,
+  liveNpcPositions?: Array<{ id: string; x: number; z: number }>,
 ): InteractTarget | null {
   if (zone === 'plaza') {
     let bestDist = 3.2;
@@ -763,7 +896,10 @@ export function findNearestInteractable(
 
     for (const npc of NPCS) {
       if (npc.zone !== 'plaza') continue;
-      const d = Math.hypot(x - npc.x, z - npc.z);
+      const live = liveNpcPositions?.find((p) => p.id === npc.id);
+      const nx = live ? live.x : npc.x;
+      const nz = live ? live.z : npc.z;
+      const d = Math.hypot(x - nx, z - nz);
       if (d < bestDist) {
         bestDist = d;
         best = {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { clampExpressionIndex } from '../game/expressions';
+import { clampExpressionIndex, FFL_ALL_EXPRESSIONS_FLAG } from '../game/expressions';
 import { base64ToUint8, buildMiiGlbUrl } from '../game/miiUtils';
 import type { MiiShaderType } from '../game/types';
 
@@ -186,10 +186,7 @@ class LocalFflRuntime {
       const { CharModel, FFLCharModelDescDefault } = this.FFLMod;
       const desc = {
         ...FFLCharModelDescDefault,
-        expressionFlag: this.FFLMod.makeExpressionFlag([
-          0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
-          19, 20, 21, 22, 23, 24, 25, 26, 27,
-        ]),
+        expressionFlag: FFL_ALL_EXPRESSIONS_FLAG,
       };
       const charModel = new CharModel(
         this.fflInstance,
@@ -363,6 +360,12 @@ export function createProceduralFallbackHead(): LoadedMiiHeadInstance {
     const idx = clampExpressionIndex(expIdx);
     ctx.clearRect(0, 0, 256, 256);
 
+    if (idx === 26) {
+      // Blank (faceless mask)
+      faceTex.needsUpdate = true;
+      return;
+    }
+
     const isBlink = idx === 5 || idx === 11;
     const winkLeft = idx === 12 || idx === 14 || idx === 16;
     const winkRight = idx === 13 || idx === 15 || idx === 17;
@@ -417,8 +420,25 @@ export function createProceduralFallbackHead(): LoadedMiiHeadInstance {
         ctx.fillText('$', cx, 126);
         return;
       }
-      if (idx === 27) {
-        // Stunned (Dizzy spiral)
+      if (idx === 22) {
+        // Raspberry scrunched > < eyes
+        ctx.strokeStyle = '#111827';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        if (cx < 128) {
+          ctx.moveTo(cx - 14, 104);
+          ctx.lineTo(cx + 12, 116);
+          ctx.lineTo(cx - 14, 128);
+        } else {
+          ctx.moveTo(cx + 14, 104);
+          ctx.lineTo(cx - 12, 116);
+          ctx.lineTo(cx + 14, 128);
+        }
+        ctx.stroke();
+        return;
+      }
+      if (idx === 25) {
+        // Confused (Dizzy spiral)
         ctx.strokeStyle = '#1e293b';
         ctx.lineWidth = 4;
         ctx.beginPath();
@@ -429,12 +449,16 @@ export function createProceduralFallbackHead(): LoadedMiiHeadInstance {
         ctx.stroke();
         return;
       }
-      if (idx === 26) {
-        // Blank (Minimalist dot eye)
+      if (idx === 27) {
+        // Stunned (Tiny dot eye)
         ctx.fillStyle = '#1e293b';
         ctx.beginPath();
-        ctx.arc(cx, 116, 5, 0, Math.PI * 2);
+        ctx.arc(cx, 116, 5.5, 0, Math.PI * 2);
         ctx.fill();
+        return;
+      }
+      if (idx === 26) {
+        // Blank (No eyes)
         return;
       }
       if (closed) {
@@ -536,6 +560,16 @@ export function createProceduralFallbackHead(): LoadedMiiHeadInstance {
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(138, 178, 10, 0, Math.PI);
+      ctx.stroke();
+    } else if (idx === 27) {
+      // Stunned (tiny 'o' mouth)
+      ctx.ellipse(128, 186, 8, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (idx === 25) {
+      // Confused (open oval mouth)
+      ctx.ellipse(128, 186, 15, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
     } else if (isOpen && isSmile) {
       ctx.arc(128, 178, 26, 0, Math.PI);

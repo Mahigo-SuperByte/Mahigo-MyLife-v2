@@ -125,6 +125,7 @@ export interface NpcDefinition {
   id: string;
   name: string;
   role: string;
+  country?: string;
   buildingId?: 'shwapno' | 'artisan' | 'tilottoma';
   zone: WorldZone;
   x: number;
@@ -133,6 +134,10 @@ export interface NpcDefinition {
   miiStoreData: string;
   shirtColor: string;
   pantsColor: string;
+  accessoryId?: AccessoryId;
+  defaultExpression?: number;
+  patrolCenter?: [number, number];
+  patrolRadius?: number;
   greeting: string;
 }
 

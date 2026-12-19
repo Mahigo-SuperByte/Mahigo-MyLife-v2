@@ -65,28 +65,18 @@
       "pantsColor": "#1e293b",
       "outfitId": "default",
       "accessoryId": "none",
-      "x": 4.45,
+      "x": 0,
       "y": 0,
-      "z": -16.06,
-      "yaw": 5.082,
+      "z": 3.6,
+      "yaw": 1.138,
       "expression": 0,
-      "zone": "plaza",
-      "isMoving": true,
+      "zone": "shwapno",
+      "isMoving": false,
       "isSprinting": false,
       "isJumping": false,
-      "peerId": "mahigo-player_2c1dnv6o-ftpy",
-      "azureCoins": 235,
-      "ownedBuildings": [
-        "home"
-      ],
-      "inventory": [
-        "tilottoma-toto-washlet",
-        "tilottoma-marble-vanity",
-        "tilottoma-rain-shower",
-        "artisan-sakura-hoodie"
-      ],
-      "online": false,
-      "updatedAt": 1797611382871
+      "peerId": "mahigo-player_2c1dnv6o-tpi1",
+      "updatedAt": 1797664966180,
+      "online": true
     },
     "player_clefw8xj": {
       "id": "player_clefw8xj",
@@ -197,8 +187,36 @@
         "home"
       ],
       "inventory": [],
-      "online": true,
+      "online": false,
       "updatedAt": 1797615626881
+    },
+    "player_d8xqxjm0": {
+      "id": "player_d8xqxjm0",
+      "displayName": "Mahir",
+      "country": "Bangladesh",
+      "miiName": "Mahir",
+      "miiStoreData": "AwAAQOlVognnx0GC2/uogAOzuI0n2QAAAFRNAGEAaABpAHIAAAAAAAAAAAAAAEBAAAAhAQ9oRBgmNEYUgRITaA0AACkAUkhQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAG/5",
+      "shirtColor": "#0ea5e9",
+      "pantsColor": "#1e293b",
+      "outfitId": "default",
+      "accessoryId": "none",
+      "x": 0,
+      "y": 0,
+      "z": 14,
+      "yaw": 0,
+      "expression": 19,
+      "zone": "plaza",
+      "isMoving": false,
+      "isSprinting": false,
+      "isJumping": false,
+      "peerId": "mahigo-player_d8xqxjm0-vler",
+      "azureCoins": 260,
+      "ownedBuildings": [
+        "home"
+      ],
+      "inventory": [],
+      "online": true,
+      "updatedAt": 1797665057905
     }
   },
   "chat": [

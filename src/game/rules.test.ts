@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  FFL_ALL_EXPRESSIONS_FLAG,
   MII_EXPRESSIONS,
   clampExpressionIndex,
+  getApiExpressionIndex,
   getExpressionName,
   resolveAutoExpression,
 } from './expressions';
@@ -146,14 +148,29 @@ test('Mii StoreData normalization handles hex, base64, URL extraction, and mahir
   const b64 = hexToBase64(hexSample);
   assert.equal(normalizeMiiStoreData(hexSample), b64);
 
-  const url = buildMiiGlbUrl({
+  assert.equal(FFL_ALL_EXPRESSIONS_FLAG, 0x0fffffff);
+  assert.equal(getApiExpressionIndex(9), 9);
+  assert.equal(getApiExpressionIndex(10), 10);
+  assert.equal(getApiExpressionIndex(19), 25);
+  assert.equal(getApiExpressionIndex(22), 45);
+  assert.equal(getApiExpressionIndex(27), 69);
+
+  const loveUrl = buildMiiGlbUrl({
     storeData: MII_PRESETS[0].storeData,
     expression: 19,
     shaderType: 'switch',
     texResolution: 512,
   });
-  assert.match(url, /https:\/\/mii-unsecure\.ariankordi\.net\/miis\/image\.glb/);
-  assert.match(url, /expression=19/);
+  assert.match(loveUrl, /https:\/\/mii-unsecure\.ariankordi\.net\/miis\/image\.glb/);
+  assert.match(loveUrl, /expression=25/);
+
+  const raspberryUrl = buildMiiGlbUrl({
+    storeData: MII_PRESETS[0].storeData,
+    expression: 22,
+    shaderType: 'switch',
+    texResolution: 512,
+  });
+  assert.match(raspberryUrl, /expression=45/);
 
   const pnidUrl = buildMiiLookupUrl('pnid', 'mahir7532');
   assert.equal(pnidUrl, 'https://mii-unsecure.ariankordi.net/mii_data/mahir7532?api_id=1');

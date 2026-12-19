@@ -1,8 +1,20 @@
+export type ExpressionCategory = 'FFL' | 'Miitomo AFL' | 'Extended AFL';
+
+export type ExpressionFxType = 'tears' | 'bounce' | 'sleep_z' | 'dizzy_stars' | 'shake';
+
 export interface ExpressionInfo {
   index: number;
   name: string;
-  category: 'FFL' | 'Miitomo AFL';
+  category: ExpressionCategory;
   hotkey?: string;
+  /** Exact upstream Arian Kordi / AFLResHigh_2_3 expression ID when it differs from the 0-27 UI slot. */
+  apiIndex?: number;
+  /** Base built-in expression (0-27) used by Extended AFL expressions (28-37). */
+  baseIndex?: number;
+  /** Optional head color tint hex for stylized expressions (e.g., Disgusted green, Furious red). */
+  tintColor?: string;
+  /** Optional 3D animated effect attached to the head rig. */
+  fx?: ExpressionFxType;
 }
 
 export const MII_EXPRESSIONS: ExpressionInfo[] = [
@@ -25,16 +37,30 @@ export const MII_EXPRESSIONS: ExpressionInfo[] = [
   { index: 16, name: 'Like Wink Left', category: 'FFL' },
   { index: 17, name: 'Like Wink Right', category: 'FFL' },
   { index: 18, name: 'Frustrated', category: 'FFL' },
-  { index: 19, name: 'Love', category: 'Miitomo AFL' },
-  { index: 20, name: 'Cheeky', category: 'Miitomo AFL' },
-  { index: 21, name: 'Resolve', category: 'Miitomo AFL' },
-  { index: 22, name: 'Raspberry', category: 'Miitomo AFL' },
-  { index: 23, name: 'Dog', category: 'Miitomo AFL' },
-  { index: 24, name: 'Money', category: 'Miitomo AFL' },
-  { index: 25, name: 'Confused', category: 'Miitomo AFL' },
-  { index: 26, name: 'Blank', category: 'Miitomo AFL' },
-  { index: 27, name: 'Stunned', category: 'Miitomo AFL' },
+  { index: 19, name: 'Love', category: 'Miitomo AFL', apiIndex: 25 },
+  { index: 20, name: 'Cheeky', category: 'Miitomo AFL', apiIndex: 33 },
+  { index: 21, name: 'Resolve', category: 'Miitomo AFL', apiIndex: 39 },
+  { index: 22, name: 'Raspberry', category: 'Miitomo AFL', apiIndex: 45 },
+  { index: 23, name: 'Dog', category: 'Miitomo AFL', apiIndex: 51 },
+  { index: 24, name: 'Money', category: 'Miitomo AFL', apiIndex: 56 },
+  { index: 25, name: 'Confused', category: 'Miitomo AFL', apiIndex: 58 },
+  { index: 26, name: 'Blank', category: 'Miitomo AFL', apiIndex: 61 },
+  { index: 27, name: 'Stunned', category: 'Miitomo AFL', apiIndex: 69 },
+  // Extended Miitomo AFL Expressions (28–37)
+  { index: 28, name: 'Disgusted', category: 'Extended AFL', baseIndex: 18, tintColor: '#7ed957', fx: 'shake' },
+  { index: 29, name: 'Cry', category: 'Extended AFL', baseIndex: 9, fx: 'tears' },
+  { index: 30, name: 'Laugh', category: 'Extended AFL', baseIndex: 11, fx: 'bounce' },
+  { index: 31, name: 'Smug', category: 'Extended AFL', baseIndex: 20 },
+  { index: 32, name: 'Furious', category: 'Extended AFL', baseIndex: 8, tintColor: '#ff5252', fx: 'shake' },
+  { index: 33, name: 'Sleep', category: 'Extended AFL', baseIndex: 5, fx: 'sleep_z' },
+  { index: 34, name: 'Dizzy', category: 'Extended AFL', baseIndex: 26, fx: 'dizzy_stars' },
+  { index: 35, name: 'Shocked', category: 'Extended AFL', baseIndex: 27 },
+  { index: 36, name: 'Scream', category: 'Extended AFL', baseIndex: 10, fx: 'shake' },
+  { index: 37, name: 'Pleading', category: 'Extended AFL', baseIndex: 3 },
 ];
+
+export const MAX_EXPRESSION_INDEX = 37;
+export const FFL_ALL_EXPRESSIONS_FLAG = 0x0fffffff;
 
 export const EXPRESSION_HOTKEY_MAP: Record<string, number> = {
   '0': 0,
@@ -49,19 +75,54 @@ export const EXPRESSION_HOTKEY_MAP: Record<string, number> = {
   '9': 9,
 };
 
+export type PlayerActionType =
+  | 'none'
+  | 'walk'
+  | 'coin'
+  | 'purchase'
+  | 'talk'
+  | 'travel'
+  | 'chat'
+  | 'door'
+  | 'lamp'
+  | 'sit';
+
 export interface ExpressionResolverInput {
+  isMoving?: boolean;
   isSprinting: boolean;
   isJumping: boolean;
   isFalling: boolean;
   isHazard: boolean;
+  isSitting?: boolean;
   activeEmote: 'love' | 'wink' | 'money' | 'cheeky' | null;
+  activeAction?: PlayerActionType;
   isBlinking: boolean;
   manualExpression: number | null;
 }
 
 export function clampExpressionIndex(index: number): number {
   if (!Number.isFinite(index)) return 0;
-  return Math.max(0, Math.min(27, Math.round(index)));
+  return Math.max(0, Math.min(MAX_EXPRESSION_INDEX, Math.round(index)));
+}
+
+export function getExpressionInfo(index: number): ExpressionInfo {
+  const safe = clampExpressionIndex(index);
+  return MII_EXPRESSIONS.find((e) => e.index === safe) ?? MII_EXPRESSIONS[0];
+}
+
+export function getBaseExpressionIndex(index: number): number {
+  const info = getExpressionInfo(index);
+  return info.baseIndex ?? info.index;
+}
+
+export function getExpressionName(index: number): string {
+  return getExpressionInfo(index).name;
+}
+
+export function getApiExpressionIndex(index: number): number {
+  const baseIdx = getBaseExpressionIndex(index);
+  const baseInfo = MII_EXPRESSIONS.find((e) => e.index === baseIdx);
+  return baseInfo?.apiIndex ?? baseIdx;
 }
 
 export function resolveAutoExpression(input: ExpressionResolverInput): number {
@@ -71,16 +132,22 @@ export function resolveAutoExpression(input: ExpressionResolverInput): number {
   if (input.activeEmote === 'love') return 19;
   if (input.activeEmote === 'wink') return 16;
   if (input.activeEmote === 'money') return 24;
-  if (input.activeEmote === 'cheeky') return 20;
-  if (input.isHazard) return 21;
-  if (input.isFalling) return 10;
-  if (input.isJumping) return 4;
-  if (input.isSprinting) return 7;
-  if (input.isBlinking) return 5;
-  return 0;
-}
+  if (input.activeEmote === 'cheeky') return 31;
 
-export function getExpressionName(index: number): string {
-  const found = MII_EXPRESSIONS.find((e) => e.index === clampExpressionIndex(index));
-  return found ? found.name : 'Normal';
+  if (input.activeAction === 'coin') return 24; // Money
+  if (input.activeAction === 'purchase') return 30; // Laugh
+  if (input.activeAction === 'travel') return 7; // Smile Open Mouth
+  if (input.activeAction === 'talk') return 1; // Smile
+  if (input.activeAction === 'chat') return 12; // Wink Left
+  if (input.activeAction === 'door') return 4; // Surprise
+  if (input.activeAction === 'lamp') return 1; // Smile
+
+  if (input.isHazard) return 32; // Furious
+  if (input.isFalling) return 36; // Scream
+  if (input.isJumping) return 4; // Surprise
+  if (input.isSitting || input.activeAction === 'sit') return 33; // Sleep
+  if (input.isSprinting) return 7; // Smile Open Mouth
+  if (input.isMoving || input.activeAction === 'walk') return input.isBlinking ? 5 : 1; // Smile while walking
+  if (input.isBlinking) return 5; // Blink
+  return 0;
 }

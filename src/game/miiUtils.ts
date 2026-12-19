@@ -1,3 +1,4 @@
+import { getApiExpressionIndex } from './expressions';
 import type { MiiPreset, MiiShaderType } from './types';
 
 // Real Pretendo & Nintendo Mii StoreData presets (verified from ariankordi.net)
@@ -132,9 +133,10 @@ export interface MiiGlbQueryOptions {
 }
 
 export function buildMiiGlbUrl(opts: MiiGlbQueryOptions): string {
+  const apiExpression = getApiExpressionIndex(opts.expression);
   const params = new URLSearchParams({
     data: opts.storeData,
-    expression: String(Math.max(0, Math.min(27, Math.round(opts.expression)))),
+    expression: String(apiExpression),
     type: 'face',
     drawStageMode: opts.drawStageMode ?? 'all',
     shaderType: opts.shaderType ?? 'switch',
