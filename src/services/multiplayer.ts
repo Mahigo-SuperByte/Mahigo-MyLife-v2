@@ -179,17 +179,30 @@ export class MultiplayerClient {
     }
   }
 
-  private maybeDialPeer(remotePeerId?: string) {
+  private maybeDialPeer(remotePeerId?: string, force = false) {
     if (!this.peer || !this.peerReady || !remotePeerId) return;
     if (remotePeerId === this.peerId || this.peerConnections.has(remotePeerId)) return;
-    // Deterministic initiator tie-breaker so only one side dials
-    if ((this.peerId || '') > remotePeerId) return;
+    // Deterministic initiator tie-breaker so only one side dials unless explicitly joining via World Code
+    if (!force && (this.peerId || '') > remotePeerId) return;
     try {
-      const conn = this.peer.connect(remotePeerId, { reliable: false });
+      const conn = this.peer.connect(remotePeerId, { reliable: force });
       this.attachPeerConnection(conn);
     } catch {
       // ignore peer dial errors
     }
+  }
+
+  public connectToFriendPeer(peerCode: string): { ok: boolean; message: string } {
+    const target = peerCode.trim();
+    if (!target) return { ok: false, message: 'Enter a valid World Code.' };
+    if (target === this.peerId) {
+      return { ok: false, message: 'That is your own World Code!' };
+    }
+    if (!this.peer || !this.peerReady) {
+      return { ok: false, message: 'PeerJS is still connecting—try again in a moment.' };
+    }
+    this.maybeDialPeer(target, true);
+    return { ok: true, message: `Joining friend peer ${target}...` };
   }
 
   private attachPeerConnection(conn: DataConnection) {
@@ -242,6 +255,7 @@ export class MultiplayerClient {
       miiName: state.avatar.miiName,
       displayName: state.avatar.displayName,
       country: state.avatar.country,
+      carriedItemId: state.avatar.carriedItemId,
       peerId: this.peerId || undefined,
     };
 
@@ -268,6 +282,7 @@ export class MultiplayerClient {
       isMoving: state.isMoving,
       isSprinting: state.isSprinting,
       isJumping: state.isJumping,
+      carriedItemId: state.avatar.carriedItemId,
       peerId: this.peerId || undefined,
       updatedAt: Date.now(),
     };

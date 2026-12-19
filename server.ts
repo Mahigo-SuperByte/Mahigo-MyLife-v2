@@ -5,6 +5,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
+import { ServerAuthError, ServerAuthStore } from './server/authStore';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,6 +32,7 @@ interface CloudPlayerRecord {
   isSprinting: boolean;
   isJumping: boolean;
   peerId?: string;
+  worldCode?: string;
   azureCoins?: number;
   ownedBuildings?: string[];
   inventory?: string[];
@@ -95,9 +97,119 @@ for (const key of Object.keys(cloudStore.players)) {
 const activeSockets = new Map<WebSocket, string>();
 const glbCache = new Map<string, { buffer: Buffer; ts: number }>();
 
+const authStore = new ServerAuthStore(DATA_DIR);
+
+// Per-IP sliding-window rate limiter for credential endpoints
+const authRateBuckets = new Map<string, number[]>();
+const AUTH_RATE_WINDOW_MS = 60_000;
+const AUTH_RATE_MAX = 15;
+
+function checkAuthRateLimit(req: express.Request, res: express.Response): boolean {
+  const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+  const now = Date.now();
+  const recent = (authRateBuckets.get(ip) || []).filter((ts) => now - ts < AUTH_RATE_WINDOW_MS);
+  if (recent.length >= AUTH_RATE_MAX) {
+    res.status(429).json({
+      code: 'too_many_requests',
+      error: 'Too many sign-in attempts. Please wait a minute and try again.',
+    });
+    return false;
+  }
+  recent.push(now);
+  authRateBuckets.set(ip, recent);
+  if (authRateBuckets.size > 500) {
+    for (const [k, list] of authRateBuckets.entries()) {
+      if (list.every((ts) => now - ts >= AUTH_RATE_WINDOW_MS)) authRateBuckets.delete(k);
+    }
+  }
+  return true;
+}
+
+function extractBearerToken(req: express.Request): string | null {
+  const header = String(req.headers.authorization || '');
+  if (!header.startsWith('Bearer ')) return null;
+  const token = header.slice(7).trim();
+  return token || null;
+}
+
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '512kb' }));
+
+  // Render health check
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, service: 'mahigo-mylife', authMode: 'server+firebase' });
+  });
+
+  // Firebase-free Mahigo Server Credential Authentication (works on Render & Preview)
+  app.get('/api/auth/status', (_req, res) => {
+    res.json({ enabled: true, mode: 'server' });
+  });
+
+  app.post('/api/auth/register', async (req, res) => {
+    if (!checkAuthRateLimit(req, res)) return;
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const result = await authStore.register({
+        email: String(body.email || ''),
+        password: String(body.password || ''),
+        displayName: typeof body.displayName === 'string' ? body.displayName : undefined,
+        worldCode: typeof body.worldCode === 'string' ? body.worldCode : undefined,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      if (err instanceof ServerAuthError) {
+        res.status(err.status).json({ code: err.code, error: err.message });
+        return;
+      }
+      res.status(500).json({ code: 'server_error', error: 'Failed to create server account.' });
+    }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    if (!checkAuthRateLimit(req, res)) return;
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const result = await authStore.login({
+        email: String(body.email || ''),
+        password: String(body.password || ''),
+      });
+      res.json(result);
+    } catch (err) {
+      if (err instanceof ServerAuthError) {
+        res.status(err.status).json({ code: err.code, error: err.message });
+        return;
+      }
+      res.status(500).json({ code: 'server_error', error: 'Failed to sign in.' });
+    }
+  });
+
+  app.get('/api/auth/me', (req, res) => {
+    const token = extractBearerToken(req);
+    const user = authStore.getUserByToken(token);
+    if (!user) {
+      res.status(401).json({ code: 'unauthorized', error: 'Session expired or invalid.' });
+      return;
+    }
+    res.json({ user });
+  });
+
+  app.put('/api/auth/profile', (req, res) => {
+    const token = extractBearerToken(req);
+    const updated = authStore.updateProfileByToken(token, req.body);
+    if (!updated) {
+      res.status(401).json({ code: 'unauthorized', error: 'Sign in required to save profile.' });
+      return;
+    }
+    res.json({ user: updated });
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    const token = extractBearerToken(req);
+    authStore.revokeToken(token);
+    res.json({ ok: true });
+  });
 
   // Mii Lookup Proxy (NNID, Pretendo Network ID ?api_id=1, CMOC)
   app.get('/api/mii/lookup', async (req, res) => {
@@ -228,6 +340,7 @@ async function startServer() {
       isSprinting: Boolean(body.isSprinting),
       isJumping: Boolean(body.isJumping),
       peerId: body.peerId ? String(body.peerId).slice(0, 96) : existing?.peerId,
+      worldCode: body.worldCode ? String(body.worldCode).slice(0, 104) : existing?.worldCode,
       azureCoins: typeof body.azureCoins === 'number' ? body.azureCoins : existing?.azureCoins,
       ownedBuildings: Array.isArray(body.ownedBuildings)
         ? body.ownedBuildings.slice(0, 12)

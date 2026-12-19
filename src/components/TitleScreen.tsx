@@ -1,13 +1,19 @@
 import React from 'react';
-import { Globe, Sparkles, UserCheck } from 'lucide-react';
+import { Globe, Settings, Sparkles, UserCheck, UserCircle, KeyRound } from 'lucide-react';
+import { getUiStrings } from '../game/i18n';
 import { switchAudio } from '../audio/switchAudio';
 
 interface TitleScreenProps {
   country: string;
   miiName: string;
   miiSourceId: string;
+  language: string;
+  cloudUserEmail: string | null;
+  worldCode: string;
   onCountryChange: (country: string) => void;
   onOpenAvatarStudio: () => void;
+  onOpenSettings: () => void;
+  onOpenAccount: () => void;
   onStart: () => void;
 }
 
@@ -15,10 +21,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   country,
   miiName,
   miiSourceId,
+  language,
+  cloudUserEmail,
+  worldCode,
   onCountryChange,
   onOpenAvatarStudio,
+  onOpenSettings,
+  onOpenAccount,
   onStart,
 }) => {
+  const t = getUiStrings(language);
   return (
     <div className="fixed inset-0 z-20 flex flex-col justify-between p-6 md:p-10 pointer-events-none">
       {/* Top Affiliation Line with Official Flag emblem */}
@@ -37,17 +49,44 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            switchAudio.playUiClick();
-            onOpenAvatarStudio();
-          }}
-          className="pointer-events-auto inline-flex items-center gap-2 bg-white/95 hover:bg-sky-50 text-slate-900 px-4 py-2.5 rounded-xl border border-slate-200 shadow-lg text-sm font-semibold transition-transform active:scale-95 whitespace-nowrap"
-        >
-          <UserCheck className="w-4 h-4 text-sky-600" />
-          <span>Customize Mii ({miiName})</span>
-        </button>
+        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              switchAudio.playUiClick();
+              onOpenAccount();
+            }}
+            className="inline-flex items-center gap-1.5 bg-slate-950/88 hover:bg-slate-900 text-white px-3.5 py-2.5 rounded-xl border border-sky-400/35 shadow-lg text-xs font-semibold transition-transform active:scale-95 whitespace-nowrap"
+          >
+            <UserCircle className="w-4 h-4 text-sky-400" />
+            <span>{cloudUserEmail ? cloudUserEmail.split('@')[0] : 'Sign In / Sign Up'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              switchAudio.playUiClick();
+              onOpenSettings();
+            }}
+            aria-label={t.settings}
+            className="inline-flex items-center gap-1.5 bg-slate-950/88 hover:bg-slate-900 text-white px-3 py-2.5 rounded-xl border border-white/20 shadow-lg text-xs font-semibold transition-transform active:scale-95 whitespace-nowrap"
+          >
+            <Settings className="w-4 h-4 text-sky-300" />
+            <span className="hidden sm:inline">{t.settings}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              switchAudio.playUiClick();
+              onOpenAvatarStudio();
+            }}
+            className="inline-flex items-center gap-2 bg-white/95 hover:bg-sky-50 text-slate-900 px-4 py-2.5 rounded-xl border border-slate-200 shadow-lg text-sm font-semibold transition-transform active:scale-95 whitespace-nowrap"
+          >
+            <UserCheck className="w-4 h-4 text-sky-600" />
+            <span>Customize Mii ({miiName})</span>
+          </button>
+        </div>
       </div>
 
       {/* Main Title Emblem & Start Card over calm lower-left negative space */}
@@ -95,7 +134,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               htmlFor="title-country-select"
               className="block text-xs font-medium text-sky-200 mb-1.5"
             >
-              Your Country
+              {t.livingCountry}
             </label>
             <select
               id="title-country-select"
@@ -155,7 +194,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             className="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-display font-bold text-base px-6 py-3.5 rounded-xl shadow-lg transition-transform active:scale-95 whitespace-nowrap"
           >
             <Sparkles className="w-5 h-5" />
-            <span>Enter 1st-Person World</span>
+            <span>{t.play}</span>
           </button>
 
           <button
@@ -166,15 +205,38 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             }}
             className="px-4 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold border border-slate-700 transition-colors whitespace-nowrap"
           >
-            Mii Studio
+            {t.miiStudio}
           </button>
         </div>
+
+        {worldCode && (
+          <div className="mt-4 flex items-center justify-between gap-2 bg-slate-900/90 px-3 py-2 rounded-xl border border-sky-400/20 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 text-sky-300 font-semibold shrink-0">
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>{t.worldCode}:</span>
+            </span>
+            <span className="font-mono text-white truncate">{worldCode}</span>
+            <button
+              type="button"
+              onClick={() => {
+                switchAudio.playUiClick();
+                onOpenAccount();
+              }}
+              className="text-sky-300 hover:text-sky-200 font-bold shrink-0"
+            >
+              Join / Save
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Bottom Control Hint */}
-      <div className="flex justify-center">
-        <p className="text-xs font-medium text-slate-900 bg-white/90 px-4 py-1.5 rounded-lg shadow">
-          WASD Move · Space Jump · V Toggle 1st/2nd/3rd POV · E Enter Buildings &amp; Talk · Double-Click Lock Cursor
+      {/* Bottom Control Hint & Required Nintendo Non-Affiliation Disclaimer */}
+      <div className="flex flex-col items-center gap-1.5">
+        <p className="text-xs font-medium text-slate-900 bg-white/90 px-4 py-1.5 rounded-lg shadow text-center">
+          WASD Move · Shift / Ctrl Run &amp; Sprint · Space Jump · V POV · Q Use · X Drop/Pickup · E Interact · Click Play Locks Cursor
+        </p>
+        <p className="text-[11px] font-semibold text-white bg-slate-950/80 px-3.5 py-1 rounded-lg border border-white/15 shadow">
+          {t.nintendoDisclaimer}
         </p>
       </div>
     </div>

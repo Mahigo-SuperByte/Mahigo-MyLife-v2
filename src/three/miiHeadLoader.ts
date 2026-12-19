@@ -372,8 +372,8 @@ export function createProceduralFallbackHead(): LoadedMiiHeadInstance {
     }
     ctx.clearRect(0, 0, 256, 256);
 
-    if (idx === 26) {
-      // Blank (faceless mask)
+    if (idx === 26 || info.faceless) {
+      // Blank / Faceless / Ghostly (faceless mask)
       faceTex.needsUpdate = true;
       return;
     }
@@ -736,11 +736,16 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
     return prepareVariantScene(sceneGroup);
   };
 
-  const applyHeadTint = (sceneGroup: THREE.Group, tintHex?: string) => {
+  const applyHeadTint = (sceneGroup: THREE.Group, tintHex?: string, faceless?: boolean) => {
     sceneGroup.traverse((child) => {
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh || !mesh.material) return;
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const primaryName = (mats[0]?.name || '') + ' ' + (mesh.name || '');
+      // Hide face mask decal mesh for Faceless / Ghostly custom expressions
+      if (primaryName.includes('Mask') || primaryName.includes('XluMask') || primaryName.includes('OpaMask')) {
+        mesh.visible = !faceless;
+      }
       for (const mat of mats) {
         const std = mat as THREE.MeshStandardMaterial;
         const name = mat.name || '';
@@ -789,7 +794,7 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
           const activeBase = getBaseExpressionIndex(currentExp);
           prepped.visible = activeBase === safe;
           if (activeBase === safe) {
-            applyHeadTint(prepped, activeInfo.tintColor);
+            applyHeadTint(prepped, activeInfo.tintColor, activeInfo.faceless);
           }
           variantCache.set(safe, prepped);
           container.add(prepped);
@@ -829,13 +834,13 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
             const visible = k === baseIdx;
             grp.visible = visible;
             if (visible) {
-              applyHeadTint(grp, info.tintColor);
+              applyHeadTint(grp, info.tintColor, info.faceless);
             }
           }
         } else {
           // Apply tint immediately to currently visible head while fetching base variant
           for (const grp of variantCache.values()) {
-            if (grp.visible) applyHeadTint(grp, info.tintColor);
+            if (grp.visible) applyHeadTint(grp, info.tintColor, info.faceless);
           }
           void fetchVariant(baseIdx);
         }

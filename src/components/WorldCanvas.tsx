@@ -7,6 +7,7 @@ import type {
   CarriedItemId,
   DayCycleConfig,
   DayCyclePhase,
+  DroppedItemState,
   GameScreenState,
   PlayerAvatarConfig,
   RemotePlayerState,
@@ -23,7 +24,8 @@ import { switchAudio } from '../audio/switchAudio';
 import { createCharacterRig, createFirstPersonArm, type CharacterRig } from '../three/characterRig';
 import { createAmbientToonSkyDome } from '../three/toonMaterials';
 import { buildMahigoWorld } from '../three/worldBuilder';
-import { localFflRuntime } from '../three/miiHeadLoader';
+import { buildCarriedItemMesh } from '../three/carriedItems';
+import { localFflRuntime, disposeObject3D } from '../three/miiHeadLoader';
 
 export interface MobileInputState {
   moveX: number; // -1..1
@@ -38,6 +40,7 @@ export interface WorldCanvasHandle {
   triggerEmote: (emote: 'love' | 'wink' | 'money' | 'cheeky') => void;
   triggerUseItem: (itemId: CarriedItemId, sfxKind: 'sip' | 'eat' | 'shutter' | 'strum' | 'bounce' | 'toggle', actionType: PlayerActionType) => void;
   triggerAction: (action: PlayerActionType, duration?: number) => void;
+  getDropPosition: () => { x: number; y: number; z: number; zone: WorldZone };
   loadLocalFflResource: (buffer: ArrayBuffer) => Promise<boolean>;
   requestPointerLock: () => void;
   getPlayerPosition: () => { x: number; y: number; z: number; yaw: number };
@@ -50,6 +53,7 @@ interface WorldCanvasProps {
   avatar: PlayerAvatarConfig;
   manualExpression: number | null;
   remotePlayers: RemotePlayerState[];
+  droppedItems: DroppedItemState[];
   dayCycle: DayCycleConfig;
   mobileInputRef: React.MutableRefObject<MobileInputState>;
   worldHandleRef: React.MutableRefObject<WorldCanvasHandle | null>;
@@ -64,6 +68,9 @@ interface WorldCanvasProps {
   onTogglePov: () => void;
   onUseCarriedItem: () => void;
   onCycleCarriedItem: () => void;
+  onDropCarriedItem: () => void;
+  onPickupItem: (dropped: DroppedItemState) => void;
+  onSleepInBed: () => void;
   onStateBroadcast: (state: {
     x: number;
     y: number;
@@ -95,6 +102,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sceneZoneSetterRef = useRef<((zone: WorldZone) => void) | null>(null);
   const applyDayCycleRef = useRef<((phase: DayCyclePhase, zone: WorldZone) => void) | null>(null);
+  const applyCountryRef = useRef<((country: string) => void) | null>(null);
 
   // Reload local Mii head & outfit whenever avatar config changes
   useEffect(() => {
@@ -105,9 +113,10 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       pantsColor: props.avatar.pantsColor,
       accessoryId: props.avatar.accessoryId,
     });
-    rig.setCarriedItem(props.avatar.carriedItemId ?? 'bubble_tea');
+    rig.setCarriedItem(props.avatar.carriedItemId ?? 'none');
     fpsArmRef.current?.updateColor(props.avatar.shirtColor);
-    fpsArmRef.current?.setCarriedItem(props.avatar.carriedItemId ?? 'bubble_tea');
+    fpsArmRef.current?.setCarriedItem(props.avatar.carriedItemId ?? 'none');
+    applyCountryRef.current?.(props.avatar.country);
 
     const headKey = `${props.avatar.miiStoreData}|${props.avatar.shaderType}|${props.avatar.texResolution}`;
     if (headKey !== avatarKeyRef.current) {
@@ -234,6 +243,11 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       }
     };
 
+    applyCountryRef.current = (country: string) => {
+      world.setWorldCountry(country);
+    };
+    world.setWorldCountry(propsRef.current.avatar.country);
+
     applyDayCycleRef.current = applyDayCycle;
     sceneZoneSetterRef.current = (z: WorldZone) => {
       world.setInteriorZone(z);
@@ -271,6 +285,11 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     fpsArmRef.current = fpsArm;
     camera.add(fpsArm.group);
     fpsArm.group.visible = false;
+
+    // Dropped 3D items group rendered on plaza/interior floor
+    const droppedGroup = new THREE.Group();
+    scene.add(droppedGroup);
+    const droppedMeshes = new Map<string, THREE.Group>();
 
     // Remote Multiplayer Player Rigs
     const remoteRigs = new Map<
@@ -339,10 +358,21 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     const triggerInteract = () => {
       if (propsRef.current.screenState !== 'playing') return;
       sim.armSwingTimer = 0.22;
-      const target = findNearestInteractable(sim.x, sim.z, propsRef.current.zone, getLiveNpcPositions());
+      const target = findNearestInteractable(
+        sim.x,
+        sim.z,
+        propsRef.current.zone,
+        getLiveNpcPositions(),
+        propsRef.current.dayCycle.phase,
+        propsRef.current.droppedItems,
+      );
       if (!target) return;
 
-      if (target.type === 'enter_building') {
+      if (target.type === 'pickup_item') {
+        triggerAction('pickup', 1.4);
+        switchAudio.playCoinPickup();
+        propsRef.current.onPickupItem(target.dropped);
+      } else if (target.type === 'enter_building') {
         enterZone(target.building.zone);
       } else if (target.type === 'exit_building') {
         enterZone('plaza');
@@ -363,9 +393,37 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         if (sim.sitting) {
           sim.x = -2.5;
           sim.z = -3.4;
+          sim.y = 0;
           sim.yaw = Math.PI;
           triggerAction('sit', 1.0);
         }
+      } else if (target.type === 'bed_sit') {
+        switchAudio.playUiClick();
+        sim.sitting = !sim.sitting;
+        if (sim.sitting) {
+          sim.x = 4.1;
+          sim.y = 0.35;
+          sim.z = -2.6;
+          sim.yaw = 0;
+          triggerAction('sit', 1.2);
+        } else {
+          sim.y = 0;
+        }
+      } else if (target.type === 'bed_sleep') {
+        switchAudio.playDoorTransition();
+        sim.sitting = true;
+        sim.x = 4.1;
+        sim.y = 0.35;
+        sim.z = -3.8;
+        sim.yaw = 0;
+        triggerAction('sleep', 2.4);
+        propsRef.current.onSleepInBed();
+        window.setTimeout(() => {
+          sim.sitting = false;
+          sim.x = 2.6;
+          sim.y = 0;
+          sim.z = -2.2;
+        }, 1200);
       } else if (target.type === 'travel_portal') {
         triggerAction('travel', 2.0);
         switchAudio.playInteractChime();
@@ -410,6 +468,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       triggerEmote,
       triggerUseItem,
       triggerAction,
+      getDropPosition: () => ({
+        x: Number((sim.x - Math.sin(sim.yaw) * 1.15).toFixed(2)),
+        y: 0.22,
+        z: Number((sim.z - Math.cos(sim.yaw) * 1.15).toFixed(2)),
+        zone: propsRef.current.zone,
+      }),
       loadLocalFflResource: async (buffer: ArrayBuffer) => {
         const ok = await localFflRuntime.initWithResourceBuffer(buffer, renderer);
         if (ok) {
@@ -462,6 +526,24 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       } else if (code === 'KeyR' && !e.repeat) {
         e.preventDefault();
         propsRef.current.onCycleCarriedItem();
+      } else if (code === 'KeyX' && !e.repeat) {
+        e.preventDefault();
+        const near = findNearestInteractable(
+          sim.x,
+          sim.z,
+          propsRef.current.zone,
+          getLiveNpcPositions(),
+          propsRef.current.dayCycle.phase,
+          propsRef.current.droppedItems,
+        );
+        if (near?.type === 'pickup_item') {
+          triggerAction('pickup', 1.4);
+          switchAudio.playCoinPickup();
+          propsRef.current.onPickupItem(near.dropped);
+        } else {
+          triggerAction('drop', 1.1);
+          propsRef.current.onDropCarriedItem();
+        }
       }
     };
 
@@ -709,11 +791,19 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
 
         const inputLen = Math.hypot(forwardInput, strafeInput);
         if (inputLen > 0.05) {
-          sim.sitting = false;
+          if (sim.sitting) {
+            sim.sitting = false;
+            sim.y = 0;
+          }
           const nf = forwardInput / Math.max(1, inputLen);
           const ns = strafeInput / Math.max(1, inputLen);
-          isSprinting = keys.has('ShiftLeft') || keys.has('ShiftRight') || mob.sprint;
-          const moveSpeed = isSprinting ? 8.2 : 5.2;
+          isSprinting =
+            keys.has('ShiftLeft') ||
+            keys.has('ShiftRight') ||
+            keys.has('ControlLeft') ||
+            keys.has('ControlRight') ||
+            mob.sprint;
+          const moveSpeed = isSprinting ? 8.4 : 5.2;
           speed = moveSpeed * Math.min(1, inputLen);
 
           // In 2nd POV (front-facing), movement still follows character forward relative to camera yaw
@@ -896,13 +986,57 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         camera.lookAt(_currentLook);
       }
 
+      // Sync dropped 3D items in current zone with gentle hover bob
+      const currentDrops = propsRef.current.droppedItems;
+      const activeDropIds = new Set<string>();
+      for (const drop of currentDrops) {
+        activeDropIds.add(drop.id);
+        let meshGrp = droppedMeshes.get(drop.id);
+        if (!meshGrp) {
+          meshGrp = new THREE.Group();
+          const built = buildCarriedItemMesh(drop.itemId);
+          built.group.scale.setScalar(1.25);
+          const shadowRing = new THREE.Mesh(
+            new THREE.CircleGeometry(0.32, 16),
+            new THREE.MeshBasicMaterial({
+              color: 0x0ea5e9,
+              transparent: true,
+              opacity: 0.42,
+              depthWrite: false,
+            }),
+          );
+          shadowRing.rotation.x = -Math.PI / 2;
+          shadowRing.position.y = -0.19;
+          meshGrp.add(built.group, shadowRing);
+          droppedGroup.add(meshGrp);
+          droppedMeshes.set(drop.id, meshGrp);
+        }
+        meshGrp.visible = drop.zone === zone;
+        meshGrp.position.set(drop.x, drop.y + Math.sin(elapsed * 2.8 + drop.x) * 0.06, drop.z);
+        meshGrp.rotation.y = elapsed * 1.1;
+      }
+      for (const [id, meshGrp] of droppedMeshes.entries()) {
+        if (!activeDropIds.has(id)) {
+          droppedGroup.remove(meshGrp);
+          disposeObject3D(meshGrp);
+          droppedMeshes.delete(id);
+        }
+      }
+
       // Sync remote players smoothly
       syncRemotePlayers(dt, elapsed);
 
-      // Throttled HUD interaction check (~10Hz) with live patrolling NPC positions
+      // Throttled HUD interaction check (~10Hz) with live patrolling NPC positions & dropped items
       if (elapsed - sim.lastHudSync > 0.1) {
         sim.lastHudSync = elapsed;
-        const nearest = findNearestInteractable(sim.x, sim.z, zone, getLiveNpcPositions());
+        const nearest = findNearestInteractable(
+          sim.x,
+          sim.z,
+          zone,
+          getLiveNpcPositions(),
+          propsRef.current.dayCycle.phase,
+          propsRef.current.droppedItems,
+        );
         const nextKey = nearest ? `${nearest.type}:${nearest.label}` : '';
         if (nextKey !== sim.lastInteractKey) {
           sim.lastInteractKey = nextKey;
@@ -952,6 +1086,10 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         entry.rig.dispose();
       }
       remoteRigs.clear();
+      for (const meshGrp of droppedMeshes.values()) {
+        disposeObject3D(meshGrp);
+      }
+      droppedMeshes.clear();
       localRig.dispose();
       fpsArm.dispose();
       world.dispose();

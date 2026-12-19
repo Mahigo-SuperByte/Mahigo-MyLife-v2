@@ -44,7 +44,7 @@ service cloud.firestore {
           'uid', 'displayName', 'country', 'miiName', 'miiStoreData',
           'miiSourceId', 'shirtColor', 'pantsColor', 'outfitId', 'accessoryId',
           'azureCoins', 'ownedBuildings', 'inventory',
-          'lastX', 'lastY', 'lastZ', 'lastYaw', 'expression', 'peerId',
+          'lastX', 'lastY', 'lastZ', 'lastYaw', 'expression', 'peerId', 'worldCode',
           'online', 'updatedAt'
         ])
         && isValidId(data.uid)
@@ -67,8 +67,9 @@ service cloud.firestore {
         && (!data.keys().hasAny(['lastY']) || data.lastY is number)
         && (!data.keys().hasAny(['lastZ']) || data.lastZ is number)
         && (!data.keys().hasAny(['lastYaw']) || data.lastYaw is number)
-        && (!data.keys().hasAny(['expression']) || (data.expression is number && data.expression >= 0 && data.expression <= 27))
+        && (!data.keys().hasAny(['expression']) || (data.expression is number && data.expression >= 0 && data.expression <= 45))
         && (!data.keys().hasAny(['peerId']) || (data.peerId is string && data.peerId.size() <= 96))
+        && (!data.keys().hasAny(['worldCode']) || (data.worldCode is string && data.worldCode.size() <= 104))
         && data.online is bool
         && data.updatedAt == request.time;
     }
@@ -111,7 +112,7 @@ service cloud.firestore {
           'displayName', 'country', 'miiName', 'miiStoreData', 'miiSourceId',
           'shirtColor', 'pantsColor', 'outfitId', 'accessoryId',
           'azureCoins', 'ownedBuildings', 'inventory',
-          'lastX', 'lastY', 'lastZ', 'lastYaw', 'expression', 'peerId',
+          'lastX', 'lastY', 'lastZ', 'lastYaw', 'expression', 'peerId', 'worldCode',
           'online', 'updatedAt'
         ]);
       allow delete: if isVerifiedUser() && isValidId(playerId) && isOwner(playerId);

@@ -4,12 +4,14 @@ import { MII_EXPRESSIONS } from './game/expressions';
 import { MII_PRESETS } from './game/miiUtils';
 import { purchaseBuildingDeed, purchaseShopItem } from './game/economy';
 import type {
+  AppSettings,
   BuildingDefinition,
   CameraPOV,
   CarriedItemId,
   ChatMessageItem,
   DayCycleConfig,
   DayCyclePhase,
+  DroppedItemState,
   GameScreenState,
   OstTrackId,
   PlayerAvatarConfig,
@@ -25,18 +27,37 @@ import {
   getSyncedTrackForPhase,
   type InteractTarget,
 } from './game/worldData';
+import { getLanguageOption, getUiStrings } from './game/i18n';
+import {
+  formatWorldCode,
+  generateFallbackPeerCode,
+  listSavedFriendWorldCodes,
+  loadWorldCodeFromIndexedDb,
+  parseWorldCode,
+  saveWorldCodeToIndexedDb,
+  type SavedWorldCodeRecord,
+} from './game/worldCode';
 import { switchAudio } from './audio/switchAudio';
 import {
   loadCloudPlayerProfile,
   saveCloudPlayerProfile,
   sendCloudChatMessage,
+  signInWithEmail,
   signInWithGoogle,
   signOutCloud,
+  signUpWithEmail,
   subscribeAuth,
   subscribeCloudChat,
   subscribeCloudPlayers,
   type CloudPlayerData,
 } from './services/firebase';
+import {
+  serverAuthLogin,
+  serverAuthLogout,
+  serverAuthRegister,
+  serverAuthSaveProfile,
+  type ServerAuthUser,
+} from './services/serverAuth';
 import { MultiplayerClient } from './services/multiplayer';
 import { CustomCursor } from './components/CustomCursor';
 import { TitleScreen } from './components/TitleScreen';
@@ -48,6 +69,8 @@ import { ShopDialogueModal } from './components/ShopDialogueModal';
 import { SocialChatDrawer } from './components/SocialChatDrawer';
 import { BuildingsDirectoryModal } from './components/BuildingsDirectoryModal';
 import { TravelModal } from './components/TravelModal';
+import { SettingsModal } from './components/SettingsModal';
+import { AccountWorldModal } from './components/AccountWorldModal';
 import {
   WorldCanvas,
   type MobileInputState,
@@ -58,6 +81,22 @@ const STORAGE_AVATAR_KEY = 'mahigo_mylife_avatar_v1';
 const STORAGE_PROGRESS_KEY = 'mahigo_mylife_progress_v1';
 const STORAGE_CLIENT_ID_KEY = 'mahigo_mylife_client_id_v1';
 const STORAGE_FRIENDS_KEY = 'mahigo_mylife_friends_v1';
+const STORAGE_SETTINGS_KEY = 'mahigo_mylife_settings_v1';
+
+function loadSavedSettings(): AppSettings {
+  const fallback: AppSettings = { musicEnabled: true, language: 'en' };
+  try {
+    const raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    return {
+      musicEnabled: typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : true,
+      language: typeof parsed.language === 'string' && parsed.language ? parsed.language : 'en',
+    };
+  } catch {
+    return fallback;
+  }
+}
 
 function getOrCreateLocalPlayerId(): string {
   try {
@@ -194,6 +233,13 @@ function MahigoWorldApp() {
     }, 2400);
   }, []);
 
+  // Settings, Language, Dropped Items & Sleep transition
+  const [settings, setSettings] = useState<AppSettings>(loadSavedSettings);
+  const [droppedItems, setDroppedItems] = useState<DroppedItemState[]>([]);
+  const [sleepingOverlay, setSleepingOverlay] = useState(false);
+  const [savedFriendCodes, setSavedFriendCodes] = useState<SavedWorldCodeRecord[]>([]);
+  const [persistedOwnWorldCode, setPersistedOwnWorldCode] = useState('');
+
   // Modals & Drawers
   const [avatarStudioOpen, setAvatarStudioOpen] = useState(false);
   const [expressionsOpen, setExpressionsOpen] = useState(false);
@@ -201,6 +247,10 @@ function MahigoWorldApp() {
   const [socialOpen, setSocialOpen] = useState(false);
   const [buildingsOpen, setBuildingsOpen] = useState(false);
   const [travelOpen, setTravelOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+
+  const t = useMemo(() => getUiStrings(settings.language), [settings.language]);
 
   // Day/Night World Cycle synced to real local Date & Time
   const [dayCycle, setDayCycle] = useState<DayCycleConfig>(() => {
@@ -263,8 +313,17 @@ function MahigoWorldApp() {
     return () => window.removeEventListener('resize', check);
   }, []);
 
-  // Cloud Auth & Multiplayer State
+  // Cloud Auth (Firebase optional) & Mahigo Server Auth (works on Render without Firebase)
   const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [serverUser, setServerUser] = useState<ServerAuthUser | null>(null);
+  const activeAccountEmail = serverUser?.email || cloudUser?.email || null;
+  const activeAccountName = serverUser?.displayName || cloudUser?.displayName || null;
+  const activeAccountUid = serverUser?.uid || cloudUser?.uid || undefined;
+  const activeAuthProvider: 'server' | 'firebase' | null = serverUser
+    ? 'server'
+    : cloudUser
+      ? 'firebase'
+      : null;
   const [cloudDirectory, setCloudDirectory] = useState<CloudPlayerData[]>([]);
   const [remotePlayers, setRemotePlayers] = useState<RemotePlayerState[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessageItem[]>([]);
@@ -313,6 +372,51 @@ function MahigoWorldApp() {
     }
   }, [progress]);
 
+  const worldCode = useMemo(() => {
+    if (netStatus.peerId) return formatWorldCode(netStatus.peerId);
+    if (persistedOwnWorldCode) return persistedOwnWorldCode;
+    return formatWorldCode(generateFallbackPeerCode(localClientId));
+  }, [netStatus.peerId, persistedOwnWorldCode, localClientId]);
+
+  // Apply settings (Music toggle + Language lang/dir) and persist locally
+  useEffect(() => {
+    switchAudio.setMusicAllowed(settings.musicEnabled);
+    try {
+      localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(settings));
+    } catch {
+      // ignore storage errors
+    }
+    const langOpt = getLanguageOption(settings.language);
+    document.documentElement.lang = langOpt.code;
+    document.documentElement.dir = langOpt.dir || 'ltr';
+  }, [settings]);
+
+  // Load saved World Codes from IndexedDB on startup
+  useEffect(() => {
+    loadWorldCodeFromIndexedDb('own')
+      .then((rec) => {
+        if (rec?.worldCode) setPersistedOwnWorldCode(rec.worldCode);
+      })
+      .catch(() => {});
+    listSavedFriendWorldCodes()
+      .then((rows) => setSavedFriendCodes(rows))
+      .catch(() => {});
+  }, []);
+
+  // Automatically save own World Code (WLD[Peer Code]) to IndexedDB
+  useEffect(() => {
+    if (!worldCode) return;
+    const peerCode = parseWorldCode(worldCode) || generateFallbackPeerCode(localClientId);
+    saveWorldCodeToIndexedDb({
+      key: 'own',
+      worldCode,
+      peerCode,
+      label: avatar.miiName || avatar.displayName,
+      accountUid: cloudUser?.uid,
+      updatedAt: Date.now(),
+    }).catch(() => {});
+  }, [worldCode, cloudUser?.uid, avatar.miiName, avatar.displayName, localClientId]);
+
   // Automatically close any UI modal/drawer when entering Home or Apartment (No UI inside Home!)
   useEffect(() => {
     if (isInsideHome) {
@@ -322,6 +426,8 @@ function MahigoWorldApp() {
       setSocialOpen(false);
       setBuildingsOpen(false);
       setTravelOpen(false);
+      setSettingsOpen(false);
+      setAccountOpen(false);
     }
   }, [isInsideHome]);
 
@@ -440,6 +546,7 @@ function MahigoWorldApp() {
           expression: activeExpression,
           zone,
           peerId: mpClientRef.current?.getPeerId() || undefined,
+          worldCode,
           azureCoins: progress.azureCoins,
           ownedBuildings: progress.ownedBuildings,
           inventory: progress.inventory,
@@ -455,12 +562,22 @@ function MahigoWorldApp() {
           { ...pos, expression: activeExpression },
           mpClientRef.current?.getPeerId() || undefined,
           true,
+          worldCode,
         ).catch(() => {});
+      }
+
+      if (serverUser) {
+        serverAuthSaveProfile({
+          displayName: avatar.displayName,
+          avatar,
+          progress,
+          worldCode,
+        }).catch(() => {});
       }
     }, 1400);
 
     return () => window.clearTimeout(timer);
-  }, [avatar, progress, zone, activeExpression, cloudUser, localClientId]);
+  }, [avatar, progress, zone, activeExpression, cloudUser, serverUser, localClientId, worldCode]);
 
   // Real-time WebSocket + PeerJS Multiplayer Client
   useEffect(() => {
@@ -536,6 +653,8 @@ function MahigoWorldApp() {
     (document.activeElement as HTMLElement | null)?.blur();
     switchAudio.unlock();
     setScreenState('playing');
+    // Auto-lock cursor inside the Play click gesture
+    worldHandleRef.current?.requestPointerLock();
   }, []);
 
   // Global hotkeys (Title Enter/Space start, Pause Esc/P, Expression hotkeys 1-9/0)
@@ -545,7 +664,7 @@ function MahigoWorldApp() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
       if (screenState === 'title' && (e.code === 'Enter' || e.code === 'Space')) {
-        if (!avatarStudioOpen) {
+        if (!avatarStudioOpen && !settingsOpen && !accountOpen) {
           e.preventDefault();
           handleStartWorld();
         }
@@ -553,13 +672,24 @@ function MahigoWorldApp() {
       }
 
       if (e.code === 'Escape' || e.code === 'KeyP') {
-        if (avatarStudioOpen || expressionsOpen || activeNpcId || socialOpen || buildingsOpen || travelOpen) {
+        if (
+          avatarStudioOpen ||
+          expressionsOpen ||
+          activeNpcId ||
+          socialOpen ||
+          buildingsOpen ||
+          travelOpen ||
+          settingsOpen ||
+          accountOpen
+        ) {
           setAvatarStudioOpen(false);
           setExpressionsOpen(false);
           setActiveNpcId(null);
           setSocialOpen(false);
           setBuildingsOpen(false);
           setTravelOpen(false);
+          setSettingsOpen(false);
+          setAccountOpen(false);
           return;
         }
         if (e.code === 'KeyP' && screenState !== 'title') {
@@ -587,6 +717,8 @@ function MahigoWorldApp() {
     socialOpen,
     buildingsOpen,
     travelOpen,
+    settingsOpen,
+    accountOpen,
     handleStartWorld,
   ]);
 
@@ -635,12 +767,15 @@ function MahigoWorldApp() {
 
   const activeCarriedItem = useMemo(() => {
     const id = avatar.carriedItemId ?? 'bubble_tea';
+    if (id === 'none') return CARRIED_ITEMS.find((i) => i.id === 'none') || CARRIED_ITEMS[0];
     return unlockedCarriedItems.find((i) => i.id === id) || CARRIED_ITEMS[0];
   }, [avatar.carriedItemId, unlockedCarriedItems]);
 
   const handleCycleCarriedItem = useCallback(() => {
-    const currentIdx = unlockedCarriedItems.findIndex((i) => i.id === activeCarriedItem.id);
-    const nextItem = unlockedCarriedItems[(currentIdx + 1) % unlockedCarriedItems.length];
+    const holdable = unlockedCarriedItems.filter((i) => i.id !== 'none');
+    const pool = holdable.length > 0 ? holdable : unlockedCarriedItems;
+    const currentIdx = pool.findIndex((i) => i.id === activeCarriedItem.id);
+    const nextItem = pool[(currentIdx + 1) % pool.length];
     if (!nextItem) return;
     setAvatar((prev) => ({ ...prev, carriedItemId: nextItem.id }));
     showToast(`Carrying ${nextItem.icon} ${nextItem.name}`);
@@ -648,6 +783,10 @@ function MahigoWorldApp() {
 
   const handleUseCarriedItem = useCallback(() => {
     const item = activeCarriedItem;
+    if (item.id === 'none') {
+      showToast('Hands are empty — press R to equip or E/X to pick up');
+      return;
+    }
     const actionMap: Record<CarriedItemId, Parameters<NonNullable<WorldCanvasHandle>['triggerAction']>[0]> = {
       bubble_tea: 'sip',
       mango_lassi: 'sip',
@@ -668,6 +807,56 @@ function MahigoWorldApp() {
     }));
     showToast(`${item.icon} ${item.actionLabel}: ${item.name}`);
   }, [activeCarriedItem, showToast]);
+
+  const handleDropCarriedItem = useCallback(() => {
+    if (!avatar.carriedItemId || avatar.carriedItemId === 'none') {
+      showToast('No item in hand to drop');
+      return;
+    }
+    const itemDef = CARRIED_ITEMS.find((i) => i.id === avatar.carriedItemId);
+    const dropPos = worldHandleRef.current?.getDropPosition();
+    if (!dropPos) return;
+    const dropped: DroppedItemState = {
+      id: `drop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      itemId: avatar.carriedItemId,
+      zone: dropPos.zone,
+      x: dropPos.x,
+      y: dropPos.y,
+      z: dropPos.z,
+    };
+    setDroppedItems((prev) => [...prev.slice(-19), dropped]);
+    setAvatar((prev) => ({ ...prev, carriedItemId: 'none' }));
+    worldHandleRef.current?.triggerAction('drop', 0.9);
+    showToast(`Dropped ${itemDef ? `${itemDef.icon} ${itemDef.name}` : 'item'} (press E or X to pick up)`);
+  }, [avatar.carriedItemId, showToast]);
+
+  const handlePickupItem = useCallback(
+    (dropped: DroppedItemState) => {
+      const itemDef = CARRIED_ITEMS.find((i) => i.id === dropped.itemId);
+      setDroppedItems((prev) => prev.filter((d) => d.id !== dropped.id));
+      setAvatar((prev) => ({ ...prev, carriedItemId: dropped.itemId }));
+      worldHandleRef.current?.triggerAction('pickup', 1.0);
+      showToast(`Picked up ${itemDef ? `${itemDef.icon} ${itemDef.name}` : 'item'}`);
+    },
+    [showToast],
+  );
+
+  const handleSleepInBed = useCallback(() => {
+    setSleepingOverlay(true);
+    worldHandleRef.current?.triggerAction('sleep', 2.2);
+    window.setTimeout(() => {
+      setDayCycle({ phase: 'sunrise', syncRealTime: false, timeLabel: '07:00' });
+      setCondition((prev) => ({
+        energy: 100,
+        mood: 100,
+        hydration: Math.max(prev.hydration, 85),
+      }));
+      showToast('Slept well until Sunrise! Energy & Mood restored.');
+    }, 650);
+    window.setTimeout(() => {
+      setSleepingOverlay(false);
+    }, 1500);
+  }, [showToast]);
 
   const handleBuyBuilding = useCallback((building: BuildingDefinition) => {
     let outcome: { ok: boolean; reason?: string } = { ok: false };
@@ -719,6 +908,90 @@ function MahigoWorldApp() {
     });
   }, []);
 
+  const handleSaveWorldCode = useCallback(() => {
+    const peerCode = parseWorldCode(worldCode) || generateFallbackPeerCode(localClientId);
+    saveWorldCodeToIndexedDb({
+      key: 'own',
+      worldCode,
+      peerCode,
+      label: avatar.miiName || avatar.displayName,
+      accountUid: activeAccountUid,
+      updatedAt: Date.now(),
+    })
+      .then(() => {
+        if (serverUser) {
+          serverAuthSaveProfile({
+            displayName: avatar.displayName,
+            avatar,
+            progress,
+            worldCode,
+          }).catch(() => {});
+          showToast(`World Code ${worldCode} saved to IndexedDB & Mahigo Server Account`);
+        } else if (cloudUser) {
+          const pos = worldHandleRef.current?.getPlayerPosition() || { x: 0, y: 0, z: 14, yaw: Math.PI };
+          saveCloudPlayerProfile(
+            cloudUser.uid,
+            avatar,
+            progress,
+            { ...pos, expression: activeExpression },
+            peerCode,
+            true,
+            worldCode,
+          ).catch(() => {});
+          showToast(`World Code ${worldCode} saved to IndexedDB & Mahigo Account`);
+        } else {
+          showToast(`World Code ${worldCode} saved to IndexedDB`);
+        }
+      })
+      .catch(() => {
+        showToast(`Could not save World Code`);
+      });
+  }, [
+    worldCode,
+    localClientId,
+    avatar,
+    serverUser,
+    cloudUser,
+    activeAccountUid,
+    progress,
+    activeExpression,
+    showToast,
+  ]);
+
+  const handleJoinWorldCode = useCallback(
+    (rawCode: string): { ok: boolean; message: string } => {
+      const peerCode = parseWorldCode(rawCode);
+      if (!peerCode) {
+        return {
+          ok: false,
+          message: 'Use format WLD[Peer Code], e.g. WLDmahigo-abc123.',
+        };
+      }
+      const normalized = formatWorldCode(peerCode);
+      const record: SavedWorldCodeRecord = {
+        key: normalized,
+        worldCode: normalized,
+        peerCode,
+        label: `Friend (${normalized.slice(0, 14)})`,
+        accountUid: cloudUser?.uid,
+        updatedAt: Date.now(),
+      };
+      saveWorldCodeToIndexedDb(record)
+        .then(() => listSavedFriendWorldCodes())
+        .then((rows) => setSavedFriendCodes(rows))
+        .catch(() => {});
+
+      handleAddFriend(normalized);
+      const res = mpClientRef.current?.connectToFriendPeer(peerCode) ?? {
+        ok: true,
+        message: `Queued connection to ${normalized}.`,
+      };
+      showToast(res.message);
+      return res;
+    },
+    [cloudUser?.uid, handleAddFriend, showToast],
+  );
+
   return (
     <div className="relative w-full h-full overflow-hidden">
       <CustomCursor enabled={!isInsideHome && !isTouchViewport} pointerLocked={pointerLocked} />
@@ -730,6 +1003,7 @@ function MahigoWorldApp() {
         avatar={avatar}
         manualExpression={manualExpression}
         remotePlayers={remotePlayers}
+        droppedItems={droppedItems}
         dayCycle={dayCycle}
         mobileInputRef={mobileInputRef}
         worldHandleRef={worldHandleRef}
@@ -746,6 +1020,9 @@ function MahigoWorldApp() {
         onTogglePov={handleTogglePov}
         onUseCarriedItem={handleUseCarriedItem}
         onCycleCarriedItem={handleCycleCarriedItem}
+        onDropCarriedItem={handleDropCarriedItem}
+        onPickupItem={handlePickupItem}
+        onSleepInBed={handleSleepInBed}
         onStateBroadcast={(netState) => {
           mpClientRef.current?.sendState({
             ...netState,
@@ -754,13 +1031,28 @@ function MahigoWorldApp() {
         }}
       />
 
+      {/* Brief dreamy transition when sleeping in bed at night */}
+      {sleepingOverlay && (
+        <div className="fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center pointer-events-none transition-opacity duration-500">
+          <div className="text-center text-sky-100 space-y-2">
+            <p className="font-display text-2xl font-bold tracking-wide">Zzz... Sleeping until Sunrise</p>
+            <p className="text-xs text-sky-300/80">Restoring Energy &amp; Mood in Mahigo MyLife</p>
+          </div>
+        </div>
+      )}
+
       {screenState === 'title' && (
         <TitleScreen
           country={avatar.country}
           miiName={avatar.miiName}
           miiSourceId={avatar.miiSourceId}
+          language={settings.language}
+          cloudUserEmail={activeAccountEmail}
+          worldCode={worldCode}
           onCountryChange={(country) => setAvatar((prev) => ({ ...prev, country }))}
           onOpenAvatarStudio={() => setAvatarStudioOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenAccount={() => setAccountOpen(true)}
           onStart={handleStartWorld}
         />
       )}
@@ -783,6 +1075,7 @@ function MahigoWorldApp() {
             condition={condition}
             carriedItem={activeCarriedItem}
             actionToast={actionToast}
+            language={settings.language}
             onTogglePov={handleTogglePov}
             onSelectTrack={(track) => {
               setMusicSynced(false);
@@ -800,11 +1093,13 @@ function MahigoWorldApp() {
             onOpenSocial={() => setSocialOpen(true)}
             onOpenBuildingsMap={() => setBuildingsOpen(true)}
             onOpenTravel={() => setTravelOpen(true)}
+            onOpenSettings={() => setSettingsOpen(true)}
             onCycleDayPhase={handleCycleDayPhase}
             onTriggerEmote={(em) => worldHandleRef.current?.triggerEmote(em)}
             onTriggerInteract={() => worldHandleRef.current?.triggerInteract()}
             onUseCarriedItem={handleUseCarriedItem}
             onCycleCarriedItem={handleCycleCarriedItem}
+            onDropCarriedItem={handleDropCarriedItem}
             onPause={() => setScreenState('paused')}
           />
 
@@ -827,7 +1122,7 @@ function MahigoWorldApp() {
             aria-label="Game Paused"
             className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 text-center space-y-4"
           >
-            <h2 className="font-display text-2xl font-bold text-slate-900">Mahigo MyLife Paused</h2>
+            <h2 className="font-display text-2xl font-bold text-slate-900">{t.pausedTitle}</h2>
             <p className="text-xs text-slate-500">
               {avatar.miiName} · {avatar.country} · {progress.azureCoins} Azure Coins
             </p>
@@ -837,10 +1132,11 @@ function MahigoWorldApp() {
                 onClick={() => {
                   switchAudio.playUiClick();
                   setScreenState('playing');
+                  worldHandleRef.current?.requestPointerLock();
                 }}
                 className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold text-sm"
               >
-                Resume World
+                {t.resume}
               </button>
               <button
                 type="button"
@@ -851,7 +1147,27 @@ function MahigoWorldApp() {
                 }}
                 className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-semibold text-sm"
               >
-                Mii Avatar Studio
+                {t.miiStudio}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  switchAudio.playUiClick();
+                  setSettingsOpen(true);
+                }}
+                className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-semibold text-sm"
+              >
+                {t.settings}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  switchAudio.playUiClick();
+                  setAccountOpen(true);
+                }}
+                className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-semibold text-sm"
+              >
+                {t.account} · {worldCode}
               </button>
               <button
                 type="button"
@@ -862,9 +1178,12 @@ function MahigoWorldApp() {
                 }}
                 className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm"
               >
-                Return to Title
+                {t.returnTitle}
               </button>
             </div>
+            <p className="text-[11px] text-slate-500 pt-1">
+              This Game is not Affiliated or Endorsed with Nintendo.
+            </p>
           </div>
         </div>
       )}
@@ -914,7 +1233,7 @@ function MahigoWorldApp() {
         onSelectCountry={(country) => {
           setAvatar((prev) => ({ ...prev, country }));
           worldHandleRef.current?.triggerAction('travel', 2.0);
-          showToast(`Arrived in ${country}!`);
+          showToast(`Welcome to ${country}! World transformed.`);
         }}
         onClose={() => setTravelOpen(false)}
       />
@@ -924,20 +1243,110 @@ function MahigoWorldApp() {
         localDisplayName={avatar.miiName || avatar.displayName}
         localCountry={avatar.country}
         netStatus={netStatus}
-        cloudUserEmail={cloudUser?.email || null}
+        cloudUserEmail={activeAccountEmail}
+        worldCode={worldCode}
         remotePlayers={remotePlayers}
         cloudDirectory={cloudDirectory}
         messages={chatMessages}
         friends={friends}
         onAddFriend={handleAddFriend}
+        onJoinWorldCode={handleJoinWorldCode}
         onSendMessage={handleSendMessage}
         onCloudSignIn={() => {
-          signInWithGoogle().catch(() => {});
+          setAccountOpen(true);
         }}
         onCloudSignOut={() => {
-          signOutCloud().catch(() => {});
+          if (serverUser) {
+            serverAuthLogout().catch(() => {});
+            setServerUser(null);
+          }
+          if (cloudUser) {
+            signOutCloud().catch(() => {});
+          }
         }}
         onClose={() => setSocialOpen(false)}
+      />
+
+      <SettingsModal
+        open={settingsOpen && !isInsideHome}
+        settings={settings}
+        worldCode={worldCode}
+        cloudUserEmail={activeAccountEmail}
+        savedFriendCodes={savedFriendCodes}
+        onChangeSettings={setSettings}
+        onSaveWorldCode={handleSaveWorldCode}
+        onJoinWorldCode={handleJoinWorldCode}
+        onOpenAccount={() => {
+          setSettingsOpen(false);
+          setAccountOpen(true);
+        }}
+        onClose={() => setSettingsOpen(false)}
+      />
+
+      <AccountWorldModal
+        open={accountOpen && !isInsideHome}
+        worldCode={worldCode}
+        cloudUserEmail={activeAccountEmail}
+        cloudUserName={activeAccountName}
+        authProvider={activeAuthProvider}
+        savedFriendCodes={savedFriendCodes}
+        onSignInServer={async (email, password) => {
+          const user = await serverAuthLogin({ email, password });
+          setServerUser(user);
+          if (user.avatar) setAvatar((prev) => ({ ...prev, ...user.avatar }));
+          if (user.progress) {
+            setProgress((prev) => ({
+              azureCoins:
+                typeof user.progress?.azureCoins === 'number'
+                  ? user.progress.azureCoins
+                  : prev.azureCoins,
+              ownedBuildings: Array.isArray(user.progress?.ownedBuildings)
+                ? user.progress.ownedBuildings
+                : prev.ownedBuildings,
+              inventory: Array.isArray(user.progress?.inventory)
+                ? user.progress.inventory
+                : prev.inventory,
+            }));
+          }
+          if (user.worldCode) setPersistedOwnWorldCode(user.worldCode);
+          showToast(`Signed in to Mahigo Server as ${user.displayName}`);
+        }}
+        onSignUpServer={async (email, password, displayName) => {
+          const user = await serverAuthRegister({ email, password, displayName, worldCode });
+          setServerUser(user);
+          await serverAuthSaveProfile({
+            displayName: user.displayName,
+            avatar,
+            progress,
+            worldCode,
+          }).catch(() => {});
+          showToast(`Created Mahigo Server account for ${user.displayName}`);
+        }}
+        onSignInEmail={async (email, password) => {
+          await signInWithEmail(email, password);
+          showToast('Signed in to Firebase Account');
+        }}
+        onSignUpEmail={async (email, password, displayName) => {
+          await signUpWithEmail(email, password, displayName);
+          showToast('Created Firebase Account');
+        }}
+        onSignInGoogle={async () => {
+          await signInWithGoogle();
+          showToast('Signed in with Google');
+        }}
+        onSignOut={async () => {
+          if (serverUser) {
+            await serverAuthLogout();
+            setServerUser(null);
+          }
+          if (cloudUser) {
+            await signOutCloud();
+          }
+          showToast('Signed out of Mahigo Account');
+        }}
+        onSaveWorldCode={handleSaveWorldCode}
+        onJoinWorldCode={handleJoinWorldCode}
+        onClose={() => setAccountOpen(false)}
       />
     </div>
   );

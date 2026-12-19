@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BUILDINGS, NPCS } from '../game/worldData';
+import { BUILDINGS, NPCS, getCountryWorldTheme } from '../game/worldData';
 import type { BuildingDefinition, DayCyclePhase, WorldZone } from '../game/types';
 import {
   createHardwoodTexture,
@@ -42,6 +42,7 @@ export interface BuiltWorldResult {
   setInteriorZone: (zone: WorldZone) => void;
   toggleRoomLamp: () => boolean;
   setWorldDayPhase: (phase: DayCyclePhase) => void;
+  setWorldCountry: (country: string) => void;
   animateWorld: (elapsed: number, dt: number) => void;
   dispose: () => void;
 }
@@ -472,9 +473,10 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
 
   // 1. Plaza ground & extended natural rolling lawn/horizon
   const plazaTex = createPlazaTileTexture(renderer);
+  const plazaFloorMat = createToonMaterial(0xffffff, { map: plazaTex });
   const plazaFloor = new THREE.Mesh(
     new THREE.CircleGeometry(38, 48),
-    createToonMaterial(0xffffff, { map: plazaTex }),
+    plazaFloorMat,
   );
   plazaFloor.rotation.x = -Math.PI / 2;
   plazaFloor.position.y = 0.01;
@@ -482,9 +484,10 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
   plazaGroup.add(plazaFloor);
 
   // Outer lush Toon grass expanse extending cleanly into horizon fog
+  const outerLawnMat = createToonMaterial(0x65b869);
   const outerLawn = new THREE.Mesh(
     new THREE.CircleGeometry(180, 48),
-    createToonMaterial(0x65b869),
+    outerLawnMat,
   );
   outerLawn.rotation.x = -Math.PI / 2;
   outerLawn.position.y = -0.02;
@@ -529,14 +532,16 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
 
   const globeGroup = new THREE.Group();
   globeGroup.position.y = 4.35;
+  const oceanSphereMat = createToonMaterial(0x0ea5e9);
   const oceanSphere = new THREE.Mesh(
     new THREE.SphereGeometry(1.15, 20, 16),
-    createToonMaterial(0x0ea5e9),
+    oceanSphereMat,
   );
   oceanSphere.castShadow = true;
+  const ringOrbitMat = createToonMaterial(0xf59e0b, { emissive: 0xd97706, emissiveIntensity: 0.25 });
   const ringOrbit = new THREE.Mesh(
     new THREE.TorusGeometry(1.55, 0.08, 10, 32),
-    createToonMaterial(0xf59e0b, { emissive: 0xd97706, emissiveIntensity: 0.25 }),
+    ringOrbitMat,
   );
   ringOrbit.rotation.x = 0.9;
   globeGroup.add(oceanSphere, ringOrbit);
@@ -622,14 +627,15 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
   kioskDisplay.castShadow = true;
 
   const displayScreenTex = makeSignTexture(
-    '✈️ SAARC & WORLD FLIGHTS',
-    'DHAKA · ISLAMABAD · DELHI · KABUL · COLOMBO · KATHMANDU · THIMPHU · MALÉ',
+    '🇧🇩 BANGLADESH · DHAKA',
+    'SHAGOTOM · RIVER DELTA PLAZA',
     '#0284c7',
     '#ffffff',
   );
+  const displayScreenMat = new THREE.MeshBasicMaterial({ map: displayScreenTex });
   const displayScreen = new THREE.Mesh(
     new THREE.PlaneGeometry(3.2, 2.1),
-    new THREE.MeshBasicMaterial({ map: displayScreenTex }),
+    displayScreenMat,
   );
   displayScreen.position.set(0, 1.68, 0.19);
 
@@ -966,6 +972,26 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         const mat = globe.material as THREE.MeshToonMaterial;
         mat.emissiveIntensity = isNight ? 0.9 : 0.1;
       });
+    },
+    setWorldCountry: (country: string) => {
+      const theme = getCountryWorldTheme(country);
+      outerLawnMat.color.set(theme.lawnColor);
+      hillMat.color.set(theme.hillColor);
+      plazaFloorMat.color.set(theme.plazaTint);
+      oceanSphereMat.color.set(theme.globeAccent);
+      ringOrbitMat.color.set(theme.ringColor);
+      ringOrbitMat.emissive.set(theme.ringColor);
+
+      // Update Flight Terminal / Welcome Monument sign texture dynamically
+      const oldTex = displayScreenMat.map;
+      displayScreenMat.map = makeSignTexture(
+        theme.bannerTitle,
+        theme.bannerSubtitle,
+        theme.globeAccent,
+        theme.ringColor,
+      );
+      displayScreenMat.needsUpdate = true;
+      oldTex?.dispose();
     },
     animateWorld: (elapsed: number, dt: number) => {
       // Wind wave flutter animation on flags

@@ -16,7 +16,10 @@ import {
   Pause,
   Plane,
   RefreshCw,
+  Settings,
+  ArrowDownToLine,
 } from 'lucide-react';
+import { getUiStrings } from '../game/i18n';
 import type {
   CameraPOV,
   CarriedItemDef,
@@ -47,6 +50,7 @@ interface GameHUDProps {
   condition: PlayerCondition;
   carriedItem: CarriedItemDef;
   actionToast: string | null;
+  language: string;
   onTogglePov: () => void;
   onSelectTrack: (track: OstTrackId) => void;
   onToggleMute: () => void;
@@ -56,11 +60,13 @@ interface GameHUDProps {
   onOpenSocial: () => void;
   onOpenBuildingsMap: () => void;
   onOpenTravel: () => void;
+  onOpenSettings: () => void;
   onCycleDayPhase: () => void;
   onTriggerEmote: (emote: 'love' | 'wink' | 'money' | 'cheeky') => void;
   onTriggerInteract: () => void;
   onUseCarriedItem: () => void;
   onCycleCarriedItem: () => void;
+  onDropCarriedItem: () => void;
   onPause: () => void;
 }
 
@@ -80,6 +86,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   condition,
   carriedItem,
   actionToast,
+  language,
   onTogglePov,
   onSelectTrack,
   onToggleMute,
@@ -89,14 +96,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onOpenSocial,
   onOpenBuildingsMap,
   onOpenTravel,
+  onOpenSettings,
   onCycleDayPhase,
   onTriggerEmote,
   onTriggerInteract,
   onUseCarriedItem,
   onCycleCarriedItem,
+  onDropCarriedItem,
   onPause,
 }) => {
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const t = getUiStrings(language);
 
   // CRITICAL REQUIREMENT: Inside a Home or Apartment, NO UI and NO GUI!
   const isInsideHome = zone === 'home' || zone === 'apartment_2a' || zone === 'apartment_1b';
@@ -115,9 +125,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   return (
     <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-4">
       {/* Top Perimeter Row */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex items-start justify-between gap-2.5">
         {/* Top-Left Identity & Azure Coins */}
-        <div className="pointer-events-auto bg-slate-950/85 text-white px-4 py-2.5 rounded-2xl border border-white/15 shadow-lg flex items-center gap-3.5">
+        <div className="pointer-events-auto bg-slate-950/85 text-white px-3.5 py-2 rounded-2xl border border-white/15 shadow-lg flex items-center gap-3 shrink-0">
           <button
             type="button"
             title="Travel between SAARC & World Countries"
@@ -125,31 +135,31 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               switchAudio.playUiClick();
               onOpenTravel();
             }}
-            className="flex items-center gap-1.5 px-2 py-1 -ml-1 rounded-lg bg-sky-900/60 hover:bg-sky-800 text-sky-200 text-xs font-semibold border border-sky-400/30 transition-transform active:scale-95"
+            className="flex items-center gap-1.5 px-2 py-1 -ml-1 rounded-lg bg-sky-900/60 hover:bg-sky-800 text-sky-200 text-xs font-semibold border border-sky-400/30 transition-transform active:scale-95 whitespace-nowrap"
           >
             <span className="text-base">{countryMeta.flag}</span>
             <span className="hidden sm:inline">{avatar.country}</span>
             <Plane className="w-3 h-3 text-sky-300 ml-0.5" />
           </button>
 
-          <div>
-            <div className="text-[11px] font-semibold text-sky-300">
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold text-sky-300 leading-tight whitespace-nowrap">
               {zoneTitle}
             </div>
-            <div className="font-display text-sm font-bold leading-tight">
+            <div className="font-display text-sm font-bold leading-tight whitespace-nowrap truncate max-w-[165px]">
               {avatar.miiName} · #{activeExpression} {getExpressionName(activeExpression)}
             </div>
           </div>
 
-          <div className="h-7 w-px bg-white/15" />
-          <div className="flex items-center gap-1.5 font-mono-num text-base font-bold text-sky-300">
+          <div className="h-7 w-px bg-white/15 shrink-0" />
+          <div className="flex items-center gap-1.5 font-mono-num text-base font-bold text-sky-300 shrink-0">
             <Coins className="w-4 h-4 text-amber-400" />
             <span data-testid="azure-coins-value">{Math.round(progress.azureCoins)}</span>
           </div>
         </div>
 
         {/* Top-Right Camera POV, Day/Night Cycle, OST & Controls */}
-        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
           {/* Day / Sunset / Night / Midnight / Dawn / Sunrise Cycle Button */}
           <button
             type="button"
@@ -234,6 +244,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
           <button
             type="button"
+            aria-label={t.settings}
+            title={t.settings}
+            onClick={() => {
+              switchAudio.playUiClick();
+              onOpenSettings();
+            }}
+            className="p-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 text-white border border-white/15 shadow-lg"
+          >
+            <Settings className="w-4 h-4 text-sky-300" />
+          </button>
+
+          <button
+            type="button"
             aria-label="Pause Menu"
             onClick={() => {
               switchAudio.playUiClick();
@@ -303,6 +326,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <RefreshCw className="w-3 h-3" />
                 <span>[R]</span>
               </button>
+              {carriedItem.id !== 'none' && (
+                <button
+                  type="button"
+                  data-testid="drop-item-btn"
+                  title="Drop carried item [X]"
+                  onClick={onDropCarriedItem}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/30 text-[11px] font-semibold whitespace-nowrap"
+                >
+                  <ArrowDownToLine className="w-3 h-3" />
+                  <span>[X] {t.drop}</span>
+                </button>
+              )}
             </div>
             <div className="flex items-center gap-2.5 text-[11px] font-mono-num">
               <span className="inline-flex items-center gap-1 text-amber-300" title="Energy">
@@ -345,7 +380,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold whitespace-nowrap"
             >
               <User className="w-4 h-4 text-sky-400" />
-              <span>Mii Studio</span>
+              <span>{t.miiStudio}</span>
             </button>
 
             <button
@@ -357,7 +392,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold whitespace-nowrap"
             >
               <Smile className="w-4 h-4 text-amber-400" />
-              <span>Expressions (0–37)</span>
+              <span>{t.expressions}</span>
             </button>
 
             <button
@@ -366,7 +401,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold whitespace-nowrap"
             >
               <Heart className="w-4 h-4 text-rose-400" />
-              <span>Emote [F]</span>
+              <span>{t.emote}</span>
             </button>
 
             <button
@@ -378,7 +413,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold whitespace-nowrap"
             >
               <Building2 className="w-4 h-4 text-emerald-400" />
-              <span>Buildings &amp; Shops</span>
+              <span>{t.buildings}</span>
             </button>
 
             <button
@@ -390,7 +425,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold whitespace-nowrap text-sky-300"
             >
               <Plane className="w-4 h-4 text-sky-400" />
-              <span>SAARC Travel</span>
+              <span>{t.travel}</span>
             </button>
 
             <button
@@ -402,7 +437,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold whitespace-nowrap"
             >
               <MessageCircle className="w-4 h-4" />
-              <span>Chat &amp; Cloud ({onlineCount})</span>
+              <span>{t.chatCloud} ({onlineCount})</span>
             </button>
           </div>
         )}

@@ -23,6 +23,7 @@ import {
   SAARC_COUNTRIES,
   SHOP_ITEMS,
   findNearestInteractable,
+  getCountryWorldTheme,
   getCurrentDayCyclePhase,
   getSpawnForZone,
   getSyncedTrackForPhase,
@@ -30,8 +31,10 @@ import {
   resolveMovement,
 } from './worldData';
 import { purchaseBuildingDeed, purchaseShopItem } from './economy';
+import { formatWorldCode, parseWorldCode } from './worldCode';
+import { SUPPORTED_LANGUAGES, getUiStrings } from './i18n';
 
-test('supports all 38 FFL, Miitomo AFL & Extended AFL expressions (0-37) with exact indices and 0-9 hotkeys', () => {
+test('supports all 46 FFL, Miitomo AFL, Extended AFL & Custom expressions (0-45) with exact indices and 0-9 hotkeys', () => {
   const expectedNames = [
     'Normal',
     'Smile',
@@ -71,19 +74,28 @@ test('supports all 38 FFL, Miitomo AFL & Extended AFL expressions (0-37) with ex
     'Shocked',
     'Scream',
     'Pleading',
+    'Faceless',
+    'Chuckled',
+    'Sparkle',
+    'Blushing',
+    'Frosty',
+    'Golden',
+    'Yawn',
+    'Ghostly',
   ];
-  assert.equal(MII_EXPRESSIONS.length, 38);
+  assert.equal(MII_EXPRESSIONS.length, 46);
   expectedNames.forEach((name, idx) => {
     assert.equal(MII_EXPRESSIONS[idx].index, idx);
     assert.equal(MII_EXPRESSIONS[idx].name, name);
-    const expectedCat = idx < 19 ? 'FFL' : idx < 28 ? 'Miitomo AFL' : 'Extended AFL';
+    const expectedCat =
+      idx < 19 ? 'FFL' : idx < 28 ? 'Miitomo AFL' : idx < 38 ? 'Extended AFL' : 'Custom';
     assert.equal(MII_EXPRESSIONS[idx].category, expectedCat);
     if (idx <= 9) {
       assert.equal(MII_EXPRESSIONS[idx].hotkey, String(idx));
     }
   });
   assert.equal(clampExpressionIndex(-5), 0);
-  assert.equal(clampExpressionIndex(99), 37);
+  assert.equal(clampExpressionIndex(99), 45);
   assert.equal(getExpressionName(16), 'Like Wink Left');
   assert.equal(getBaseExpressionIndex(28), 18); // Disgusted -> Frustrated
   assert.equal(getBaseExpressionIndex(29), 9);  // Cry -> Sorrow Open Mouth
@@ -101,6 +113,9 @@ test('supports all 38 FFL, Miitomo AFL & Extended AFL expressions (0-37) with ex
   assert.equal(MII_EXPRESSIONS[30].fx, 'bounce');
   assert.equal(MII_EXPRESSIONS[33].fx, 'sleep_z');
   assert.equal(MII_EXPRESSIONS[34].fx, 'dizzy_stars');
+  assert.equal(MII_EXPRESSIONS[38].faceless, true);
+  assert.equal(MII_EXPRESSIONS[39].fx, 'bounce');
+  assert.equal(MII_EXPRESSIONS[40].fx, 'sparkle');
 });
 
 test('supports all 8 SAARC member countries and 6-phase real-time day/night clock mapping', () => {
@@ -296,4 +311,38 @@ test('Azure Coin economy handles purchasing items and building deeds', () => {
   const artisan = BUILDINGS.find((b) => b.id === 'artisan')!;
   const failed = purchaseBuildingDeed(boughtBuilding.nextProgress, artisan);
   assert.equal(failed.ok, false);
+});
+
+test('World Code WLD[Peer Code], Afrikaans-to-Zulu + Bengali i18n, SAARC world themes, bed sleep/sit, and dropped item pickup', () => {
+  // World Code formatting & parsing
+  assert.equal(formatWorldCode('mahigo-abc123'), 'WLDmahigo-abc123');
+  assert.equal(formatWorldCode('WLDmahigo-abc123'), 'WLDmahigo-abc123');
+  assert.equal(parseWorldCode('WLDmahigo-abc123'), 'mahigo-abc123');
+  assert.equal(parseWorldCode('invalid-code'), null);
+
+  // Language list spans Afrikaans -> Zulu and includes Bengali
+  assert.equal(SUPPORTED_LANGUAGES[0].name, 'Afrikaans');
+  assert.equal(SUPPORTED_LANGUAGES[SUPPORTED_LANGUAGES.length - 1].name, 'Zulu');
+  assert.ok(SUPPORTED_LANGUAGES.some((l) => l.code === 'bn' && l.name === 'Bengali'));
+  assert.ok(getUiStrings('bn').settings.length > 0);
+  assert.notEqual(getUiStrings('bn').settings, getUiStrings('en').settings);
+
+  // SAARC country world transformation themes
+  const bdTheme = getCountryWorldTheme('Bangladesh');
+  const npTheme = getCountryWorldTheme('Nepal');
+  assert.notEqual(bdTheme.bannerTitle, npTheme.bannerTitle);
+  assert.notEqual(bdTheme.hillColor, npTheme.hillColor);
+
+  // Apartment bed interaction: sleep at night/midnight, sit during day
+  const bedNight = findNearestInteractable(4.1, -4.1, 'apartment_2a', undefined, 'night');
+  assert.ok(bedNight && bedNight.type === 'bed_sleep');
+  const bedMidnight = findNearestInteractable(4.1, -4.1, 'home', undefined, 'midnight');
+  assert.ok(bedMidnight && bedMidnight.type === 'bed_sleep');
+  const bedDay = findNearestInteractable(4.1, -4.1, 'apartment_2a', undefined, 'day');
+  assert.ok(bedDay && bedDay.type === 'bed_sit');
+
+  // Dropped item pickup detection
+  const dropped = [{ id: 'd1', itemId: 'bubble_tea' as const, zone: 'plaza' as const, x: 2, y: 0.25, z: 12 }];
+  const nearDrop = findNearestInteractable(2.2, 12.1, 'plaza', undefined, 'day', dropped);
+  assert.ok(nearDrop && nearDrop.type === 'pickup_item' && nearDrop.dropped.id === 'd1');
 });

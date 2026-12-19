@@ -106,6 +106,10 @@ function makeZSprite(): THREE.Sprite {
   return sprite;
 }
 
+function angleHelper(elapsed: number, i: number, count: number): number {
+  return elapsed * 4.8 + (i / count) * Math.PI * 2;
+}
+
 export function createCharacterRig(initialAppearance: RigAppearance): CharacterRig {
   const root = new THREE.Group();
   const hips = new THREE.Group();
@@ -372,7 +376,11 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
       const fx = getExpressionInfo(idx).fx;
       tearsGroup.visible = fx === 'tears';
       sleepGroup.visible = fx === 'sleep_z';
-      dizzyGroup.visible = fx === 'dizzy_stars';
+      dizzyGroup.visible = fx === 'dizzy_stars' || fx === 'sparkle';
+      const starTargetColor = fx === 'sparkle' ? 0xfef08a : 0xfacc15;
+      starMat.color.setHex(starTargetColor);
+      starMat.emissive.setHex(fx === 'sparkle' ? 0x38bdf8 : 0xf59e0b);
+      starMat.emissiveIntensity = fx === 'sparkle' ? 0.95 : 0.6;
     },
     setCarriedItem,
     triggerItemFx: (itemId: CarriedItemId, toggledState?: boolean) => {
@@ -509,9 +517,14 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
       }
 
       if (dizzyGroup.visible) {
+        const isSparkle = expFx === 'sparkle';
         dizzyStars.forEach((st, i) => {
-          const angle = elapsed * 4.8 + (i / dizzyStars.length) * Math.PI * 2;
-          st.position.set(Math.cos(angle) * 0.36, 0.68 + Math.sin(angle * 2) * 0.04, Math.sin(angle) * 0.36);
+          const speedMult = isSparkle ? 2.6 : 4.8;
+          const radius = isSparkle ? 0.42 : 0.36;
+          const baseY = isSparkle ? 0.56 + Math.sin(elapsed * 3.5 + i * 2) * 0.14 : 0.68 + Math.sin(angleHelper(elapsed, i, dizzyStars.length) * 2) * 0.04;
+          const angle = elapsed * speedMult + (i / dizzyStars.length) * Math.PI * 2;
+          st.position.set(Math.cos(angle) * radius, baseY, Math.sin(angle) * radius);
+          st.scale.setScalar(isSparkle ? 0.8 + Math.sin(elapsed * 9 + i) * 0.35 : 1);
           st.rotation.y = elapsed * 5;
           st.rotation.x = elapsed * 3.5;
         });

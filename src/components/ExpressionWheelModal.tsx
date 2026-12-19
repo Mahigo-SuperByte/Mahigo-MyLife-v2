@@ -17,6 +17,7 @@ const FX_BADGE: Record<string, string> = {
   sleep_z: 'Zzz',
   dizzy_stars: 'Stars',
   shake: 'Shake',
+  sparkle: 'Sparkle',
 };
 
 export const ExpressionWheelModal: React.FC<ExpressionWheelModalProps> = ({
@@ -32,13 +33,13 @@ export const ExpressionWheelModal: React.FC<ExpressionWheelModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
       <div
         role="dialog"
-        aria-label="Mii Expressions 0 to 37"
+        aria-label="Mii Expressions 0 to 45"
         className="w-full max-w-2xl bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[82vh]"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
           <div>
             <h2 className="font-display text-lg font-bold text-slate-900">
-              Dynamic Mii Expressions (FFL &amp; Extended AFL 0–37)
+              Dynamic Mii Expressions (FFL, AFL &amp; Custom 0–45)
             </h2>
             <p className="text-xs text-slate-500">
               Active index: {activeExpression} ·{' '}
@@ -190,6 +191,56 @@ export const ExpressionWheelModal: React.FC<ExpressionWheelModalProps> = ({
                         )}
                       </span>
                       <span className="font-semibold text-indigo-500">{fxTag}</span>
+                    </div>
+                    <span className="text-[11px] leading-tight w-full">{exp.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                8 Custom Expressions (38–45)
+              </span>
+              <span className="text-[11px] text-slate-400">· Faceless, Chuckled, Sparkle &amp; More</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {MII_EXPRESSIONS.filter((e) => e.category === 'Custom').map((exp) => {
+                const isSelected = manualExpression === exp.index || activeExpression === exp.index;
+                const fxTag = exp.faceless
+                  ? 'No Face'
+                  : exp.fx
+                  ? FX_BADGE[exp.fx]
+                  : exp.tintColor
+                  ? 'Tint'
+                  : `Base ${exp.baseIndex}`;
+                return (
+                  <button
+                    key={exp.index}
+                    type="button"
+                    onClick={() => {
+                      switchAudio.playUiClick();
+                      onSelectExpression(exp.index);
+                    }}
+                    className={`flex flex-col items-start p-2.5 rounded-xl border text-left transition-colors ${
+                      isSelected
+                        ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold ring-2 ring-emerald-400/30'
+                        : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
+                    }`}
+                  >
+                    <div className="w-full flex items-center justify-between text-[11px] font-mono-num text-slate-500 mb-0.5">
+                      <span className="font-bold text-emerald-700 flex items-center gap-1">
+                        <span>#{exp.index}</span>
+                        {exp.tintColor && (
+                          <span
+                            className="inline-block w-2 h-2 rounded-full border border-black/15"
+                            style={{ backgroundColor: exp.tintColor }}
+                          />
+                        )}
+                      </span>
+                      <span className="font-semibold text-emerald-600">{fxTag}</span>
                     </div>
                     <span className="text-[11px] leading-tight w-full">{exp.name}</span>
                   </button>

@@ -1,10 +1,13 @@
 import { initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
+  createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import {
@@ -100,9 +103,59 @@ export function subscribeAuth(cb: (user: User | null) => void): () => void {
   return onAuthStateChanged(auth, cb);
 }
 
+export function getAuthErrorCode(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error && typeof (error as { code?: unknown }).code === 'string') {
+    return (error as { code: string }).code;
+  }
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  const match = msg.match(/\((auth\/[a-z-]+)\)/);
+  return match ? match[1] : '';
+}
+
+export function formatFirebaseAuthError(error: unknown): string {
+  const code = getAuthErrorCode(error);
+  switch (code) {
+    case 'auth/operation-not-allowed':
+      return 'Email/Password sign-in is not enabled in Firebase Authentication yet. Please use "Continue with Google" right now, or enable Email/Password under Authentication → Sign-in method in Firebase Console.';
+    case 'auth/email-already-in-use':
+      return 'This email is already registered. Switch to Sign In with your password, or click "Continue with Google" if you signed up with Google.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+      return 'Incorrect email or password. If you signed up with Google, click "Continue with Google" instead.';
+    case 'auth/user-not-found':
+      return 'No account found for this email. Switch to Sign Up or use "Continue with Google".';
+    case 'auth/weak-password':
+      return 'Password is too weak. Please use at least 6 characters.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a moment and try again.';
+    case 'auth/popup-closed-by-user':
+      return 'Google sign-in popup was closed before finishing.';
+    case 'auth/popup-blocked':
+      return 'Popup was blocked by the browser. Please allow popups and try again.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized in Firebase Authentication settings.';
+    default:
+      return error instanceof Error ? error.message : 'Authentication failed. Please try again.';
+  }
+}
+
+function createFriendlyAuthError(error: unknown): Error & { code: string } {
+  const code = getAuthErrorCode(error);
+  const friendly = new Error(formatFirebaseAuthError(error)) as Error & { code: string };
+  friendly.code = code;
+  return friendly;
+}
+
 export async function signInWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
-  const user = result.user;
+  let user: User;
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    user = result.user;
+  } catch (error) {
+    throw createFriendlyAuthError(error);
+  }
   // Store private PII in strictly owner-only subcollection
   const privPath = `users/${user.uid}/private/account`;
   try {
@@ -119,6 +172,36 @@ export async function signInWithGoogle(): Promise<User> {
     handleFirestoreError(error, OperationType.WRITE, privPath);
   }
   return user;
+}
+
+export async function signUpWithEmail(
+  email: string,
+  password: string,
+  displayName?: string,
+): Promise<User> {
+  try {
+    const result = await createUserWithEmailAndPassword(auth, email.trim(), password);
+    const user = result.user;
+    if (displayName && displayName.trim()) {
+      try {
+        await updateProfile(user, { displayName: displayName.trim().slice(0, 40) });
+      } catch {
+        // ignore profile update failures
+      }
+    }
+    return user;
+  } catch (error) {
+    throw createFriendlyAuthError(error);
+  }
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<User> {
+  try {
+    const result = await signInWithEmailAndPassword(auth, email.trim(), password);
+    return result.user;
+  } catch (error) {
+    throw createFriendlyAuthError(error);
+  }
 }
 
 export async function signOutCloud(): Promise<void> {
@@ -145,6 +228,7 @@ export interface CloudPlayerData {
   lastYaw?: number;
   expression?: number;
   peerId?: string;
+  worldCode?: string;
   online: boolean;
 }
 
@@ -166,6 +250,7 @@ export async function saveCloudPlayerProfile(
   pos: { x: number; y: number; z: number; yaw: number; expression: number },
   peerId?: string,
   online = true,
+  worldCode?: string,
 ): Promise<void> {
   const path = `players/${uid}`;
   try {
@@ -189,8 +274,9 @@ export async function saveCloudPlayerProfile(
         lastY: pos.y,
         lastZ: pos.z,
         lastYaw: pos.yaw,
-        expression: Math.max(0, Math.min(27, Math.round(pos.expression))),
+        expression: Math.max(0, Math.min(45, Math.round(pos.expression))),
         peerId: (peerId || '').slice(0, 96),
+        worldCode: (worldCode || '').slice(0, 104),
         online,
         updatedAt: serverTimestamp(),
       },

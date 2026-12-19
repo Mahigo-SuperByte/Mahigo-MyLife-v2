@@ -15,6 +15,7 @@ class SwitchAudioEngine {
   private noiseBuffer: AudioBuffer | null = null;
 
   private muted = false;
+  private musicAllowed = true;
   private musicEnabled = false;
   private currentTrack: OstTrackId = 'plaza';
   private stepIndex = 0;
@@ -111,6 +112,22 @@ class SwitchAudioEngine {
     return this.muted;
   }
 
+  public setMusicAllowed(allowed: boolean) {
+    this.musicAllowed = allowed;
+    if (this.musicBus && this.ctx) {
+      const now = this.ctx.currentTime;
+      this.musicBus.gain.cancelScheduledValues(now);
+      this.musicBus.gain.setTargetAtTime(allowed && this.musicEnabled ? 0.36 : 0, now, 0.06);
+      if (allowed && this.musicEnabled) {
+        this.nextNoteTime = now + 0.06;
+      }
+    }
+  }
+
+  public isMusicAllowed(): boolean {
+    return this.musicAllowed;
+  }
+
   public setTrack(track: OstTrackId) {
     if (this.currentTrack === track) return;
     if (this.switchFadeTimeout !== null) {
@@ -156,7 +173,7 @@ class SwitchAudioEngine {
     if (this.musicBus) {
       const now = ctx.currentTime;
       this.musicBus.gain.cancelScheduledValues(now);
-      this.musicBus.gain.setTargetAtTime(0.36, now, 0.08);
+      this.musicBus.gain.setTargetAtTime(this.musicAllowed ? 0.36 : 0, now, 0.08);
     }
     // Always re-anchor nextNoteTime when starting/resuming so stale timestamps never burst
     this.nextNoteTime = ctx.currentTime + 0.06;
@@ -205,7 +222,7 @@ class SwitchAudioEngine {
   }
 
   private scheduleLoop() {
-    if (!this.ctx || !this.musicEnabled || this.muted) return;
+    if (!this.ctx || !this.musicEnabled || !this.musicAllowed || this.muted) return;
     // Never schedule ahead while AudioContext is suspended (prevents massive glitch bursts on resume!)
     if (this.ctx.state !== 'running') return;
 

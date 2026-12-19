@@ -92,6 +92,20 @@ export interface PlayerProgress {
   inventory: string[];
 }
 
+export interface AppSettings {
+  musicEnabled: boolean;
+  language: string; // ISO code from SUPPORTED_LANGUAGES (af..zu, bn)
+}
+
+export interface DroppedItemState {
+  id: string;
+  itemId: CarriedItemId;
+  zone: WorldZone;
+  x: number;
+  y: number;
+  z: number;
+}
+
 export interface RemotePlayerState {
   id: string;
   displayName: string;
@@ -113,6 +127,7 @@ export interface RemotePlayerState {
   isJumping: boolean;
   carriedItemId?: CarriedItemId;
   peerId?: string;
+  worldCode?: string;
   updatedAt: number;
 }
 

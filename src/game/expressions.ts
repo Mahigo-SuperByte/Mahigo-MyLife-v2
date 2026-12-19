@@ -1,6 +1,6 @@
-export type ExpressionCategory = 'FFL' | 'Miitomo AFL' | 'Extended AFL';
+export type ExpressionCategory = 'FFL' | 'Miitomo AFL' | 'Extended AFL' | 'Custom';
 
-export type ExpressionFxType = 'tears' | 'bounce' | 'sleep_z' | 'dizzy_stars' | 'shake';
+export type ExpressionFxType = 'tears' | 'bounce' | 'sleep_z' | 'dizzy_stars' | 'shake' | 'sparkle';
 
 export interface ExpressionInfo {
   index: number;
@@ -9,12 +9,14 @@ export interface ExpressionInfo {
   hotkey?: string;
   /** Exact upstream Arian Kordi / AFLResHigh_2_3 expression ID when it differs from the 0-27 UI slot. */
   apiIndex?: number;
-  /** Base built-in expression (0-27) used by Extended AFL expressions (28-37). */
+  /** Base built-in expression (0-27) used by Extended/Custom expressions (28-45). */
   baseIndex?: number;
   /** Optional head color tint hex for stylized expressions (e.g., Disgusted green, Furious red). */
   tintColor?: string;
   /** Optional 3D animated effect attached to the head rig. */
   fx?: ExpressionFxType;
+  /** Hides/blanks facial features completely (e.g., Faceless). */
+  faceless?: boolean;
 }
 
 export const MII_EXPRESSIONS: ExpressionInfo[] = [
@@ -57,9 +59,18 @@ export const MII_EXPRESSIONS: ExpressionInfo[] = [
   { index: 35, name: 'Shocked', category: 'Extended AFL', baseIndex: 27 },
   { index: 36, name: 'Scream', category: 'Extended AFL', baseIndex: 10, fx: 'shake' },
   { index: 37, name: 'Pleading', category: 'Extended AFL', baseIndex: 3 },
+  // Custom Expressions (38–45)
+  { index: 38, name: 'Faceless', category: 'Custom', baseIndex: 26, faceless: true },
+  { index: 39, name: 'Chuckled', category: 'Custom', baseIndex: 7, fx: 'bounce' },
+  { index: 40, name: 'Sparkle', category: 'Custom', baseIndex: 19, fx: 'sparkle' },
+  { index: 41, name: 'Blushing', category: 'Custom', baseIndex: 1, tintColor: '#ff9fb2' },
+  { index: 42, name: 'Frosty', category: 'Custom', baseIndex: 18, tintColor: '#7dd3fc', fx: 'shake' },
+  { index: 43, name: 'Golden', category: 'Custom', baseIndex: 24, tintColor: '#facc15', fx: 'sparkle' },
+  { index: 44, name: 'Yawn', category: 'Custom', baseIndex: 6, fx: 'sleep_z' },
+  { index: 45, name: 'Ghostly', category: 'Custom', baseIndex: 26, tintColor: '#cbd5e1', faceless: true },
 ];
 
-export const MAX_EXPRESSION_INDEX = 37;
+export const MAX_EXPRESSION_INDEX = 45;
 export const FFL_ALL_EXPRESSIONS_FLAG = 0x0fffffff;
 
 export const EXPRESSION_HOTKEY_MAP: Record<string, number> = {
@@ -93,7 +104,10 @@ export type PlayerActionType =
   | 'guitar'
   | 'football'
   | 'lantern'
-  | 'umbrella';
+  | 'umbrella'
+  | 'drop'
+  | 'pickup'
+  | 'sleep';
 
 export interface ExpressionResolverInput {
   isMoving?: boolean;
@@ -157,6 +171,9 @@ export function resolveAutoExpression(input: ExpressionResolverInput): number {
   if (input.activeAction === 'football') return 30; // Laugh
   if (input.activeAction === 'lantern') return 35; // Shocked/Delighted
   if (input.activeAction === 'umbrella') return 31; // Smug
+  if (input.activeAction === 'drop') return 20; // Cheeky
+  if (input.activeAction === 'pickup') return 39; // Chuckled
+  if (input.activeAction === 'sleep') return 33; // Sleep
 
   if (input.isHazard) return 32; // Furious
   if (input.isFalling) return 36; // Scream

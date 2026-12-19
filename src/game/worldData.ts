@@ -2,6 +2,7 @@ import type {
   BuildingDefinition,
   CarriedItemDef,
   DayCyclePhase,
+  DroppedItemState,
   NpcDefinition,
   OstTrackId,
   OstTrackInfo,
@@ -229,6 +230,106 @@ export const COUNTRY_METADATA: Record<string, CountryInfo> = {
     accent: '#ea580c',
   },
 };
+
+export interface CountryWorldTheme {
+  lawnColor: string;
+  hillColor: string;
+  plazaTint: string;
+  globeAccent: string;
+  ringColor: string;
+  bannerTitle: string;
+  bannerSubtitle: string;
+}
+
+export const COUNTRY_WORLD_THEMES: Record<string, CountryWorldTheme> = {
+  Bangladesh: {
+    lawnColor: '#52b768',
+    hillColor: '#2d8a4e',
+    plazaTint: '#f0fdfa',
+    globeAccent: '#006a4e',
+    ringColor: '#f42a41',
+    bannerTitle: '🇧🇩 BANGLADESH · DHAKA',
+    bannerSubtitle: 'SHAGOTOM · RIVER DELTA PLAZA',
+  },
+  Afghanistan: {
+    lawnColor: '#c2a673',
+    hillColor: '#8d6e4e',
+    plazaTint: '#fef3c7',
+    globeAccent: '#0f766e',
+    ringColor: '#dc2626',
+    bannerTitle: '🇦🇫 AFGHANISTAN · KABUL',
+    bannerSubtitle: 'SALAM ALAIKUM · HINDU KUSH PLAZA',
+  },
+  Bhutan: {
+    lawnColor: '#7cb36e',
+    hillColor: '#4c7c57',
+    plazaTint: '#fef9c3',
+    globeAccent: '#f59e0b',
+    ringColor: '#ea580c',
+    bannerTitle: '🇧🇹 BHUTAN · THIMPHU',
+    bannerSubtitle: 'KUZUZANGPO LA · THUNDER DRAGON VALLEY',
+  },
+  India: {
+    lawnColor: '#78b85a',
+    hillColor: '#4d8b46',
+    plazaTint: '#ffedd5',
+    globeAccent: '#f97316',
+    ringColor: '#16a34a',
+    bannerTitle: '🇮🇳 INDIA · NEW DELHI',
+    bannerSubtitle: 'NAMASTE · HERITAGE COURTYARD',
+  },
+  Maldives: {
+    lawnColor: '#e9d8a6',
+    hillColor: '#06b6d4',
+    plazaTint: '#ecfeff',
+    globeAccent: '#0891b2',
+    ringColor: '#f43f5e',
+    bannerTitle: '🇲🇻 MALDIVES · MALÉ',
+    bannerSubtitle: 'MARUHABAA · CORAL ATOLL PLAZA',
+  },
+  Nepal: {
+    lawnColor: '#7ea172',
+    hillColor: '#64748b',
+    plazaTint: '#f1f5f9',
+    globeAccent: '#dc2626',
+    ringColor: '#1d4ed8',
+    bannerTitle: '🇳🇵 NEPAL · KATHMANDU',
+    bannerSubtitle: 'NAMASTE · HIMALAYAN HEIGHTS',
+  },
+  Pakistan: {
+    lawnColor: '#68b07d',
+    hillColor: '#3a7a5c',
+    plazaTint: '#ecfdf5',
+    globeAccent: '#047857',
+    ringColor: '#f8fafc',
+    bannerTitle: '🇵🇰 PAKISTAN · ISLAMABAD',
+    bannerSubtitle: 'KHUSHAMDEED · MARGALLA PLAZA',
+  },
+  'Sri Lanka': {
+    lawnColor: '#4ea876',
+    hillColor: '#2c7a5b',
+    plazaTint: '#fefce8',
+    globeAccent: '#ca8a04',
+    ringColor: '#991b1b',
+    bannerTitle: '🇱🇰 SRI LANKA · COLOMBO',
+    bannerSubtitle: 'AYUBOWAN · EMERALD ISLAND PLAZA',
+  },
+};
+
+export function getCountryWorldTheme(country: string): CountryWorldTheme {
+  const found = COUNTRY_WORLD_THEMES[country];
+  if (found) return found;
+  const meta = COUNTRY_METADATA[country];
+  return {
+    lawnColor: '#65b869',
+    hillColor: '#4ea358',
+    plazaTint: '#ffffff',
+    globeAccent: meta?.accent || '#0ea5e9',
+    ringColor: '#f59e0b',
+    bannerTitle: `${meta?.flag || '🌐'} ${country.toUpperCase()}`,
+    bannerSubtitle: `${(meta?.greeting || 'WELCOME!').toUpperCase()} · ${meta?.capital?.toUpperCase() || 'GLOBAL PLAZA'}`,
+  };
+}
 
 export interface DayCycleProfile {
   phase: DayCyclePhase;
@@ -1081,6 +1182,9 @@ export type InteractTarget =
   | { type: 'talk_npc'; npc: NpcDefinition; label: string }
   | { type: 'toggle_lamp'; label: string }
   | { type: 'sit_sofa'; label: string }
+  | { type: 'bed_sleep'; label: string }
+  | { type: 'bed_sit'; label: string }
+  | { type: 'pickup_item'; dropped: DroppedItemState; label: string }
   | { type: 'travel_portal'; label: string };
 
 export function findNearestInteractable(
@@ -1088,7 +1192,31 @@ export function findNearestInteractable(
   z: number,
   zone: WorldZone,
   liveNpcPositions?: Array<{ id: string; x: number; z: number }>,
+  dayPhase?: DayCyclePhase,
+  droppedItems?: DroppedItemState[],
 ): InteractTarget | null {
+  // Check dropped items on ground in current zone first
+  if (droppedItems && droppedItems.length > 0) {
+    let bestDropDist = 2.1;
+    let bestDrop: DroppedItemState | null = null;
+    for (const d of droppedItems) {
+      if (d.zone !== zone) continue;
+      const dist = Math.hypot(x - d.x, z - d.z);
+      if (dist < bestDropDist) {
+        bestDropDist = dist;
+        bestDrop = d;
+      }
+    }
+    if (bestDrop) {
+      const def = CARRIED_ITEMS.find((ci) => ci.id === bestDrop!.itemId);
+      return {
+        type: 'pickup_item',
+        dropped: bestDrop,
+        label: `Pick up ${def ? `${def.icon} ${def.name}` : 'Item'}`,
+      };
+    }
+  }
+
   if (zone === 'plaza') {
     let bestDist = 3.2;
     let best: InteractTarget | null = null;
@@ -1145,6 +1273,14 @@ export function findNearestInteractable(
   }
 
   if (zone === 'home' || zone === 'apartment_2a' || zone === 'apartment_1b') {
+    // Cozy Bed at (4.1, -4.1): sleep at night/midnight, sit/nap during daytime
+    if (Math.hypot(x - 4.1, z - (-4.1)) < 3.35) {
+      const isNightTime = dayPhase === 'night' || dayPhase === 'midnight';
+      if (isNightTime) {
+        return { type: 'bed_sleep', label: 'Sleep in Bed (Skip to Sunrise)' };
+      }
+      return { type: 'bed_sit', label: 'Sit / Nap on Bed' };
+    }
     if (Math.hypot(x - 4.2, z - 0.5) < 2.2) {
       return { type: 'toggle_lamp', label: 'Toggle Room Lamp' };
     }
