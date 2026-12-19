@@ -1,5 +1,13 @@
 import * as THREE from 'three';
-import { BUILDINGS, NPCS, getCountryWorldTheme } from '../game/worldData';
+import {
+  BUILDINGS,
+  NPCS,
+  NPC_APARTMENT_DOOR,
+  getCountryWorldTheme,
+  getNpcDoorSpawn,
+  getNpcPhaseGreeting,
+  isNpcSleepPhase,
+} from '../game/worldData';
 import type { BuildingDefinition, DayCyclePhase, WorldZone } from '../game/types';
 import {
   createHardwoodTexture,
@@ -25,6 +33,14 @@ export interface WorldNpcActor {
   z: number;
   yaw: number;
   speed: number;
+  homeX: number;
+  homeZ: number;
+  homeYaw: number;
+  defaultExpression: number;
+  routineState: 'awake' | 'going_to_sleep' | 'sleeping' | 'waking_up';
+  insideApartment: boolean;
+  bubbleTimer: number;
+  delayTimer: number;
   patrolCenter?: [number, number];
   patrolRadius?: number;
   patrolPhase: number;
@@ -216,6 +232,14 @@ function buildMultiPartBuilding(def: BuildingDefinition): THREE.Group {
       rail.position.set(0, 4.0 + floor * 2.8, d / 2 + 1.05);
       group.add(balcony, rail);
     }
+    // Neon rooftop Capsule Hotel badge on NPC Apartments
+    const capsuleBadgeTex = makeSignTexture('CAPSULE HOTEL', 'NPC Sleep Pods', '#0f172a', '#38bdf8');
+    const capsuleBadge = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 0.72, 1.55),
+      new THREE.MeshBasicMaterial({ map: capsuleBadgeTex }),
+    );
+    capsuleBadge.position.set(0, h + 1.15, d / 2 + 0.16);
+    group.add(capsuleBadge);
   } else if (def.id === 'kfc') {
     // Classic red/white diner stripes & rooftop crispy bucket
     for (let s = -2; s <= 2; s += 2) {
@@ -851,6 +875,14 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       z: npcDef.z,
       yaw: npcDef.yaw,
       speed: 0,
+      homeX: npcDef.x,
+      homeZ: npcDef.z,
+      homeYaw: npcDef.yaw,
+      defaultExpression: npcDef.defaultExpression ?? 1,
+      routineState: 'awake',
+      insideApartment: false,
+      bubbleTimer: 0,
+      delayTimer: 0,
       patrolCenter: npcDef.patrolCenter,
       patrolRadius: npcDef.patrolRadius,
       patrolPhase: idx * 1.4,
@@ -975,6 +1007,45 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
   let roomLampLight: THREE.PointLight | null = null;
   let tvScreenMaterial: THREE.MeshBasicMaterial | null = null;
   let lampOn = true;
+  let currentSleepPhase: boolean | null = null;
+  let capsuleCurtains: THREE.Mesh[] = [];
+  let capsuleGlowMats: THREE.MeshToonMaterial[] = [];
+  let capsuleZSprites: THREE.Sprite[] = [];
+
+  const updateCapsulePodVisuals = (sleeping: boolean) => {
+    capsuleCurtains.forEach((curtain) => {
+      curtain.visible = sleeping;
+    });
+    capsuleGlowMats.forEach((mat) => {
+      mat.emissiveIntensity = sleeping ? 0.85 : 0.25;
+      mat.color.setHex(sleeping ? 0x38bdf8 : 0xbae6fd);
+    });
+    capsuleZSprites.forEach((sp) => {
+      sp.visible = sleeping;
+    });
+  };
+
+  const makeCapsuleZSprite = () => {
+    const c = document.createElement('canvas');
+    c.width = 96;
+    c.height = 96;
+    const ctx = c.getContext('2d')!;
+    ctx.clearRect(0, 0, 96, 96);
+    ctx.font = '900 54px Outfit, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 8;
+    ctx.strokeText('Zzz', 48, 50);
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillText('Zzz', 48, 50);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(0.55, 0.55, 1);
+    return sp;
+  };
 
   const rebuildInterior = (zone: WorldZone) => {
     while (interiorGroup.children.length > 0) {
@@ -984,6 +1055,9 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     }
     roomLampLight = null;
     tvScreenMaterial = null;
+    capsuleCurtains = [];
+    capsuleGlowMats = [];
+    capsuleZSprites = [];
 
     if (zone === 'plaza') return;
 
@@ -1101,6 +1175,83 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       roomLampLight = new THREE.PointLight(0xffedd5, lampOn ? 3.2 : 0, 14);
       roomLampLight.position.set(4.5, 2.2, 0.5);
       interiorGroup.add(lampStand, lampShade, roomLampLight);
+
+      // Capsule Hotel Sleeping Pods inside NPC Apartments (apartment_2a)
+      if (zone === 'apartment_2a') {
+        const podGroup = new THREE.Group();
+        const shellMat = createToonMaterial(0xf8fafc);
+        const insideMat = createToonMaterial(0x1e293b);
+        const pillowMat = createToonMaterial(0xe0f2fe);
+        const blanketMat = createToonMaterial(0x0284c7);
+        const frameMat = createToonMaterial(0x334155);
+        const curtainMat = createToonMaterial(0x0f172a, {
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.25,
+        });
+
+        // Header Neon Sign above the Capsule Pods on the right-front wall
+        const headerTex = makeSignTexture('CAPSULE HOTEL', 'NPC Apartments · Sleep Pods', '#0f172a', '#38bdf8');
+        const headerMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(3.4, 0.72),
+          new THREE.MeshBasicMaterial({ map: headerTex }),
+        );
+        headerMesh.rotation.y = -Math.PI / 2;
+        headerMesh.position.set(6.55, 4.18, 3.65);
+        podGroup.add(headerMesh);
+
+        // 2 columns × 3 stacked rows = 6 cozy Capsule Hotel pods facing -X into the room
+        for (let row = 0; row < 3; row++) {
+          for (let col = 0; col < 2; col++) {
+            const podY = 0.62 + row * 1.18;
+            const podZ = 2.75 + col * 1.8;
+            const podX = 6.0;
+
+            const outer = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.1, 1.62), shellMat);
+            outer.position.set(podX, podY, podZ);
+            podGroup.add(outer);
+
+            const recess = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.84, 1.32), insideMat);
+            recess.position.set(podX - 0.7, podY, podZ);
+            podGroup.add(recess);
+
+            const bedPad = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 1.24), blanketMat);
+            bedPad.position.set(podX - 0.64, podY - 0.32, podZ);
+            const podPillow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.36), pillowMat);
+            podPillow.position.set(podX - 0.64, podY - 0.18, podZ - 0.38);
+            podGroup.add(bedPad, podPillow);
+
+            const glowMat = createToonMaterial(0x38bdf8, {
+              emissive: 0x38bdf8,
+              emissiveIntensity: 0.45,
+            });
+            const rimTop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 1.38), glowMat);
+            rimTop.position.set(podX - 0.77, podY + 0.44, podZ);
+            podGroup.add(rimTop);
+            capsuleGlowMats.push(glowMat);
+
+            // Privacy curtain (closed at night when NPCs sleep inside!)
+            const curtain = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.78, 1.28), curtainMat);
+            curtain.position.set(podX - 0.76, podY + 0.02, podZ);
+            podGroup.add(curtain);
+            capsuleCurtains.push(curtain);
+
+            const zSp = makeCapsuleZSprite();
+            zSp.position.set(podX - 0.92, podY + 0.18, podZ);
+            podGroup.add(zSp);
+            capsuleZSprites.push(zSp);
+          }
+        }
+
+        // Steel frame rails
+        const railL = new THREE.Mesh(new THREE.BoxGeometry(1.55, 3.65, 0.08), frameMat);
+        railL.position.set(6.0, 1.82, 1.88);
+        const railR = new THREE.Mesh(new THREE.BoxGeometry(1.55, 3.65, 0.08), frameMat);
+        railR.position.set(6.0, 1.82, 5.42);
+        podGroup.add(railL, railR);
+
+        interiorGroup.add(podGroup);
+        updateCapsulePodVisuals(Boolean(currentSleepPhase));
+      }
     } else {
       // Branded commercial shop interior
       const themeMap: Record<
@@ -1259,6 +1410,67 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         const mat = globe.material as THREE.MeshToonMaterial;
         mat.emissiveIntensity = isNight ? 0.9 : 0.1;
       });
+
+      const nextSleeping = isNpcSleepPhase(phase);
+      const greeting = getNpcPhaseGreeting(phase);
+      updateCapsulePodVisuals(nextSleeping);
+
+      if (currentSleepPhase === null) {
+        // Initial load: align NPCs cleanly with current real-world Day/Night state
+        currentSleepPhase = nextSleeping;
+        npcs.forEach((npc) => {
+          if (nextSleeping) {
+            npc.routineState = 'sleeping';
+            npc.insideApartment = true;
+            npc.speed = 0;
+            npc.bubbleTimer = 0;
+            npc.rig.setSpeechBubble(null);
+            npc.rig.root.visible = false;
+          } else {
+            npc.routineState = 'awake';
+            npc.insideApartment = false;
+            npc.x = npc.homeX;
+            npc.z = npc.homeZ;
+            npc.yaw = npc.homeYaw;
+            npc.rig.root.position.set(npc.x, 0, npc.z);
+            npc.rig.root.rotation.y = npc.yaw;
+            npc.rig.setExpression(npc.defaultExpression);
+            npc.rig.setSpeechBubble(null);
+            npc.rig.root.visible = true;
+          }
+        });
+      } else if (currentSleepPhase !== nextSleeping) {
+        currentSleepPhase = nextSleeping;
+        if (nextSleeping) {
+          // Day -> Night: Everyone says "Good Night!" and walks to NPC Apartments to sleep in Capsule Hotel
+          npcs.forEach((npc, idx) => {
+            npc.routineState = 'going_to_sleep';
+            npc.insideApartment = false;
+            npc.delayTimer = (idx % 6) * 0.18;
+            npc.bubbleTimer = 6.2 + (idx % 4) * 0.5;
+            npc.rig.setExpression(greeting.expression); // Sleepy expression
+            npc.rig.setSpeechBubble(greeting.bubble);
+            npc.rig.root.visible = true;
+          });
+        } else {
+          // Night -> Day: Everyone says "Good Morning!" and walks outside from NPC Apartments!
+          npcs.forEach((npc, idx) => {
+            const doorSpawn = getNpcDoorSpawn(idx);
+            npc.x = doorSpawn.x;
+            npc.z = doorSpawn.z;
+            npc.yaw = 0;
+            npc.routineState = 'waking_up';
+            npc.insideApartment = false;
+            npc.delayTimer = (idx % 8) * 0.22;
+            npc.bubbleTimer = 6.5 + (idx % 4) * 0.45;
+            npc.rig.root.position.set(npc.x, 0, npc.z);
+            npc.rig.root.rotation.y = npc.yaw;
+            npc.rig.setExpression(greeting.expression); // Happy morning smile
+            npc.rig.setSpeechBubble(greeting.bubble);
+            npc.rig.root.visible = true;
+          });
+        }
+      }
     },
     setWorldCountry: (country: string) => {
       const theme = getCountryWorldTheme(country);
@@ -1321,8 +1533,95 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         j.mesh.position.set(Math.cos(j.angle) * r, 0.72 + Math.sin(arc * Math.PI) * 1.45, Math.sin(j.angle) * r);
       }
 
-      // Smooth patrol walking for roaming NPCs & gentle sway for shopkeepers
+      // Gentle float animation for Capsule Hotel sleeping Zzz sprites inside NPC Apartments
+      capsuleZSprites.forEach((sp, i) => {
+        if (!sp.visible) return;
+        const baseY = 0.8 + Math.floor(i / 2) * 1.18;
+        sp.position.y = baseY + Math.sin(elapsed * 2.1 + i * 1.1) * 0.1;
+        (sp.material as THREE.SpriteMaterial).opacity = 0.65 + Math.sin(elapsed * 2.8 + i) * 0.3;
+      });
+
+      // NPC Day/Night Routine: walk to NPC Apartments Capsule Hotel at night, come outside at day!
       npcs.forEach((npc, idx) => {
+        if (npc.bubbleTimer > 0) {
+          npc.bubbleTimer = Math.max(0, npc.bubbleTimer - dt);
+          if (npc.bubbleTimer <= 0) {
+            npc.rig.setSpeechBubble(null);
+          }
+        }
+
+        if (npc.routineState === 'sleeping') {
+          npc.speed = 0;
+          npc.insideApartment = true;
+          return;
+        }
+
+        if (npc.routineState === 'going_to_sleep') {
+          if (npc.delayTimer > 0) {
+            npc.delayTimer = Math.max(0, npc.delayTimer - dt);
+            npc.speed = 0;
+            return;
+          }
+          const dx = NPC_APARTMENT_DOOR.x - npc.x;
+          const dz = NPC_APARTMENT_DOOR.z - npc.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 1.25) {
+            npc.routineState = 'sleeping';
+            npc.insideApartment = true;
+            npc.speed = 0;
+            npc.bubbleTimer = 0;
+            npc.rig.setSpeechBubble(null);
+            return;
+          }
+          const walkSpeed = 4.2 + (idx % 4) * 0.45;
+          const step = Math.min(dist, walkSpeed * dt);
+          npc.x += (dx / dist) * step;
+          npc.z += (dz / dist) * step;
+          npc.yaw = Math.atan2(dx, dz);
+          npc.speed = walkSpeed;
+          npc.rig.root.position.set(npc.x, 0, npc.z);
+          npc.rig.root.rotation.y = npc.yaw;
+          return;
+        }
+
+        if (npc.routineState === 'waking_up') {
+          if (npc.delayTimer > 0) {
+            npc.delayTimer = Math.max(0, npc.delayTimer - dt);
+            npc.speed = 0;
+            return;
+          }
+          const targetX = npc.patrolCenter
+            ? npc.patrolCenter[0] + Math.cos(elapsed * (0.36 + (idx % 5) * 0.08) + npc.patrolPhase) * (npc.patrolRadius ?? 0)
+            : npc.homeX;
+          const targetZ = npc.patrolCenter
+            ? npc.patrolCenter[1] + Math.sin(elapsed * (0.36 + (idx % 5) * 0.08) + npc.patrolPhase) * (npc.patrolRadius ?? 0)
+            : npc.homeZ;
+          const dx = targetX - npc.x;
+          const dz = targetZ - npc.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.75) {
+            npc.routineState = 'awake';
+            npc.x = targetX;
+            npc.z = targetZ;
+            npc.yaw = npc.homeYaw;
+            npc.speed = 0;
+            npc.rig.setExpression(npc.defaultExpression);
+            npc.rig.root.position.set(npc.x, 0, npc.z);
+            npc.rig.root.rotation.y = npc.yaw;
+            return;
+          }
+          const walkSpeed = 4.4 + (idx % 4) * 0.45;
+          const step = Math.min(dist, walkSpeed * dt);
+          npc.x += (dx / dist) * step;
+          npc.z += (dz / dist) * step;
+          npc.yaw = Math.atan2(dx, dz);
+          npc.speed = walkSpeed;
+          npc.rig.root.position.set(npc.x, 0, npc.z);
+          npc.rig.root.rotation.y = npc.yaw;
+          return;
+        }
+
+        // Normal daytime behavior: smooth patrol walking or gentle shopkeeper sway
         if (npc.patrolCenter && npc.patrolRadius && npc.patrolRadius > 0) {
           const [cx, cz] = npc.patrolCenter;
           const angularSpeed = 0.36 + (idx % 5) * 0.08;

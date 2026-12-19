@@ -20,14 +20,18 @@ import {
   BUILDINGS,
   CARRIED_ITEMS,
   NPCS,
+  NPC_APARTMENT_DOOR,
   SAARC_COUNTRIES,
   SHOP_ITEMS,
   findNearestInteractable,
   getCountryWorldTheme,
   getCurrentDayCyclePhase,
+  getNpcDoorSpawn,
+  getNpcPhaseGreeting,
   getSpawnForZone,
   getSyncedTrackForPhase,
   getZoneCircleColliders,
+  isNpcSleepPhase,
   resolveMovement,
 } from './worldData';
 import { purchaseBuildingDeed, purchaseShopItem } from './economy';
@@ -380,4 +384,32 @@ test('new buildings (KFC, Muji, BigC, Krungsri, Cafe Amazon) have NPCs, items, u
   const bigc = BUILDINGS.find((b) => b.id === 'bigc')!;
   const nearBigc = findNearestInteractable(bigc.doorX + 0.6, bigc.doorZ, 'plaza');
   assert.ok(nearBigc && nearBigc.type === 'enter_building' && nearBigc.building.id === 'bigc');
+});
+
+test('NPC Apartments Capsule Hotel routine switches cleanly between Night (Good Night) and Day (Good Morning)', () => {
+  const apt = BUILDINGS.find((b) => b.id === 'apartment_2a')!;
+  assert.equal(NPC_APARTMENT_DOOR.x, apt.doorX);
+  assert.equal(NPC_APARTMENT_DOOR.z, apt.doorZ);
+
+  assert.equal(isNpcSleepPhase('night'), true);
+  assert.equal(isNpcSleepPhase('midnight'), true);
+  assert.equal(isNpcSleepPhase('day'), false);
+  assert.equal(isNpcSleepPhase('sunrise'), false);
+  assert.equal(isNpcSleepPhase('dawn'), false);
+  assert.equal(isNpcSleepPhase('sunset'), false);
+
+  const nightGreeting = getNpcPhaseGreeting('night');
+  assert.match(nightGreeting.bubble, /Good Night/i);
+  assert.match(nightGreeting.speech, /Capsule Hotel/i);
+  assert.equal(nightGreeting.expression, 33);
+
+  const dayGreeting = getNpcPhaseGreeting('day');
+  assert.match(dayGreeting.bubble, /Good Morning/i);
+  assert.match(dayGreeting.speech, /NPC Apartments/i);
+  assert.equal(dayGreeting.expression, 1);
+
+  const s0 = getNpcDoorSpawn(0);
+  const s1 = getNpcDoorSpawn(1);
+  assert.ok(s0.z > NPC_APARTMENT_DOOR.z);
+  assert.notEqual(s0.x, s1.x);
 });

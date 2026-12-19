@@ -35,6 +35,7 @@ export interface CharacterRig {
   triggerItemFx: (itemId: CarriedItemId, toggledState?: boolean) => void;
   updateAppearance: (appearance: RigAppearance) => void;
   setNametag: (label: string, country?: string) => void;
+  setSpeechBubble: (text: string | null) => void;
   animate: (params: {
     dt: number;
     elapsed: number;
@@ -81,6 +82,50 @@ function makeNametagSprite(label: string, country?: string): THREE.Sprite {
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(1.75, 0.44, 1);
   sprite.position.set(0, 2.25, 0);
+  return sprite;
+}
+
+function makeSpeechBubbleSprite(text: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 148;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 512, 148);
+
+  const isNight = text.toLowerCase().includes('night');
+  // Rounded bubble body
+  ctx.fillStyle = isNight ? 'rgba(15, 23, 42, 0.94)' : 'rgba(255, 255, 255, 0.96)';
+  ctx.strokeStyle = isNight ? '#38bdf8' : '#f59e0b';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.roundRect(24, 14, 464, 92, 30);
+  ctx.fill();
+  ctx.stroke();
+
+  // Speech tail pointing down to character
+  ctx.beginPath();
+  ctx.moveTo(238, 104);
+  ctx.lineTo(256, 134);
+  ctx.lineTo(274, 104);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Clean seam cover
+  ctx.fillRect(241, 98, 30, 10);
+
+  ctx.fillStyle = isNight ? '#e0f2fe' : '#0f172a';
+  ctx.font = '800 34px Outfit, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text.slice(0, 26), 256, 61);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(2.1, 0.61, 1);
+  sprite.position.set(0, 2.86, 0);
   return sprite;
 }
 
@@ -280,6 +325,8 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
   neckSocket.add(headInstance.group);
 
   let nametagSprite: THREE.Sprite | null = null;
+  let speechBubbleSprite: THREE.Sprite | null = null;
+  let speechBubbleText: string | null = null;
   let loadCounter = 0;
   let walkCycle = 0;
   let activeExpressionIdx = 0;
@@ -411,6 +458,20 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
       nametagSprite = makeNametagSprite(label, country);
       root.add(nametagSprite);
       rig.nametagSprite = nametagSprite;
+    },
+    setSpeechBubble: (text: string | null) => {
+      if (text === speechBubbleText) return;
+      speechBubbleText = text;
+      if (speechBubbleSprite) {
+        root.remove(speechBubbleSprite);
+        speechBubbleSprite.material.map?.dispose();
+        speechBubbleSprite.material.dispose();
+        speechBubbleSprite = null;
+      }
+      if (text) {
+        speechBubbleSprite = makeSpeechBubbleSprite(text);
+        root.add(speechBubbleSprite);
+      }
     },
     animate: ({
       dt,
@@ -549,6 +610,10 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
       if (nametagSprite) {
         nametagSprite.material.map?.dispose();
         nametagSprite.material.dispose();
+      }
+      if (speechBubbleSprite) {
+        speechBubbleSprite.material.map?.dispose();
+        speechBubbleSprite.material.dispose();
       }
       zSprites.forEach((sp) => {
         sp.material.map?.dispose();

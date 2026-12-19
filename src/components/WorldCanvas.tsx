@@ -354,7 +354,9 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     };
 
     const getLiveNpcPositions = () =>
-      world.npcs.map((n) => ({ id: n.id, x: n.x, z: n.z }));
+      world.npcs.map((n) =>
+        n.insideApartment ? { id: n.id, x: 9999, z: 9999 } : { id: n.id, x: n.x, z: n.z },
+      );
 
     const triggerInteract = () => {
       if (propsRef.current.screenState !== 'playing') return;
@@ -736,7 +738,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       }
 
       for (const npc of world.npcs) {
-        npc.rig.root.visible = zone === 'plaza';
+        npc.rig.root.visible = zone === 'plaza' && !npc.insideApartment;
         npc.rig.animate({ dt, elapsed, speed: npc.speed, isJumping: false, squashY: 1 });
       }
 

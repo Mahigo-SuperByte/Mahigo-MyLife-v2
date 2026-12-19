@@ -565,8 +565,8 @@ export const BUILDINGS: BuildingDefinition[] = [
   },
   {
     id: 'apartment_2a',
-    name: 'Mahigo Skyline Apartments',
-    subtitle: 'International Suite 2A',
+    name: 'NPC Apartments',
+    subtitle: 'Capsule Hotel & Suite 2A',
     zone: 'apartment_2a',
     x: 18,
     z: -18,
@@ -579,7 +579,7 @@ export const BUILDINGS: BuildingDefinition[] = [
     price: 180,
     isHomeLike: true,
     accentColor: '#38bdf8',
-    description: 'Luxury global apartment tower overlooking Mahigo Plaza. Pure 3D penthouse inside.',
+    description: 'NPC Apartments & Capsule Hotel tower. At night everyone sleeps inside the glowing capsules; at day everyone comes outside!',
   },
   {
     id: 'shwapno',
@@ -1814,4 +1814,44 @@ export function getSpawnForZone(zone: WorldZone, exitedFrom?: WorldZone): { x: n
 
   // Interior room spawn just inside the door facing into the room (-Z)
   return { x: 0, y: 0, z: 3.6, yaw: 0 };
+}
+
+export const NPC_APARTMENT_BUILDING_ID = 'apartment_2a';
+
+export const NPC_APARTMENT_DOOR = (() => {
+  const b = BUILDINGS.find((item) => item.id === NPC_APARTMENT_BUILDING_ID);
+  return { x: b ? b.doorX : 18, z: b ? b.doorZ : -12.7 };
+})();
+
+/** True during Night / Midnight when NPCs say Good Night and walk to the Capsule Hotel to sleep. */
+export function isNpcSleepPhase(phase: DayCyclePhase): boolean {
+  return phase === 'night' || phase === 'midnight';
+}
+
+export function getNpcPhaseGreeting(phase: DayCyclePhase): {
+  bubble: string;
+  speech: string;
+  expression: number;
+} {
+  if (isNpcSleepPhase(phase)) {
+    return {
+      bubble: 'Good Night! 🌙',
+      speech: 'Good night everyone! Going to the NPC Apartments Capsule Hotel to sleep.',
+      expression: 33, // Sleep
+    };
+  }
+  return {
+    bubble: 'Good Morning! ☀️',
+    speech: 'Good morning everyone! Coming outside from the NPC Apartments.',
+    expression: 1, // Smile
+  };
+}
+
+export function getNpcDoorSpawn(index: number): { x: number; z: number } {
+  const fan = ((index % 5) - 2) * 0.68;
+  const rowOffset = Math.floor(index / 5) * 0.4;
+  return {
+    x: NPC_APARTMENT_DOOR.x + fan,
+    z: NPC_APARTMENT_DOOR.z + 1.0 + rowOffset,
+  };
 }

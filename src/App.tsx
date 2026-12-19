@@ -24,7 +24,9 @@ import type {
 import {
   CARRIED_ITEMS,
   getCurrentDayCyclePhase,
+  getNpcPhaseGreeting,
   getSyncedTrackForPhase,
+  isNpcSleepPhase,
   type InteractTarget,
 } from './game/worldData';
 import { getLanguageOption, getUiStrings } from './game/i18n';
@@ -476,6 +478,27 @@ function MahigoWorldApp() {
   useEffect(() => {
     setMusicSynced(true);
   }, [zone]);
+
+  // Announce Good Night / Good Morning via toast & lazypy.ro TTS when NPCs walk to/from the Capsule Hotel
+  const prevSleepPhaseRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    const sleepingNow = isNpcSleepPhase(dayCycle.phase);
+    if (prevSleepPhaseRef.current === null) {
+      prevSleepPhaseRef.current = sleepingNow;
+      return;
+    }
+    if (prevSleepPhaseRef.current === sleepingNow) return;
+    prevSleepPhaseRef.current = sleepingNow;
+    if (screenState !== 'playing') return;
+
+    const greeting = getNpcPhaseGreeting(dayCycle.phase);
+    showToast(
+      sleepingNow
+        ? `🌙 Everyone: "${greeting.bubble}" Heading to NPC Apartments Capsule Hotel.`
+        : `☀️ Everyone: "${greeting.bubble}" Coming outside from NPC Apartments!`,
+    );
+    void speakMiiText(greeting.speech, 'en-US-AriaNeural');
+  }, [dayCycle.phase, screenState, showToast]);
 
   // Gentle condition drift while playing so using carried drinks/snacks feels rewarding
   useEffect(() => {

@@ -445,18 +445,18 @@
       "pantsColor": "#1e293b",
       "outfitId": "default",
       "accessoryId": "none",
-      "x": 6.71,
+      "x": -22.47,
       "y": 0,
-      "z": -0.36,
-      "yaw": 2.425,
-      "expression": 5,
+      "z": -7.49,
+      "yaw": 7.735,
+      "expression": 7,
       "zone": "plaza",
       "isMoving": true,
-      "isSprinting": false,
+      "isSprinting": true,
       "isJumping": false,
-      "peerId": "mahigo-DBbjjKpXemYOkol39R87Y9qdTBB2-t7a9",
-      "worldCode": "WLDmahigo-DBbjjKpXemYOkol39R87Y9qdTBB2-t7a9",
-      "azureCoins": 183,
+      "peerId": "mahigo-DBbjjKpXemYOkol39R87Y9qdTBB2-z179",
+      "worldCode": "WLDmahigo-DBbjjKpXemYOkol39R87Y9qdTBB2-z179",
+      "azureCoins": 470,
       "ownedBuildings": [
         "home",
         "apartment_2a"
@@ -472,10 +472,12 @@
         "kfc-crispy-bucket",
         "bigc-jasmine-rice",
         "bigc-snack-pack",
-        "krungsri-savings-bond"
+        "krungsri-savings-bond",
+        "muji-gel-pens",
+        "krungsri-gold-card"
       ],
       "online": true,
-      "updatedAt": 1797671494679
+      "updatedAt": 1797672231757
     },
     "player_7ptg82q6": {
       "id": "player_7ptg82q6",
@@ -619,8 +621,37 @@
         "home"
       ],
       "inventory": [],
-      "online": true,
+      "online": false,
       "updatedAt": 1797671493789
+    },
+    "player_9m05madi": {
+      "id": "player_9m05madi",
+      "displayName": "Mahir",
+      "country": "Bangladesh",
+      "miiName": "Mahir",
+      "miiStoreData": "AwAAQOlVognnx0GC2/uogAOzuI0n2QAAAFRNAGEAaABpAHIAAAAAAAAAAAAAAEBAAAAhAQ9oRBgmNEYUgRITaA0AACkAUkhQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAG/5",
+      "shirtColor": "#0ea5e9",
+      "pantsColor": "#1e293b",
+      "outfitId": "default",
+      "accessoryId": "none",
+      "x": 0,
+      "y": 0,
+      "z": 14,
+      "yaw": 0,
+      "expression": 0,
+      "zone": "plaza",
+      "isMoving": false,
+      "isSprinting": false,
+      "isJumping": false,
+      "peerId": "mahigo-player_9m05madi-7rha",
+      "worldCode": "WLDmahigo-player_9m05madi-7rha",
+      "azureCoins": 260,
+      "ownedBuildings": [
+        "home"
+      ],
+      "inventory": [],
+      "online": true,
+      "updatedAt": 1797672231074
     }
   },
   "chat": [
