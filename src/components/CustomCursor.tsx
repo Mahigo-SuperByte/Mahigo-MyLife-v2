@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { detectMobileTouchDevice } from '../game/device';
 
 interface CustomCursorProps {
   enabled: boolean;
@@ -27,10 +28,26 @@ export const CustomCursor: React.FC<CustomCursorProps> = ({ enabled, pointerLock
   const [pressed, setPressed] = useState(false);
   const [visible, setVisible] = useState(false);
 
+  const [isMobileDevice, setIsMobileDevice] = useState(() => detectMobileTouchDevice());
+
   useEffect(() => {
-    if (!enabled || pointerLocked) {
+    const sync = () => setIsMobileDevice(detectMobileTouchDevice());
+    const coarseMq = window.matchMedia?.('(pointer: coarse)');
+    coarseMq?.addEventListener?.('change', sync);
+    window.addEventListener('resize', sync);
+    return () => {
+      coarseMq?.removeEventListener?.('change', sync);
+      window.removeEventListener('resize', sync);
+    };
+  }, []);
+
+  const isPcCursorActive = enabled && !pointerLocked && !isMobileDevice;
+
+  useEffect(() => {
+    if (!isPcCursorActive) {
       document.body.classList.remove('custom-cursor-active');
       particlesRef.current = [];
+      setVisible(false);
       return;
     }
     document.body.classList.add('custom-cursor-active');
@@ -97,7 +114,7 @@ export const CustomCursor: React.FC<CustomCursorProps> = ({ enabled, pointerLock
     rafId = window.requestAnimationFrame(tick);
 
     const onMove = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') {
+      if (e.pointerType !== 'mouse') {
         setVisible(false);
         return;
       }
@@ -119,10 +136,12 @@ export const CustomCursor: React.FC<CustomCursorProps> = ({ enabled, pointerLock
     };
 
     const onDown = (e: PointerEvent) => {
-      setPressed(true);
-      if (e.pointerType !== 'touch') {
-        spawnTrail(e.clientX, e.clientY, true);
+      if (e.pointerType !== 'mouse') {
+        setVisible(false);
+        return;
       }
+      setPressed(true);
+      spawnTrail(e.clientX, e.clientY, true);
     };
     const onUp = () => setPressed(false);
     const onLeave = () => setVisible(false);
@@ -142,9 +161,9 @@ export const CustomCursor: React.FC<CustomCursorProps> = ({ enabled, pointerLock
       window.removeEventListener('pointerup', onUp);
       document.removeEventListener('mouseleave', onLeave);
     };
-  }, [enabled, pointerLocked]);
+  }, [isPcCursorActive]);
 
-  if (!enabled || pointerLocked) return null;
+  if (!isPcCursorActive) return null;
 
   return (
     <>

@@ -36,10 +36,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom Cursor Mode */
-body.custom-cursor-active,
-body.custom-cursor-active * {
-  cursor: none !important;
+/* Custom Cursor Mode — strictly PC/fine-pointer devices only */
+@media (hover: hover) and (pointer: fine) {
+  body.custom-cursor-active,
+  body.custom-cursor-active * {
+    cursor: none !important;
+  }
 }
 
 /* Crisp text stroke for world-matched HUD counters */

@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { resolveAutoExpression, type PlayerActionType } from '../game/expressions';
+import { detectMobileTouchDevice } from '../game/device';
 import type {
   CameraPOV,
   CarriedItemId,
@@ -587,7 +588,11 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     };
 
     const onDoubleClick = () => {
-      if (propsRef.current.screenState === 'playing' && document.pointerLockElement !== renderer.domElement) {
+      if (
+        !detectMobileTouchDevice() &&
+        propsRef.current.screenState === 'playing' &&
+        document.pointerLockElement !== renderer.domElement
+      ) {
         try {
           renderer.domElement.requestPointerLock?.();
         } catch {

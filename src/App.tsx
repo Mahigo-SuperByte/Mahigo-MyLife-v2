@@ -308,7 +308,7 @@ function MahigoWorldApp() {
   }, []);
 
   // Strict mobile/tablet touch device detection (never shown on PC browsers, even narrow windows)
-  const [isTouchViewport, setIsTouchViewport] = useState(false);
+  const [isTouchViewport, setIsTouchViewport] = useState(() => detectMobileTouchDevice());
   useEffect(() => {
     const check = () => {
       setIsTouchViewport(detectMobileTouchDevice());
@@ -713,9 +713,11 @@ function MahigoWorldApp() {
     (document.activeElement as HTMLElement | null)?.blur();
     switchAudio.unlock();
     setScreenState('playing');
-    // Auto-lock cursor inside the Play click gesture
-    worldHandleRef.current?.requestPointerLock();
-  }, []);
+    // Auto-lock cursor on PC desktop only (never on mobile touch devices)
+    if (!isTouchViewport) {
+      worldHandleRef.current?.requestPointerLock();
+    }
+  }, [isTouchViewport]);
 
   // Global hotkeys (Title Enter/Space start, Pause Esc/P, Expression hotkeys 1-9/0)
   useEffect(() => {
@@ -1227,7 +1229,9 @@ function MahigoWorldApp() {
                 onClick={() => {
                   switchAudio.playUiClick();
                   setScreenState('playing');
-                  worldHandleRef.current?.requestPointerLock();
+                  if (!isTouchViewport) {
+                    worldHandleRef.current?.requestPointerLock();
+                  }
                 }}
                 className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold text-sm"
               >
