@@ -1181,9 +1181,12 @@ function MahigoWorldApp() {
                 {t.returnTitle}
               </button>
             </div>
-            <p className="text-[11px] text-slate-500 pt-1">
-              This Game is not Affiliated or Endorsed with Nintendo.
-            </p>
+            <div className="text-[11px] text-slate-500 pt-1 space-y-0.5">
+              <p className="font-semibold text-slate-700">
+                This Game is Created by Nintendo of Bangladesh (SonarBangla).
+              </p>
+              <p>This Game is not Affiliated or Endorsed with Nintendo.</p>
+            </div>
           </div>
         </div>
       )}

@@ -235,8 +235,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <p className="text-xs font-medium text-slate-900 bg-white/90 px-4 py-1.5 rounded-lg shadow text-center">
           WASD Move · Shift / Ctrl Run &amp; Sprint · Space Jump · V POV · Q Use · X Drop/Pickup · E Interact · Click Play Locks Cursor
         </p>
-        <p className="text-[11px] font-semibold text-white bg-slate-950/80 px-3.5 py-1 rounded-lg border border-white/15 shadow">
-          {t.nintendoDisclaimer}
+        <p className="text-[11px] font-semibold text-white bg-slate-950/80 px-3.5 py-1 rounded-lg border border-white/15 shadow text-center">
+          This Game is Created by Nintendo of Bangladesh (SonarBangla). · {t.nintendoDisclaimer}
         </p>
       </div>
     </div>

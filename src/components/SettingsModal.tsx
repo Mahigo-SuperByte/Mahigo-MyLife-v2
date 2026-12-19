@@ -259,10 +259,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </div>
 
-          {/* Disclaimer */}
-          <p className="text-[11px] text-center text-slate-500 pt-1">
-            {t.nintendoDisclaimer}
-          </p>
+          {/* Creator Credit & Disclaimer */}
+          <div className="text-[11px] text-center text-slate-500 pt-1 space-y-0.5">
+            <p className="font-semibold text-slate-700">
+              This Game is Created by Nintendo of Bangladesh (SonarBangla).
+            </p>
+            <p>{t.nintendoDisclaimer}</p>
+          </div>
         </div>
       </div>
     </div>
