@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Settings,
   ArrowDownToLine,
+  Clock,
 } from 'lucide-react';
 import { getUiStrings } from '../game/i18n';
 import type {
@@ -54,6 +55,7 @@ interface GameHUDProps {
   onlineCount: number;
   interactTarget: InteractTarget | null;
   dayCycle: DayCycleConfig;
+  timeSyncClock: boolean;
   condition: PlayerCondition;
   carriedItem: CarriedItemDef;
   actionToast: string | null;
@@ -69,6 +71,7 @@ interface GameHUDProps {
   onOpenTravel: () => void;
   onOpenSettings: () => void;
   onCycleDayPhase: () => void;
+  onToggleTimeSyncClock: () => void;
   onTriggerEmote: (emote: 'love' | 'wink' | 'money' | 'cheeky') => void;
   onTriggerInteract: () => void;
   onUseCarriedItem: () => void;
@@ -90,6 +93,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onlineCount,
   interactTarget,
   dayCycle,
+  timeSyncClock,
   condition,
   carriedItem,
   actionToast,
@@ -105,6 +109,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onOpenTravel,
   onOpenSettings,
   onCycleDayPhase,
+  onToggleTimeSyncClock,
   onTriggerEmote,
   onTriggerInteract,
   onUseCarriedItem,
@@ -167,10 +172,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
         {/* Top-Right Camera POV, Day/Night Cycle, OST & Controls */}
         <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
-          {/* Day / Sunset / Night / Midnight / Dawn / Sunrise Cycle Button */}
+          {/* World Time Display & EWC Phase Cycler */}
           <button
             type="button"
-            title={`Time: ${dayProfile.label} (${dayCycle.timeLabel}) · Click to toggle Day/Night or Sync Real Clock`}
+            data-testid="hud-world-clock-btn"
+            title={`World Time: ${dayProfile.label} (${dayCycle.timeLabel} ${dayCycle.clockMode === 'utc' ? (dayCycle.utcOffsetLabel ?? 'UTC') : 'EWC'}) · Click to cycle Day/Night in EWC`}
             onClick={() => {
               switchAudio.playUiClick();
               onCycleDayPhase();
@@ -180,11 +186,41 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <span className="text-sm">{dayProfile.icon}</span>
             <span className="hidden sm:inline font-bold">{dayProfile.label}</span>
             <span className="text-[11px] text-sky-300 font-mono-num">{dayCycle.timeLabel}</span>
-            {dayCycle.syncRealTime && (
-              <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-400 bg-emerald-950/80 px-1.5 py-0.5 rounded border border-emerald-500/30">
-                Live Sync
-              </span>
-            )}
+            <span
+              className={`text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded border ${
+                dayCycle.clockMode === 'utc'
+                  ? 'text-emerald-400 bg-emerald-950/80 border-emerald-500/30'
+                  : 'text-amber-300 bg-amber-950/80 border-amber-500/30'
+              }`}
+            >
+              {dayCycle.clockMode === 'utc' ? (dayCycle.utcOffsetLabel ?? 'UTC') : 'EWC'}
+            </span>
+          </button>
+
+          {/* Time Sync Clock Toggle (ON = Country UTC offset -> World Time, OFF = EWC -> World Time) */}
+          <button
+            type="button"
+            data-testid="hud-time-sync-toggle"
+            aria-pressed={timeSyncClock}
+            aria-label={`Time Sync Clock: ${timeSyncClock ? `ON (${dayCycle.utcOffsetLabel ?? 'UTC'})` : 'OFF (EWC)'}`}
+            title={
+              timeSyncClock
+                ? `Time Sync Clock ON (${dayCycle.utcOffsetLabel ?? 'UTC'} synced to World Time) · Click to switch to EWC (Easiest World Clock)`
+                : 'Time Sync Clock OFF (EWC Easiest World Clock active) · Click to sync live country time to World Time'
+            }
+            onClick={() => {
+              switchAudio.playUiClick();
+              onToggleTimeSyncClock();
+            }}
+            className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold border shadow-lg whitespace-nowrap transition-colors active:scale-95 ${
+              timeSyncClock
+                ? 'bg-emerald-700/90 hover:bg-emerald-600 text-white border-emerald-400/40'
+                : 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-200'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Time Sync:</span>
+            <span>{timeSyncClock ? (dayCycle.utcOffsetLabel ?? 'UTC') : 'EWC'}</span>
           </button>
 
           <button

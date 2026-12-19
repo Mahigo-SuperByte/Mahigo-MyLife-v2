@@ -36,10 +36,17 @@ export type MiiShaderType = 'switch' | 'wiiu' | 'miitomo' | '3ds';
 
 export type DayCyclePhase = 'dawn' | 'sunrise' | 'day' | 'sunset' | 'night' | 'midnight';
 
+export type WorldClockMode = 'utc' | 'ewc';
+
+export type PlaygroundActivityId = 'swing' | 'slide' | 'seesaw' | 'merry_go_round' | 'sandbox';
+
 export interface DayCycleConfig {
   phase: DayCyclePhase;
   syncRealTime: boolean;
+  clockMode: WorldClockMode;
+  ewcMinutes: number;
   timeLabel: string;
+  utcOffsetLabel?: string;
 }
 
 export type AccessoryId = 'none' | 'cap' | 'headphones' | 'crown' | 'backpack';
@@ -115,6 +122,7 @@ export interface AppSettings {
   musicEnabled: boolean;
   language: string; // ISO code from SUPPORTED_LANGUAGES (af..zu, bn)
   fontFamily?: string; // Font ID from GAME_FONTS
+  timeSyncClock?: boolean; // true = Country real-time UTC offset synced to World Time, false = EWC (Easiest World Clock)
 }
 
 export interface DroppedItemState {

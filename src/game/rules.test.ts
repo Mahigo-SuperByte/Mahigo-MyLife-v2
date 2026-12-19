@@ -22,21 +22,27 @@ import {
   CARRIED_ITEMS,
   NPCS,
   NPC_APARTMENT_DOOR,
+  PLAYGROUND_ACTIVITIES,
+  PLAYGROUND_WARP_POINT,
   SAARC_COUNTRIES,
   SHOP_ITEMS,
+  advanceEwcClockMinutes,
   findNearestInteractable,
   getBuildingClosedNotice,
   getCountryWorldTheme,
   getCurrentDayCyclePhase,
   getNpcDoorSpawn,
   getNpcPhaseGreeting,
+  getPhaseStartMinutes,
   getSpawnForZone,
   getSyncedTrackForPhase,
+  getUtcDayCyclePhase,
   getZoneCircleColliders,
   getZoneColliders,
   isBuildingClosedForSleep,
   isNpcSleepPhase,
   resolveMovement,
+  resolveWorldClockState,
 } from './worldData';
 import { purchaseBuildingDeed, purchaseShopItem } from './economy';
 import { formatWorldCode, parseWorldCode } from './worldCode';
@@ -617,5 +623,64 @@ test('NPC-staffed buildings lock closed against thieves at night/midnight while 
   assert.equal(aptNightTarget?.type, 'enter_building');
 
   assert.match(getNpcPhaseGreeting('night').speech, /thieves/i);
+});
+
+test('Time Sync Clock syncs to active country UTC offset (Bangladesh UTC+6 default, SAARC/Global travel) and EWC (OFF)', () => {
+  // User scenario: December 19, 2026 at 16:13 UTC = 22:13 Night in Bangladesh (UTC+6)
+  const dec19Utc = new Date(Date.UTC(2026, 11, 19, 16, 13, 0));
+  const bdResolved = resolveWorldClockState(true, 720, dec19Utc, 'Bangladesh');
+  assert.equal(bdResolved.clockMode, 'utc');
+  assert.equal(bdResolved.syncRealTime, true);
+  assert.equal(bdResolved.timeLabel, '22:13');
+  assert.equal(bdResolved.phase, 'night');
+  assert.equal(bdResolved.utcOffsetLabel, 'UTC+6');
+  assert.equal(getUtcDayCyclePhase(dec19Utc).timeLabel, '22:13');
+
+  // SAARC & Global country timezones update accurately
+  const indiaResolved = resolveWorldClockState(true, 720, dec19Utc, 'India');
+  assert.equal(indiaResolved.timeLabel, '21:43');
+  assert.equal(indiaResolved.phase, 'night');
+  assert.equal(indiaResolved.utcOffsetLabel, 'UTC+5:30');
+
+  const japanResolved = resolveWorldClockState(true, 720, dec19Utc, 'Japan');
+  assert.equal(japanResolved.timeLabel, '01:13');
+  assert.equal(japanResolved.phase, 'midnight');
+  assert.equal(japanResolved.utcOffsetLabel, 'UTC+9');
+
+  const rawUtc = resolveWorldClockState(true, 720, dec19Utc, 'UTC');
+  assert.equal(rawUtc.timeLabel, '16:13');
+  assert.equal(rawUtc.utcOffsetLabel, 'UTC');
+
+  // Toggle OFF -> uses EWC (Easiest World Clock)
+  const ewcResolved = resolveWorldClockState(false, getPhaseStartMinutes('day'), dec19Utc, 'Bangladesh');
+  assert.equal(ewcResolved.clockMode, 'ewc');
+  assert.equal(ewcResolved.syncRealTime, false);
+  assert.equal(ewcResolved.timeLabel, '12:00');
+  assert.equal(ewcResolved.phase, 'day');
+
+  // EWC advances smoothly and wraps cleanly at 24h boundary
+  assert.equal(advanceEwcClockMinutes(1439, 2), 1);
+  const afterMidnight = resolveWorldClockState(false, advanceEwcClockMinutes(1435, 10), dec19Utc, 'Bangladesh');
+  assert.equal(afterMidnight.timeLabel, '00:05');
+  assert.equal(afterMidnight.phase, 'midnight');
+});
+
+test('Kids Playground rides and activities are playable with clean warp point and interactables', () => {
+  assert.equal(PLAYGROUND_ACTIVITIES.length, 5);
+  const expectedIds = ['swing', 'slide', 'seesaw', 'merry_go_round', 'sandbox'];
+  assert.deepEqual(
+    PLAYGROUND_ACTIVITIES.map((a) => a.id),
+    expectedIds,
+  );
+
+  // Warp point outside Kids Playground sits in open plaza without collisions
+  const warpCheck = resolveMovement(PLAYGROUND_WARP_POINT.x, PLAYGROUND_WARP_POINT.z, 0, 0, 'plaza');
+  assert.equal(warpCheck.collided, false);
+
+  for (const act of PLAYGROUND_ACTIVITIES) {
+    const target = findNearestInteractable(act.x - 0.2, act.z - 0.2, 'plaza', [], 'day');
+    assert.ok(target && target.type === 'play_playground', `expected play_playground for ${act.id}`);
+    assert.equal(target.activity, act.id);
+  }
 });
 

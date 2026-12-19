@@ -10,6 +10,7 @@ interface BuildingsDirectoryModalProps {
   progress: PlayerProgress;
   onBuyBuilding: (building: BuildingDefinition) => { ok: boolean; reason?: string };
   onEnterBuilding: (building: BuildingDefinition) => void;
+  onGoToPlayground: () => void;
   onClose: () => void;
 }
 
@@ -19,6 +20,7 @@ export const BuildingsDirectoryModal: React.FC<BuildingsDirectoryModalProps> = (
   progress,
   onBuyBuilding,
   onEnterBuilding,
+  onGoToPlayground,
   onClose,
 }) => {
   if (!open) return null;
@@ -67,6 +69,34 @@ export const BuildingsDirectoryModal: React.FC<BuildingsDirectoryModalProps> = (
         )}
 
         <div className="p-5 overflow-y-auto mahigo-scroll space-y-3">
+          {/* Playable Kids Playground Shortcut Card */}
+          <div className="p-4 rounded-xl border border-emerald-300 bg-emerald-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="w-3 h-3 rounded-full shrink-0 bg-emerald-500" />
+                <span className="font-display text-base font-bold text-slate-900">
+                  Kids Playground
+                </span>
+                <span className="text-xs text-emerald-700 font-semibold">· Swings · Slide · Seesaw · Merry-Go-Round · Sandbox</span>
+              </div>
+              <p className="text-xs text-slate-600 mt-1">
+                Play on the swings, slide down the chute, spin on the merry-go-round, ride the seesaw, or build a sandcastle!
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                switchAudio.playUiClick();
+                onClose();
+                onGoToPlayground();
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap shrink-0"
+            >
+              <DoorOpen className="w-3.5 h-3.5" />
+              <span>Play in Playground</span>
+            </button>
+          </div>
+
           {BUILDINGS.map((b) => {
             const owned = progress.ownedBuildings.includes(b.id) || b.price === 0;
             const closedForNight = isBuildingClosedForSleep(b, dayPhase);

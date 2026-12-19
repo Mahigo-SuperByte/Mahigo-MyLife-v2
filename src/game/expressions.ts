@@ -107,6 +107,7 @@ export type PlayerActionType =
   | 'umbrella'
   | 'drop'
   | 'pickup'
+  | 'play'
   | 'sleep';
 
 export interface ExpressionResolverInput {
@@ -158,6 +159,7 @@ export function resolveAutoExpression(input: ExpressionResolverInput): number {
 
   if (input.activeAction === 'coin') return 24; // Money
   if (input.activeAction === 'purchase') return 30; // Laugh
+  if (input.activeAction === 'play') return 30; // Laugh
   if (input.activeAction === 'travel') return 7; // Smile Open Mouth
   if (input.activeAction === 'talk') return 1; // Smile
   if (input.activeAction === 'chat') return 12; // Wink Left

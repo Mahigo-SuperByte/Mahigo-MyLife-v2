@@ -1,11 +1,13 @@
 import type {
   BuildingDefinition,
   CarriedItemDef,
+  DayCycleConfig,
   DayCyclePhase,
   DroppedItemState,
   NpcDefinition,
   OstTrackId,
   OstTrackInfo,
+  PlaygroundActivityId,
   ShopItem,
   WorldZone,
 } from './types';
@@ -461,30 +463,50 @@ export const DAY_CYCLE_PROFILES: Record<DayCyclePhase, DayCycleProfile> = {
   },
 };
 
-export function getCurrentDayCyclePhase(now: Date = new Date()): {
+export const DAY_PHASE_DEFAULT_MINUTES: Record<DayCyclePhase, number> = {
+  midnight: 90, // 01:30
+  dawn: 360, // 06:00
+  sunrise: 450, // 07:30
+  day: 720, // 12:00
+  sunset: 1095, // 18:15
+  night: 1260, // 21:00
+};
+
+export function normalizeMinutes(totalMinutes: number): number {
+  const mod = totalMinutes % 1440;
+  return mod < 0 ? mod + 1440 : mod;
+}
+
+export function getPhaseStartMinutes(phase: DayCyclePhase): number {
+  return DAY_PHASE_DEFAULT_MINUTES[phase];
+}
+
+export function getDayCycleForMinutes(totalMinutes: number): {
   phase: DayCyclePhase;
   timeLabel: string;
   progress: number;
+  minutes: number;
 } {
-  const hours = now.getHours();
-  const minutes = now.getMinutes();
-  const totalMin = hours * 60 + minutes;
+  const normalized = normalizeMinutes(totalMinutes);
+  const whole = Math.floor(normalized);
+  const hours = Math.floor(whole / 60) % 24;
+  const minutes = whole % 60;
   const timeLabel = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 
   let phase: DayCyclePhase = 'day';
-  if (totalMin >= 0 && totalMin < 300) {
+  if (whole >= 0 && whole < 300) {
     // 00:00 - 04:59
     phase = 'midnight';
-  } else if (totalMin >= 300 && totalMin < 420) {
+  } else if (whole >= 300 && whole < 420) {
     // 05:00 - 06:59
     phase = 'dawn';
-  } else if (totalMin >= 420 && totalMin < 540) {
+  } else if (whole >= 420 && whole < 540) {
     // 07:00 - 08:59
     phase = 'sunrise';
-  } else if (totalMin >= 540 && totalMin < 1020) {
+  } else if (whole >= 540 && whole < 1020) {
     // 09:00 - 16:59
     phase = 'day';
-  } else if (totalMin >= 1020 && totalMin < 1170) {
+  } else if (whole >= 1020 && whole < 1170) {
     // 17:00 - 19:29
     phase = 'sunset';
   } else {
@@ -492,7 +514,165 @@ export function getCurrentDayCyclePhase(now: Date = new Date()): {
     phase = 'night';
   }
 
-  return { phase, timeLabel, progress: totalMin / 1440 };
+  return { phase, timeLabel, progress: whole / 1440, minutes: normalized };
+}
+
+export function getCurrentDayCyclePhase(now: Date = new Date()): {
+  phase: DayCyclePhase;
+  timeLabel: string;
+  progress: number;
+} {
+  const totalMin = now.getHours() * 60 + now.getMinutes();
+  const resolved = getDayCycleForMinutes(totalMin);
+  return { phase: resolved.phase, timeLabel: resolved.timeLabel, progress: resolved.progress };
+}
+
+export interface CountryTimeZoneSpec {
+  iana: string;
+  fallbackOffsetMinutes: number;
+}
+
+export const COUNTRY_TIMEZONES: Record<string, CountryTimeZoneSpec> = {
+  UTC: { iana: 'UTC', fallbackOffsetMinutes: 0 },
+  Afghanistan: { iana: 'Asia/Kabul', fallbackOffsetMinutes: 270 },
+  Bangladesh: { iana: 'Asia/Dhaka', fallbackOffsetMinutes: 360 },
+  Bhutan: { iana: 'Asia/Thimphu', fallbackOffsetMinutes: 360 },
+  India: { iana: 'Asia/Kolkata', fallbackOffsetMinutes: 330 },
+  Maldives: { iana: 'Indian/Maldives', fallbackOffsetMinutes: 300 },
+  Nepal: { iana: 'Asia/Kathmandu', fallbackOffsetMinutes: 345 },
+  Pakistan: { iana: 'Asia/Karachi', fallbackOffsetMinutes: 300 },
+  'Sri Lanka': { iana: 'Asia/Colombo', fallbackOffsetMinutes: 330 },
+  Japan: { iana: 'Asia/Tokyo', fallbackOffsetMinutes: 540 },
+  'United States': { iana: 'America/New_York', fallbackOffsetMinutes: -300 },
+  'United Kingdom': { iana: 'Europe/London', fallbackOffsetMinutes: 0 },
+  Canada: { iana: 'America/Toronto', fallbackOffsetMinutes: -300 },
+  'South Korea': { iana: 'Asia/Seoul', fallbackOffsetMinutes: 540 },
+  Germany: { iana: 'Europe/Berlin', fallbackOffsetMinutes: 60 },
+  France: { iana: 'Europe/Paris', fallbackOffsetMinutes: 60 },
+  Brazil: { iana: 'America/Sao_Paulo', fallbackOffsetMinutes: -180 },
+  Australia: { iana: 'Australia/Sydney', fallbackOffsetMinutes: 660 },
+  Malaysia: { iana: 'Asia/Kuala_Lumpur', fallbackOffsetMinutes: 480 },
+  Indonesia: { iana: 'Asia/Jakarta', fallbackOffsetMinutes: 420 },
+  Singapore: { iana: 'Asia/Singapore', fallbackOffsetMinutes: 480 },
+  Italy: { iana: 'Europe/Rome', fallbackOffsetMinutes: 60 },
+  Spain: { iana: 'Europe/Madrid', fallbackOffsetMinutes: 60 },
+};
+
+export function formatUtcOffsetLabel(offsetMinutes: number): string {
+  if (offsetMinutes === 0) return 'UTC';
+  const sign = offsetMinutes >= 0 ? '+' : '-';
+  const abs = Math.abs(offsetMinutes);
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  return m === 0 ? `UTC${sign}${h}` : `UTC${sign}${h}:${String(m).padStart(2, '0')}`;
+}
+
+export function getCountryTimeZoneMinutes(
+  now: Date = new Date(),
+  country: string = 'Bangladesh',
+): { totalMinutes: number; offsetMinutes: number; offsetLabel: string } {
+  const spec = COUNTRY_TIMEZONES[country] ?? COUNTRY_TIMEZONES.Bangladesh;
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: spec.iana,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(now);
+    const getNum = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? NaN);
+    const year = getNum('year');
+    const month = getNum('month');
+    const day = getNum('day');
+    let hour = getNum('hour');
+    const minute = getNum('minute');
+    if (Number.isFinite(year) && Number.isFinite(month) && Number.isFinite(day) && Number.isFinite(hour) && Number.isFinite(minute)) {
+      if (hour === 24) hour = 0;
+      const zonedUtcMs = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+      const baseUtcMs = Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate(),
+        now.getUTCHours(),
+        now.getUTCMinutes(),
+        0,
+        0,
+      );
+      const offsetMinutes = Math.round((zonedUtcMs - baseUtcMs) / 60000);
+      return {
+        totalMinutes: hour * 60 + minute,
+        offsetMinutes,
+        offsetLabel: formatUtcOffsetLabel(offsetMinutes),
+      };
+    }
+  } catch {
+    // Fall back to deterministic offset below if Intl timezone is unavailable
+  }
+  const utcMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+  return {
+    totalMinutes: normalizeMinutes(utcMinutes + spec.fallbackOffsetMinutes),
+    offsetMinutes: spec.fallbackOffsetMinutes,
+    offsetLabel: formatUtcOffsetLabel(spec.fallbackOffsetMinutes),
+  };
+}
+
+export function getCountryUtcOffsetLabel(country: string = 'Bangladesh', now: Date = new Date()): string {
+  return getCountryTimeZoneMinutes(now, country).offsetLabel;
+}
+
+/** Sets real-world Time for the active World Country (default Bangladesh UTC+6) when Time Sync Clock is ON. */
+export function getUtcDayCyclePhase(
+  now: Date = new Date(),
+  country: string = 'Bangladesh',
+): {
+  phase: DayCyclePhase;
+  timeLabel: string;
+  progress: number;
+  minutes: number;
+  utcOffsetLabel: string;
+} {
+  const zoned = getCountryTimeZoneMinutes(now, country);
+  const resolved = getDayCycleForMinutes(zoned.totalMinutes);
+  return {
+    ...resolved,
+    utcOffsetLabel: zoned.offsetLabel,
+  };
+}
+
+/** Advances EWC (Easiest World Clock) minutes smoothly, wrapping cleanly around 24h (1440m). */
+export function advanceEwcClockMinutes(currentMinutes: number, stepMinutes: number): number {
+  return normalizeMinutes(currentMinutes + stepMinutes);
+}
+
+/** Resolves full World Clock state: ON -> Country real-time UTC offset (e.g. Bangladesh UTC+6), OFF -> EWC (Easiest World Clock). */
+export function resolveWorldClockState(
+  timeSyncClock: boolean,
+  ewcMinutes: number,
+  now: Date = new Date(),
+  country: string = 'Bangladesh',
+): DayCycleConfig {
+  if (timeSyncClock) {
+    const utc = getUtcDayCyclePhase(now, country);
+    return {
+      phase: utc.phase,
+      syncRealTime: true,
+      clockMode: 'utc',
+      ewcMinutes: normalizeMinutes(ewcMinutes),
+      timeLabel: utc.timeLabel,
+      utcOffsetLabel: utc.utcOffsetLabel,
+    };
+  }
+  const ewc = getDayCycleForMinutes(ewcMinutes);
+  return {
+    phase: ewc.phase,
+    syncRealTime: false,
+    clockMode: 'ewc',
+    ewcMinutes: ewc.minutes,
+    timeLabel: ewc.timeLabel,
+    utcOffsetLabel: getCountryUtcOffsetLabel(country, now),
+  };
 }
 
 export const OST_TRACKS: OstTrackInfo[] = [
@@ -529,6 +709,64 @@ export const OST_TRACKS: OstTrackInfo[] = [
  * - Plaza at Day / Dawn / Sunrise / Sunset: Mahigo Plaza Breeze ('plaza')
  */
 export const PLAYGROUND_CENTER = { x: 32, z: 52 } as const;
+
+export const PLAYGROUND_WARP_POINT = {
+  x: PLAYGROUND_CENTER.x,
+  z: PLAYGROUND_CENTER.z - 10.5,
+  yaw: Math.PI,
+} as const;
+
+export interface PlaygroundActivityDef {
+  id: PlaygroundActivityId;
+  label: string;
+  stopLabel: string;
+  x: number;
+  z: number;
+  radius: number;
+}
+
+export const PLAYGROUND_ACTIVITIES: PlaygroundActivityDef[] = [
+  {
+    id: 'swing',
+    label: 'Ride the Swing',
+    stopLabel: 'Hop Off Swing',
+    x: PLAYGROUND_CENTER.x + 3.2,
+    z: PLAYGROUND_CENTER.z + 3.8,
+    radius: 2.9,
+  },
+  {
+    id: 'slide',
+    label: 'Slide Down Slide',
+    stopLabel: 'Sliding Down...',
+    x: PLAYGROUND_CENTER.x + 4.5,
+    z: PLAYGROUND_CENTER.z - 1.2,
+    radius: 3.1,
+  },
+  {
+    id: 'seesaw',
+    label: 'Ride Seesaw',
+    stopLabel: 'Hop Off Seesaw',
+    x: PLAYGROUND_CENTER.x - 1.2,
+    z: PLAYGROUND_CENTER.z - 2.5,
+    radius: 2.8,
+  },
+  {
+    id: 'merry_go_round',
+    label: 'Ride Merry-Go-Round',
+    stopLabel: 'Hop Off Merry-Go-Round',
+    x: PLAYGROUND_CENTER.x - 6,
+    z: PLAYGROUND_CENTER.z + 2,
+    radius: 3.2,
+  },
+  {
+    id: 'sandbox',
+    label: 'Build Sandcastle',
+    stopLabel: 'Build Sandcastle',
+    x: PLAYGROUND_CENTER.x - 6.5,
+    z: PLAYGROUND_CENTER.z - 4.5,
+    radius: 3.0,
+  },
+];
 
 export function isHomeLikeZone(zone: WorldZone): boolean {
   return (
@@ -2477,6 +2715,13 @@ export type InteractTarget =
   | { type: 'bed_sleep'; label: string }
   | { type: 'bed_sit'; label: string }
   | { type: 'pickup_item'; dropped: DroppedItemState; label: string }
+  | {
+      type: 'play_playground';
+      activity: PlaygroundActivityId;
+      label: string;
+      x: number;
+      z: number;
+    }
   | { type: 'travel_portal'; label: string };
 
 export function findNearestInteractable(
@@ -2521,6 +2766,21 @@ export function findNearestInteractable(
         type: 'travel_portal',
         label: 'Fly to SAARC / World Countries (Press E)',
       };
+    }
+
+    // Check Kids Playground interactive rides & activities
+    for (const act of PLAYGROUND_ACTIVITIES) {
+      const d = Math.hypot(x - act.x, z - act.z);
+      if (d < act.radius && d < bestDist) {
+        bestDist = d;
+        best = {
+          type: 'play_playground',
+          activity: act.id,
+          label: act.label,
+          x: act.x,
+          z: act.z,
+        };
+      }
     }
 
     for (const b of BUILDINGS) {

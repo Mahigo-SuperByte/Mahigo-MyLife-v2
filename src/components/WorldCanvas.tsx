@@ -12,12 +12,15 @@ import type {
   DroppedItemState,
   GameScreenState,
   PlayerAvatarConfig,
+  PlaygroundActivityId,
   RemotePlayerState,
   WorldZone,
 } from '../game/types';
 import {
   BUILDINGS,
   DAY_CYCLE_PROFILES,
+  PLAYGROUND_ACTIVITIES,
+  PLAYGROUND_CENTER,
   findNearestInteractable,
   getSpawnForZone,
   isBuildingClosedForSleep,
@@ -39,6 +42,7 @@ export interface MobileInputState {
 
 export interface WorldCanvasHandle {
   enterZone: (zone: WorldZone) => void;
+  warpToPlazaPoint: (x: number, z: number, yaw?: number) => void;
   triggerInteract: () => void;
   triggerJump: () => void;
   triggerEmote: (emote: 'love' | 'wink' | 'money' | 'cheeky') => void;
@@ -76,6 +80,7 @@ interface WorldCanvasProps {
   onPickupItem: (dropped: DroppedItemState) => void;
   onSleepInBed: () => void;
   onBuildingLocked: (building: BuildingDefinition) => void;
+  onPlayPlayground: (activity: PlaygroundActivityId) => void;
   onStateBroadcast: (state: {
     x: number;
     y: number;
@@ -318,6 +323,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       footstepTimer: 0,
       squashY: 1,
       sitting: false,
+      playgroundRide: null as { activity: PlaygroundActivityId; timer: number } | null,
       activeEmote: null as 'love' | 'wink' | 'money' | 'cheeky' | null,
       emoteTimer: 0,
       activeAction: 'none' as PlayerActionType,
@@ -349,6 +355,53 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         n.insideApartment ? { id: n.id, x: 9999, z: 9999 } : { id: n.id, x: n.x, z: n.z },
       );
 
+    const dismountPlayground = (keepJump = false) => {
+      const ride = sim.playgroundRide;
+      if (!ride) return;
+      sim.playgroundRide = null;
+      sim.sitting = false;
+      sim.y = 0;
+      sim.vy = 0;
+      sim.isGrounded = true;
+      if (ride.activity === 'swing') {
+        sim.x = PLAYGROUND_CENTER.x + 3.2;
+        sim.z = PLAYGROUND_CENTER.z + 1.5;
+      } else if (ride.activity === 'seesaw') {
+        sim.x = PLAYGROUND_CENTER.x - 2.15;
+        sim.z = PLAYGROUND_CENTER.z - 4.1;
+      } else if (ride.activity === 'merry_go_round') {
+        sim.x = PLAYGROUND_CENTER.x - 6;
+        sim.z = PLAYGROUND_CENTER.z - 0.9;
+      } else if (ride.activity === 'slide') {
+        sim.x = PLAYGROUND_CENTER.x + 4.5;
+        sim.z = PLAYGROUND_CENTER.z + 2.3;
+      }
+      if (!keepJump) {
+        localRig.root.position.set(sim.x, sim.y, sim.z);
+      }
+    };
+
+    const warpToPlazaPoint = (x: number, z: number, yaw = 0) => {
+      dismountPlayground();
+      liveZoneRef.current = 'plaza';
+      sim.x = x;
+      sim.y = 0;
+      sim.z = z;
+      sim.vy = 0;
+      sim.yaw = yaw;
+      sim.sitting = false;
+      sim.isGrounded = true;
+      localRig.root.position.set(sim.x, sim.y, sim.z);
+      sceneZoneSetterRef.current?.('plaza');
+      const sinY = Math.sin(sim.yaw);
+      const cosY = Math.cos(sim.yaw);
+      camera.position.set(sim.x + sinY * 5.0, sim.y + 2.35, sim.z + cosY * 5.0);
+      _currentLook.set(sim.x - sinY * 1.5, sim.y + 1.45, sim.z - cosY * 1.5);
+      camera.lookAt(_currentLook);
+      propsRef.current.onZoneChange('plaza');
+      switchAudio.playInteractChime();
+    };
+
     const enterZone = (nextZone: WorldZone) => {
       if (nextZone !== 'plaza' && isBuildingClosedForSleep(nextZone, propsRef.current.dayCycle.phase)) {
         const lockedBld = BUILDINGS.find((b) => b.zone === nextZone || b.id === nextZone);
@@ -356,6 +409,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         if (lockedBld) propsRef.current.onBuildingLocked(lockedBld);
         return;
       }
+      dismountPlayground();
       const prevZone = liveZoneRef.current;
       const sp = getSpawnForZone(nextZone, prevZone);
       liveZoneRef.current = nextZone;
@@ -392,6 +446,14 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     const triggerInteract = () => {
       if (propsRef.current.screenState !== 'playing') return;
       sim.armSwingTimer = 0.22;
+
+      if (sim.playgroundRide && sim.playgroundRide.activity !== 'slide') {
+        switchAudio.playUiClick();
+        dismountPlayground();
+        sim.lastInteractKey = '';
+        return;
+      }
+
       const target = findNearestInteractable(
         sim.x,
         sim.z,
@@ -406,6 +468,24 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         triggerAction('pickup', 1.4);
         switchAudio.playCoinPickup();
         propsRef.current.onPickupItem(target.dropped);
+      } else if (target.type === 'play_playground') {
+        if (target.activity === 'sandbox') {
+          triggerAction('play', 1.6);
+          switchAudio.playSparkle();
+          propsRef.current.onPlayPlayground('sandbox');
+        } else if (target.activity === 'slide') {
+          sim.playgroundRide = { activity: 'slide', timer: 0 };
+          sim.sitting = true;
+          triggerAction('play', 1.3);
+          switchAudio.playJump();
+          propsRef.current.onPlayPlayground('slide');
+        } else {
+          sim.playgroundRide = { activity: target.activity, timer: 0 };
+          sim.sitting = target.activity !== 'merry_go_round';
+          triggerAction('play', 2.2);
+          switchAudio.playLaugh();
+          propsRef.current.onPlayPlayground(target.activity);
+        }
       } else if (target.type === 'enter_building') {
         enterZone(target.building.zone);
       } else if (target.type === 'building_closed') {
@@ -503,6 +583,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
 
     propsRef.current.worldHandleRef.current = {
       enterZone,
+      warpToPlazaPoint,
       triggerInteract,
       triggerJump,
       triggerEmote,
@@ -835,101 +916,148 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         if (keys.has('KeyL')) sim.yaw -= 2.2 * dt;
 
         const inputLen = Math.hypot(forwardInput, strafeInput);
-        if (inputLen > 0.05) {
-          if (sim.sitting) {
+        if (sim.playgroundRide) {
+          const ride = sim.playgroundRide;
+          ride.timer += dt;
+          if (ride.activity !== 'slide' && (inputLen > 0.25 || jumpQueued || sim.jumpBufferTimer > 0)) {
+            dismountPlayground(jumpQueued || sim.jumpBufferTimer > 0);
+          } else if (ride.activity === 'swing') {
+            const angle = Math.sin(elapsed * 2.1) * 0.45;
+            sim.x = PLAYGROUND_CENTER.x + 3.2;
+            sim.y = 3.15 - Math.cos(angle) * 2.05;
+            sim.z = PLAYGROUND_CENTER.z + 3.8 + Math.sin(angle) * 2.05;
+            sim.yaw = Math.PI;
+            sim.sitting = true;
+            sim.isGrounded = true;
+          } else if (ride.activity === 'seesaw') {
+            const tilt = Math.sin(elapsed * 1.8) * 0.24;
+            sim.x = PLAYGROUND_CENTER.x - 2.15;
+            sim.y = 0.88 - Math.sin(tilt) * 1.65;
+            sim.z = PLAYGROUND_CENTER.z - 2.5;
+            sim.yaw = -Math.PI / 2;
+            sim.sitting = true;
+            sim.isGrounded = true;
+          } else if (ride.activity === 'merry_go_round') {
+            const rot = elapsed * 1.1;
+            sim.x = PLAYGROUND_CENTER.x - 6 + Math.cos(rot) * 1.35;
+            sim.z = PLAYGROUND_CENTER.z + 2 + Math.sin(rot) * 1.35;
+            sim.y = 0.28;
+            sim.yaw = -rot;
             sim.sitting = false;
-            sim.y = 0;
-          }
-          const nf = forwardInput / Math.max(1, inputLen);
-          const ns = strafeInput / Math.max(1, inputLen);
-          isSprinting =
-            keys.has('ShiftLeft') ||
-            keys.has('ShiftRight') ||
-            keys.has('ControlLeft') ||
-            keys.has('ControlRight') ||
-            mob.sprint;
-          const moveSpeed = isSprinting ? 8.4 : 5.2;
-          speed = moveSpeed * Math.min(1, inputLen);
-
-          // In 2nd POV (front-facing), movement still follows character forward relative to camera yaw
-          const sinY = Math.sin(sim.yaw);
-          const cosY = Math.cos(sim.yaw);
-          const vx = (-sinY * nf + cosY * ns) * speed * dt;
-          const vz = (-cosY * nf - sinY * ns) * speed * dt;
-
-          const dynamicNpcCircles =
-            zone === 'plaza'
-              ? world.npcs
-                  .filter((n) => !n.insideApartment)
-                  .map((n) => ({ x: n.x, z: n.z, radius: n.isKid ? 0.38 : 0.48 }))
-              : undefined;
-          const resolved = resolveMovement(sim.x, sim.z, vx, vz, zone, 0.55, dynamicNpcCircles);
-          sim.x = resolved.x;
-          sim.z = resolved.z;
-
-          if (resolved.collided && isSprinting && sim.bumpCooldown <= 0) {
-            sim.bumpCooldown = 1.4;
-            sim.squashY = 0.86;
-            triggerAction('bump', 1.1);
-            switchAudio.playBump();
-          }
-
-          // Walk out through the glowing 3D Exit Door inside any Home/Building
-          if (zone !== 'plaza' && sim.z > 5.7 && Math.abs(sim.x) < 1.35) {
-            enterZone('plaza');
-          }
-
-          // Collect Azure Coins
-          if (zone === 'plaza') {
-            for (const c of world.coins) {
-              if (elapsed > c.collectedUntil && Math.hypot(sim.x - c.x, sim.z - c.z) < 1.25) {
-                c.collectedUntil = elapsed + 22;
-                triggerAction('coin', 1.4);
-                switchAudio.playCoinPickup();
-                propsRef.current.onCoinCollected(15);
-              }
+            sim.isGrounded = true;
+          } else if (ride.activity === 'slide') {
+            const p = Math.min(1, ride.timer / 1.05);
+            sim.x = PLAYGROUND_CENTER.x + 4.5;
+            sim.y = 2.35 * (1 - p) + 0.35 * p;
+            sim.z = (PLAYGROUND_CENTER.z - 2.3) * (1 - p) + (PLAYGROUND_CENTER.z + 1.6) * p;
+            sim.yaw = Math.PI;
+            sim.sitting = true;
+            sim.isGrounded = true;
+            if (p >= 1) {
+              dismountPlayground();
+              switchAudio.playLandStomp(0.65);
             }
           }
         }
 
-        // Jump & Gravity with coyote time + input buffer
-        if (sim.isGrounded) {
-          sim.coyoteTimer = 0.1;
-        } else {
-          sim.coyoteTimer = Math.max(0, sim.coyoteTimer - dt);
-        }
-        sim.jumpBufferTimer = Math.max(0, sim.jumpBufferTimer - dt);
+        if (!sim.playgroundRide) {
+          if (inputLen > 0.05) {
+            if (sim.sitting) {
+              sim.sitting = false;
+              sim.y = 0;
+            }
+            const nf = forwardInput / Math.max(1, inputLen);
+            const ns = strafeInput / Math.max(1, inputLen);
+            isSprinting =
+              keys.has('ShiftLeft') ||
+              keys.has('ShiftRight') ||
+              keys.has('ControlLeft') ||
+              keys.has('ControlRight') ||
+              mob.sprint;
+            const moveSpeed = isSprinting ? 8.4 : 5.2;
+            speed = moveSpeed * Math.min(1, inputLen);
 
-        if ((jumpQueued || sim.jumpBufferTimer > 0) && sim.coyoteTimer > 0) {
-          sim.vy = 7.4;
-          sim.isGrounded = false;
-          sim.coyoteTimer = 0;
-          sim.jumpBufferTimer = 0;
-          sim.squashY = 1.18;
-          switchAudio.playJump();
+            // In 2nd POV (front-facing), movement still follows character forward relative to camera yaw
+            const sinY = Math.sin(sim.yaw);
+            const cosY = Math.cos(sim.yaw);
+            const vx = (-sinY * nf + cosY * ns) * speed * dt;
+            const vz = (-cosY * nf - sinY * ns) * speed * dt;
+
+            const dynamicNpcCircles =
+              zone === 'plaza'
+                ? world.npcs
+                    .filter((n) => !n.insideApartment)
+                    .map((n) => ({ x: n.x, z: n.z, radius: n.isKid ? 0.38 : 0.48 }))
+                : undefined;
+            const resolved = resolveMovement(sim.x, sim.z, vx, vz, zone, 0.55, dynamicNpcCircles);
+            sim.x = resolved.x;
+            sim.z = resolved.z;
+
+            if (resolved.collided && isSprinting && sim.bumpCooldown <= 0) {
+              sim.bumpCooldown = 1.4;
+              sim.squashY = 0.86;
+              triggerAction('bump', 1.1);
+              switchAudio.playBump();
+            }
+
+            // Walk out through the glowing 3D Exit Door inside any Home/Building
+            if (zone !== 'plaza' && sim.z > 5.7 && Math.abs(sim.x) < 1.35) {
+              enterZone('plaza');
+            }
+
+            // Collect Azure Coins
+            if (zone === 'plaza') {
+              for (const c of world.coins) {
+                if (elapsed > c.collectedUntil && Math.hypot(sim.x - c.x, sim.z - c.z) < 1.25) {
+                  c.collectedUntil = elapsed + 22;
+                  triggerAction('coin', 1.4);
+                  switchAudio.playCoinPickup();
+                  propsRef.current.onCoinCollected(15);
+                }
+              }
+            }
+          }
+
+          // Jump & Gravity with coyote time + input buffer
+          if (sim.isGrounded) {
+            sim.coyoteTimer = 0.1;
+          } else {
+            sim.coyoteTimer = Math.max(0, sim.coyoteTimer - dt);
+          }
+          sim.jumpBufferTimer = Math.max(0, sim.jumpBufferTimer - dt);
+
+          if ((jumpQueued || sim.jumpBufferTimer > 0) && sim.coyoteTimer > 0) {
+            sim.vy = 7.4;
+            sim.isGrounded = false;
+            sim.coyoteTimer = 0;
+            sim.jumpBufferTimer = 0;
+            sim.squashY = 1.18;
+            switchAudio.playJump();
+          }
+          jumpQueued = false;
+
+          if (!sim.isGrounded || sim.y > 0) {
+            sim.vy -= 21 * dt;
+            sim.y += sim.vy * dt;
+            if (sim.y <= 0) {
+              const impactSpeed = Math.abs(sim.vy);
+              sim.y = 0;
+              sim.vy = 0;
+              sim.isGrounded = true;
+              sim.squashY = 0.8;
+              switchAudio.playLandStomp(Math.min(1.3, Math.max(0.55, impactSpeed / 9.5)));
+            }
+          } else if (speed > 0.6) {
+            sim.footstepTimer -= dt;
+            if (sim.footstepTimer <= 0) {
+              switchAudio.playFootstep(isSprinting);
+              sim.footstepTimer = isSprinting ? 0.25 : 0.39;
+            }
+          } else {
+            sim.footstepTimer = 0.08;
+          }
         }
         jumpQueued = false;
-
-        if (!sim.isGrounded || sim.y > 0) {
-          sim.vy -= 21 * dt;
-          sim.y += sim.vy * dt;
-          if (sim.y <= 0) {
-            const impactSpeed = Math.abs(sim.vy);
-            sim.y = 0;
-            sim.vy = 0;
-            sim.isGrounded = true;
-            sim.squashY = 0.8;
-            switchAudio.playLandStomp(Math.min(1.3, Math.max(0.55, impactSpeed / 9.5)));
-          }
-        } else if (speed > 0.6) {
-          sim.footstepTimer -= dt;
-          if (sim.footstepTimer <= 0) {
-            switchAudio.playFootstep(isSprinting);
-            sim.footstepTimer = isSprinting ? 0.25 : 0.39;
-          }
-        } else {
-          sim.footstepTimer = 0.08;
-        }
 
         sim.squashY = THREE.MathUtils.damp(sim.squashY, 1, 12, dt);
 
@@ -1086,14 +1214,26 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       // Throttled HUD interaction check (~10Hz) with live patrolling NPC positions & dropped items
       if (elapsed - sim.lastHudSync > 0.1) {
         sim.lastHudSync = elapsed;
-        const nearest = findNearestInteractable(
-          sim.x,
-          sim.z,
-          zone,
-          getLiveNpcPositions(),
-          propsRef.current.dayCycle.phase,
-          propsRef.current.droppedItems,
-        );
+        let nearest: InteractTarget | null = null;
+        if (sim.playgroundRide) {
+          const def = PLAYGROUND_ACTIVITIES.find((a) => a.id === sim.playgroundRide!.activity);
+          nearest = {
+            type: 'play_playground',
+            activity: sim.playgroundRide.activity,
+            label: def ? def.stopLabel : 'Hop Off Ride',
+            x: sim.x,
+            z: sim.z,
+          };
+        } else {
+          nearest = findNearestInteractable(
+            sim.x,
+            sim.z,
+            zone,
+            getLiveNpcPositions(),
+            propsRef.current.dayCycle.phase,
+            propsRef.current.droppedItems,
+          );
+        }
         const nextKey = nearest ? `${nearest.type}:${nearest.label}` : '';
         if (nextKey !== sim.lastInteractKey) {
           sim.lastInteractKey = nextKey;

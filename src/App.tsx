@@ -17,18 +17,24 @@ import type {
   PlayerAvatarConfig,
   PlayerCondition,
   PlayerProgress,
+  PlaygroundActivityId,
   RemotePlayerState,
   ShopItem,
   WorldZone,
 } from './game/types';
 import {
   CARRIED_ITEMS,
+  PLAYGROUND_WARP_POINT,
+  advanceEwcClockMinutes,
   getBuildingClosedNotice,
-  getCurrentDayCyclePhase,
+  getCountryUtcOffsetLabel,
   getNpcPhaseGreeting,
+  getPhaseStartMinutes,
   getSyncedTrackForPhase,
+  getUtcDayCyclePhase,
   isHomeLikeZone,
   isNpcSleepPhase,
+  resolveWorldClockState,
   type InteractTarget,
 } from './game/worldData';
 import { getLanguageOption, getUiStrings } from './game/i18n';
@@ -92,7 +98,12 @@ const STORAGE_FRIENDS_KEY = 'mahigo_mylife_friends_v1';
 const STORAGE_SETTINGS_KEY = 'mahigo_mylife_settings_v1';
 
 function loadSavedSettings(): AppSettings {
-  const fallback: AppSettings = { musicEnabled: true, language: 'en', fontFamily: 'plus-jakarta' };
+  const fallback: AppSettings = {
+    musicEnabled: true,
+    language: 'en',
+    fontFamily: 'plus-jakarta',
+    timeSyncClock: true,
+  };
   try {
     const raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
     if (!raw) return fallback;
@@ -101,6 +112,7 @@ function loadSavedSettings(): AppSettings {
       musicEnabled: typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : true,
       language: typeof parsed.language === 'string' && parsed.language ? parsed.language : 'en',
       fontFamily: typeof parsed.fontFamily === 'string' && parsed.fontFamily ? parsed.fontFamily : 'plus-jakarta',
+      timeSyncClock: typeof parsed.timeSyncClock === 'boolean' ? parsed.timeSyncClock : true,
     };
   } catch {
     return fallback;
@@ -218,7 +230,7 @@ function MahigoWorldApp() {
   const [headSource, setHeadSource] = useState<'ffl-wasm' | 'arian-glb' | 'procedural-fallback'>('arian-glb');
 
   const [ostTrack, setOstTrack] = useState<OstTrackId>(() => {
-    const initial = getCurrentDayCyclePhase(new Date());
+    const initial = getUtcDayCyclePhase(new Date(), avatar.country);
     return getSyncedTrackForPhase(initial.phase, 'plaza');
   });
   const [musicSynced, setMusicSynced] = useState(true);
@@ -263,53 +275,63 @@ function MahigoWorldApp() {
 
   const t = useMemo(() => getUiStrings(settings.language), [settings.language]);
 
-  // Day/Night World Cycle synced to real local Date & Time
+  const timeSyncClock = settings.timeSyncClock !== false;
+
+  // World Time Clock: ON -> active country real-time (e.g. Bangladesh UTC+6), OFF -> EWC (Easiest World Clock)
   const [dayCycle, setDayCycle] = useState<DayCycleConfig>(() => {
-    const initial = getCurrentDayCyclePhase(new Date());
-    return { phase: initial.phase, syncRealTime: true, timeLabel: initial.timeLabel };
+    const initUtc = getUtcDayCyclePhase(new Date(), avatar.country);
+    return resolveWorldClockState(loadSavedSettings().timeSyncClock !== false, initUtc.minutes, new Date(), avatar.country);
   });
 
   useEffect(() => {
-    if (!dayCycle.syncRealTime) return;
-    const syncNow = () => {
-      const next = getCurrentDayCyclePhase(new Date());
-      setDayCycle((prev) =>
-        prev.syncRealTime
-          ? { phase: next.phase, syncRealTime: true, timeLabel: next.timeLabel }
-          : prev,
-      );
-    };
-    syncNow();
-    const id = window.setInterval(syncNow, 30000);
+    if (timeSyncClock) {
+      const syncUtcNow = () => {
+        setDayCycle((prev) => resolveWorldClockState(true, prev.ewcMinutes, new Date(), avatar.country));
+      };
+      syncUtcNow();
+      const id = window.setInterval(syncUtcNow, 15000);
+      return () => window.clearInterval(id);
+    }
+
+    // EWC (Easiest World Clock): advances +1 in-game minute every 1 real second
+    setDayCycle((prev) => {
+      const startMinutes = prev.clockMode === 'utc' ? getUtcDayCyclePhase(new Date(), avatar.country).minutes : prev.ewcMinutes;
+      return resolveWorldClockState(false, startMinutes, new Date(), avatar.country);
+    });
+    const id = window.setInterval(() => {
+      setDayCycle((prev) => {
+        const nextMinutes = advanceEwcClockMinutes(prev.ewcMinutes, 1);
+        return resolveWorldClockState(false, nextMinutes, new Date(), avatar.country);
+      });
+    }, 1000);
     return () => window.clearInterval(id);
-  }, [dayCycle.syncRealTime]);
+  }, [timeSyncClock, avatar.country]);
+
+  const handleToggleTimeSyncClock = useCallback(() => {
+    const nextSync = !timeSyncClock;
+    setMusicSynced(true);
+    setSettings((prev) => ({ ...prev, timeSyncClock: nextSync }));
+    const offsetLabel = getCountryUtcOffsetLabel(avatar.country);
+    showToast(
+      nextSync
+        ? `Time Sync Clock ON · ${avatar.country} (${offsetLabel}) synced to World Time`
+        : 'Time Sync Clock OFF · EWC (Easiest World Clock) set to World Time',
+    );
+  }, [timeSyncClock, avatar.country, showToast]);
 
   const handleCycleDayPhase = useCallback(() => {
     const order: DayCyclePhase[] = ['day', 'sunset', 'night', 'midnight', 'dawn', 'sunrise'];
-    const defaultLabels: Record<DayCyclePhase, string> = {
-      dawn: '06:00',
-      sunrise: '07:30',
-      day: '12:00',
-      sunset: '18:15',
-      night: '21:00',
-      midnight: '01:30',
-    };
     setMusicSynced(true);
+    if (timeSyncClock) {
+      setSettings((prev) => ({ ...prev, timeSyncClock: false }));
+    }
     setDayCycle((prev) => {
-      if (prev.syncRealTime) {
-        const nextIdx = (order.indexOf(prev.phase) + 1) % order.length;
-        const nextPhase = order[nextIdx];
-        return { phase: nextPhase, syncRealTime: false, timeLabel: defaultLabels[nextPhase] };
-      }
       const idx = order.indexOf(prev.phase);
-      if (idx === order.length - 1) {
-        const live = getCurrentDayCyclePhase(new Date());
-        return { phase: live.phase, syncRealTime: true, timeLabel: live.timeLabel };
-      }
-      const nextPhase = order[idx + 1];
-      return { phase: nextPhase, syncRealTime: false, timeLabel: defaultLabels[nextPhase] };
+      const nextPhase = order[(idx + 1) % order.length];
+      const nextMinutes = getPhaseStartMinutes(nextPhase);
+      return resolveWorldClockState(false, nextMinutes, new Date(), avatar.country);
     });
-  }, []);
+  }, [timeSyncClock, avatar.country]);
 
   // Strict mobile/tablet touch device detection (never shown on PC browsers, even narrow windows)
   const [isTouchViewport, setIsTouchViewport] = useState(() => detectMobileTouchDevice());
@@ -932,12 +954,35 @@ function MahigoWorldApp() {
     [showToast],
   );
 
+  const handlePlayPlayground = useCallback(
+    (activity: PlaygroundActivityId) => {
+      const messages: Record<PlaygroundActivityId, string> = {
+        swing: 'Swinging high in the Kids Playground! (+10 Mood)',
+        slide: 'Wheee! Sliding down the golden chute! (+8 Mood)',
+        seesaw: 'Bouncing on the Playground Seesaw! (+8 Mood)',
+        merry_go_round: 'Spinning on the Merry-Go-Round! (+10 Mood)',
+        sandbox: 'Built a golden Mahigo sandcastle! (+12 Mood, +5 AC)',
+      };
+      setCondition((prev) => ({
+        ...prev,
+        mood: Math.min(100, prev.mood + (activity === 'sandbox' ? 12 : 10)),
+        energy: Math.max(15, prev.energy - 1),
+      }));
+      if (activity === 'sandbox') {
+        setProgress((prev) => ({ ...prev, azureCoins: prev.azureCoins + 5 }));
+      }
+      showToast(messages[activity]);
+    },
+    [showToast],
+  );
+
   const handleSleepInBed = useCallback(() => {
     setSleepingOverlay(true);
     worldHandleRef.current?.triggerAction('sleep', 2.2);
     switchAudio.playSleepSnore();
     window.setTimeout(() => {
-      setDayCycle({ phase: 'sunrise', syncRealTime: false, timeLabel: '07:00' });
+      setSettings((prev) => ({ ...prev, timeSyncClock: false }));
+      setDayCycle(resolveWorldClockState(false, getPhaseStartMinutes('sunrise'), new Date()));
       setCondition((prev) => ({
         energy: 100,
         mood: 100,
@@ -1121,6 +1166,7 @@ function MahigoWorldApp() {
         onPickupItem={handlePickupItem}
         onSleepInBed={handleSleepInBed}
         onBuildingLocked={(b) => showToast(`🔒 ${getBuildingClosedNotice(b)}`)}
+        onPlayPlayground={handlePlayPlayground}
         onStateBroadcast={(netState) => {
           mpClientRef.current?.sendState({
             ...netState,
@@ -1170,6 +1216,7 @@ function MahigoWorldApp() {
             onlineCount={remotePlayers.length + 1}
             interactTarget={interactTarget}
             dayCycle={dayCycle}
+            timeSyncClock={timeSyncClock}
             condition={condition}
             carriedItem={activeCarriedItem}
             actionToast={actionToast}
@@ -1193,6 +1240,7 @@ function MahigoWorldApp() {
             onOpenTravel={() => setTravelOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
             onCycleDayPhase={handleCycleDayPhase}
+            onToggleTimeSyncClock={handleToggleTimeSyncClock}
             onTriggerEmote={(em) => worldHandleRef.current?.triggerEmote(em)}
             onTriggerInteract={() => worldHandleRef.current?.triggerInteract()}
             onUseCarriedItem={handleUseCarriedItem}
@@ -1344,6 +1392,14 @@ function MahigoWorldApp() {
         progress={progress}
         onBuyBuilding={handleBuyBuilding}
         onEnterBuilding={(b) => worldHandleRef.current?.enterZone(b.zone)}
+        onGoToPlayground={() => {
+          worldHandleRef.current?.warpToPlazaPoint(
+            PLAYGROUND_WARP_POINT.x,
+            PLAYGROUND_WARP_POINT.z,
+            PLAYGROUND_WARP_POINT.yaw,
+          );
+          showToast('Arrived at Kids Playground! Press [E] on Swings, Slide, Seesaw, Merry-Go-Round, or Sandbox.');
+        }}
         onClose={() => setBuildingsOpen(false)}
       />
 
