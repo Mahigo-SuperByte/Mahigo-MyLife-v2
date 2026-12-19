@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { clampExpressionIndex, FFL_ALL_EXPRESSIONS_FLAG } from '../game/expressions';
+import {
+  clampExpressionIndex,
+  FFL_ALL_EXPRESSIONS_FLAG,
+  getBaseExpressionIndex,
+  getExpressionInfo,
+} from '../game/expressions';
 import { base64ToUint8, buildMiiGlbUrl } from '../game/miiUtils';
 import type { MiiShaderType } from '../game/types';
 
@@ -204,9 +209,9 @@ class LocalFflRuntime {
         group: wrapper,
         source: 'ffl-wasm',
         setExpression: (idx: number) => {
-          const safe = clampExpressionIndex(idx);
+          const baseIdx = getBaseExpressionIndex(idx);
           try {
-            charModel.setExpression(safe);
+            charModel.setExpression(baseIdx);
           } catch {
             // fallback if expression flag omitted
           }
@@ -357,7 +362,14 @@ export function createProceduralFallbackHead(): LoadedMiiHeadInstance {
   group.add(facePlane);
 
   const drawExpression = (expIdx: number) => {
-    const idx = clampExpressionIndex(expIdx);
+    const info = getExpressionInfo(expIdx);
+    const idx = getBaseExpressionIndex(expIdx);
+    // Apply skin tint for stylized expressions (e.g. Disgusted green, Furious red)
+    if (info.tintColor) {
+      skinMat.color.set(0xf7cbb2).lerp(new THREE.Color(info.tintColor), 0.52);
+    } else {
+      skinMat.color.setHex(0xf7cbb2);
+    }
     ctx.clearRect(0, 0, 256, 256);
 
     if (idx === 26) {
@@ -724,6 +736,32 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
     return prepareVariantScene(sceneGroup);
   };
 
+  const applyHeadTint = (sceneGroup: THREE.Group, tintHex?: string) => {
+    sceneGroup.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        const std = mat as THREE.MeshStandardMaterial;
+        const name = mat.name || '';
+        if (!name.includes('Faceline') && !name.includes('OpaFaceline') && !name.includes('Forehead')) {
+          continue;
+        }
+        if (mat.userData.baseColorHex === undefined && std.color) {
+          mat.userData.baseColorHex = std.color.getHex();
+        }
+        const origHex = mat.userData.baseColorHex as number | undefined;
+        if (origHex === undefined || !std.color) continue;
+        if (tintHex) {
+          std.color.setHex(origHex).lerp(new THREE.Color(tintHex), 0.55);
+        } else {
+          std.color.setHex(origHex);
+        }
+        std.needsUpdate = true;
+      }
+    });
+  };
+
   try {
     const baseScene = prepareVariant(await fetchMiiGlbWithFallback(opts, 0));
     if (disposed) {
@@ -736,7 +774,7 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
     // Preload common gameplay expressions (Smile, Surprise, Blink, Smile Open Mouth, Love) in background
     const preloadIndices = [1, 4, 5, 7, 19];
     const fetchVariant = (idx: number) => {
-      const safe = clampExpressionIndex(idx);
+      const safe = getBaseExpressionIndex(idx);
       if (disposed || variantCache.has(safe) || pendingFetches.has(safe)) {
         return pendingFetches.get(safe);
       }
@@ -747,10 +785,15 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
             return;
           }
           const prepped = prepareVariant(sceneGroup);
-          prepped.visible = currentExp === safe;
+          const activeInfo = getExpressionInfo(currentExp);
+          const activeBase = getBaseExpressionIndex(currentExp);
+          prepped.visible = activeBase === safe;
+          if (activeBase === safe) {
+            applyHeadTint(prepped, activeInfo.tintColor);
+          }
           variantCache.set(safe, prepped);
           container.add(prepped);
-          if (currentExp === safe) {
+          if (activeBase === safe) {
             for (const [k, grp] of variantCache.entries()) {
               grp.visible = k === safe;
             }
@@ -778,13 +821,23 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
       source: 'arian-glb',
       setExpression: (index: number) => {
         const safe = clampExpressionIndex(index);
+        const info = getExpressionInfo(safe);
+        const baseIdx = getBaseExpressionIndex(safe);
         currentExp = safe;
-        if (variantCache.has(safe)) {
+        if (variantCache.has(baseIdx)) {
           for (const [k, grp] of variantCache.entries()) {
-            grp.visible = k === safe;
+            const visible = k === baseIdx;
+            grp.visible = visible;
+            if (visible) {
+              applyHeadTint(grp, info.tintColor);
+            }
           }
         } else {
-          void fetchVariant(safe);
+          // Apply tint immediately to currently visible head while fetching base variant
+          for (const grp of variantCache.values()) {
+            if (grp.visible) applyHeadTint(grp, info.tintColor);
+          }
+          void fetchVariant(baseIdx);
         }
       },
       dispose: () => {

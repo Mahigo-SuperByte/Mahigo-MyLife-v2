@@ -15,12 +15,15 @@ import {
   Building2,
   Pause,
   Plane,
+  RefreshCw,
 } from 'lucide-react';
 import type {
   CameraPOV,
+  CarriedItemDef,
   DayCycleConfig,
   OstTrackId,
   PlayerAvatarConfig,
+  PlayerCondition,
   PlayerProgress,
   WorldZone,
 } from '../game/types';
@@ -35,11 +38,15 @@ interface GameHUDProps {
   progress: PlayerProgress;
   activeExpression: number;
   ostTrack: OstTrackId;
+  musicSynced: boolean;
   muted: boolean;
   pointerLocked: boolean;
   onlineCount: number;
   interactTarget: InteractTarget | null;
   dayCycle: DayCycleConfig;
+  condition: PlayerCondition;
+  carriedItem: CarriedItemDef;
+  actionToast: string | null;
   onTogglePov: () => void;
   onSelectTrack: (track: OstTrackId) => void;
   onToggleMute: () => void;
@@ -52,6 +59,8 @@ interface GameHUDProps {
   onCycleDayPhase: () => void;
   onTriggerEmote: (emote: 'love' | 'wink' | 'money' | 'cheeky') => void;
   onTriggerInteract: () => void;
+  onUseCarriedItem: () => void;
+  onCycleCarriedItem: () => void;
   onPause: () => void;
 }
 
@@ -62,11 +71,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   progress,
   activeExpression,
   ostTrack,
+  musicSynced,
   muted,
   pointerLocked,
   onlineCount,
   interactTarget,
   dayCycle,
+  condition,
+  carriedItem,
+  actionToast,
   onTogglePov,
   onSelectTrack,
   onToggleMute,
@@ -79,6 +92,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onCycleDayPhase,
   onTriggerEmote,
   onTriggerInteract,
+  onUseCarriedItem,
+  onCycleCarriedItem,
   onPause,
 }) => {
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -201,6 +216,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </option>
               ))}
             </select>
+            {musicSynced && (
+              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-300 bg-sky-950/90 px-1.5 py-0.5 rounded border border-sky-400/30">
+                Sync
+              </span>
+            )}
           </div>
 
           <button
@@ -237,8 +257,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* Center-Bottom Interact Prompt + Collapsible Dock */}
-      <div className="flex flex-col items-center gap-2.5">
+      {/* Center-Bottom Interact Prompt, Action Feedback, Carried Item + Condition Strip & Collapsible Dock */}
+      <div className="flex flex-col items-center gap-2">
+        {actionToast && (
+          <div className="px-3.5 py-1.5 rounded-xl bg-slate-950/88 text-sky-200 text-xs font-semibold border border-sky-400/40 shadow-lg">
+            {actionToast}
+          </div>
+        )}
+
         {interactTarget && (
           <button
             type="button"
@@ -248,6 +274,51 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           >
             [E] {interactTarget.label}
           </button>
+        )}
+
+        {/* Carried Item + Condition compact strip */}
+        {!dockCollapsed && (
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 bg-slate-950/85 text-white px-3 py-1.5 rounded-xl border border-white/15 shadow-lg text-xs">
+            <div className="flex items-center gap-2 pr-2 border-r border-white/15">
+              <span className="text-base leading-none">{carriedItem.icon}</span>
+              <span className="font-semibold text-white whitespace-nowrap">{carriedItem.name}</span>
+              <button
+                type="button"
+                data-testid="use-item-btn"
+                onClick={onUseCarriedItem}
+                className="px-2 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-[11px] whitespace-nowrap"
+              >
+                [Q] {carriedItem.actionLabel}
+              </button>
+              <button
+                type="button"
+                title="Swap carried item [R]"
+                aria-label="Swap Carried Item"
+                onClick={() => {
+                  switchAudio.playUiClick();
+                  onCycleCarriedItem();
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold whitespace-nowrap"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>[R]</span>
+              </button>
+            </div>
+            <div className="flex items-center gap-2.5 text-[11px] font-mono-num">
+              <span className="inline-flex items-center gap-1 text-amber-300" title="Energy">
+                <span>⚡</span>
+                <span>{Math.round(condition.energy)}%</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-rose-300" title="Mood">
+                <span>😊</span>
+                <span>{Math.round(condition.mood)}%</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-sky-300" title="Hydration">
+                <span>💧</span>
+                <span>{Math.round(condition.hydration)}%</span>
+              </span>
+            </div>
+          </div>
         )}
 
         {/* Collapse Handle */}
@@ -286,7 +357,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold whitespace-nowrap"
             >
               <Smile className="w-4 h-4 text-amber-400" />
-              <span>Expressions (0–27)</span>
+              <span>Expressions (0–37)</span>
             </button>
 
             <button

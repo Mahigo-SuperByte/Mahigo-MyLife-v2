@@ -1,9 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { resolveAutoExpression } from '../game/expressions';
+import { resolveAutoExpression, type PlayerActionType } from '../game/expressions';
 import type {
   CameraPOV,
+  CarriedItemId,
   DayCycleConfig,
   DayCyclePhase,
   GameScreenState,
@@ -35,6 +36,8 @@ export interface WorldCanvasHandle {
   triggerInteract: () => void;
   triggerJump: () => void;
   triggerEmote: (emote: 'love' | 'wink' | 'money' | 'cheeky') => void;
+  triggerUseItem: (itemId: CarriedItemId, sfxKind: 'sip' | 'eat' | 'shutter' | 'strum' | 'bounce' | 'toggle', actionType: PlayerActionType) => void;
+  triggerAction: (action: PlayerActionType, duration?: number) => void;
   loadLocalFflResource: (buffer: ArrayBuffer) => Promise<boolean>;
   requestPointerLock: () => void;
   getPlayerPosition: () => { x: number; y: number; z: number; yaw: number };
@@ -59,6 +62,8 @@ interface WorldCanvasProps {
   onPointerLockChange: (locked: boolean) => void;
   onMiiSourceResolved: (source: 'ffl-wasm' | 'arian-glb' | 'procedural-fallback') => void;
   onTogglePov: () => void;
+  onUseCarriedItem: () => void;
+  onCycleCarriedItem: () => void;
   onStateBroadcast: (state: {
     x: number;
     y: number;
@@ -100,7 +105,9 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       pantsColor: props.avatar.pantsColor,
       accessoryId: props.avatar.accessoryId,
     });
+    rig.setCarriedItem(props.avatar.carriedItemId ?? 'bubble_tea');
     fpsArmRef.current?.updateColor(props.avatar.shirtColor);
+    fpsArmRef.current?.setCarriedItem(props.avatar.carriedItemId ?? 'bubble_tea');
 
     const headKey = `${props.avatar.miiStoreData}|${props.avatar.shaderType}|${props.avatar.texResolution}`;
     if (headKey !== avatarKeyRef.current) {
@@ -256,8 +263,11 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       })
       .then((src) => propsRef.current.onMiiSourceResolved(src));
 
-    // Minecraft-style 1st-person viewmodel arm
+    localRig.setCarriedItem(initialAvatar.carriedItemId ?? 'bubble_tea');
+
+    // Minecraft-style 1st-person viewmodel arm + carried 3D item
     const fpsArm = createFirstPersonArm(initialAvatar.shirtColor);
+    fpsArm.setCarriedItem(initialAvatar.carriedItemId ?? 'bubble_tea');
     fpsArmRef.current = fpsArm;
     camera.add(fpsArm.group);
     fpsArm.group.visible = false;
@@ -283,6 +293,10 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       sitting: false,
       activeEmote: null as 'love' | 'wink' | 'money' | 'cheeky' | null,
       emoteTimer: 0,
+      activeAction: 'none' as PlayerActionType,
+      actionTimer: 0,
+      itemActionTimer: 0,
+      bumpCooldown: 0,
       armSwingTimer: 0,
       blinkTimer: 3.4,
       isBlinking: false,
@@ -298,6 +312,11 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     const keys = new Set<string>();
     let jumpQueued = false;
 
+    const triggerAction = (action: PlayerActionType, duration = 1.6) => {
+      sim.activeAction = action;
+      sim.actionTimer = duration;
+    };
+
     const enterZone = (nextZone: WorldZone) => {
       const prevZone = propsRef.current.zone;
       const sp = getSpawnForZone(nextZone, prevZone);
@@ -308,15 +327,19 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       sim.yaw = sp.yaw;
       sim.sitting = false;
       sim.isGrounded = true;
+      triggerAction('door', 1.2);
       localRig.root.position.set(sim.x, sim.y, sim.z);
       switchAudio.playDoorTransition();
       propsRef.current.onZoneChange(nextZone);
     };
 
+    const getLiveNpcPositions = () =>
+      world.npcs.map((n) => ({ id: n.id, x: n.x, z: n.z }));
+
     const triggerInteract = () => {
       if (propsRef.current.screenState !== 'playing') return;
       sim.armSwingTimer = 0.22;
-      const target = findNearestInteractable(sim.x, sim.z, propsRef.current.zone);
+      const target = findNearestInteractable(sim.x, sim.z, propsRef.current.zone, getLiveNpcPositions());
       if (!target) return;
 
       if (target.type === 'enter_building') {
@@ -324,12 +347,14 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       } else if (target.type === 'exit_building') {
         enterZone('plaza');
       } else if (target.type === 'talk_npc') {
+        triggerAction('talk', 2.4);
         switchAudio.playInteractChime();
         if (document.pointerLockElement === renderer.domElement) {
           document.exitPointerLock?.();
         }
         propsRef.current.onTalkNpc(target.npc.id);
       } else if (target.type === 'toggle_lamp') {
+        triggerAction('lamp', 1.5);
         switchAudio.playUiClick();
         world.toggleRoomLamp();
       } else if (target.type === 'sit_sofa') {
@@ -339,8 +364,10 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           sim.x = -2.5;
           sim.z = -3.4;
           sim.yaw = Math.PI;
+          triggerAction('sit', 1.0);
         }
       } else if (target.type === 'travel_portal') {
+        triggerAction('travel', 2.0);
         switchAudio.playInteractChime();
         if (document.pointerLockElement === renderer.domElement) {
           document.exitPointerLock?.();
@@ -363,11 +390,26 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       switchAudio.playInteractChime();
     };
 
+    const triggerUseItem = (
+      itemId: CarriedItemId,
+      sfxKind: 'sip' | 'eat' | 'shutter' | 'strum' | 'bounce' | 'toggle',
+      actionType: PlayerActionType,
+    ) => {
+      sim.itemActionTimer = 0.65;
+      sim.armSwingTimer = 0.22;
+      triggerAction(actionType, 2.2);
+      localRig.triggerItemFx(itemId);
+      fpsArm.triggerItemFx(itemId);
+      switchAudio.playItemAction(sfxKind);
+    };
+
     propsRef.current.worldHandleRef.current = {
       enterZone,
       triggerInteract,
       triggerJump,
       triggerEmote,
+      triggerUseItem,
+      triggerAction,
       loadLocalFflResource: async (buffer: ArrayBuffer) => {
         const ok = await localFflRuntime.initWithResourceBuffer(buffer, renderer);
         if (ok) {
@@ -414,6 +456,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         triggerEmote('love');
       } else if (code === 'KeyG' && !e.repeat) {
         triggerEmote('wink');
+      } else if (code === 'KeyQ' && !e.repeat) {
+        e.preventDefault();
+        propsRef.current.onUseCarriedItem();
+      } else if (code === 'KeyR' && !e.repeat) {
+        e.preventDefault();
+        propsRef.current.onCycleCarriedItem();
       }
     };
 
@@ -552,7 +600,9 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           });
         }
 
-        entry.rig.root.visible = rp.zone === currentZone;
+        const tooCloseInFps =
+          propsRef.current.pov === '1st' && Math.hypot(entry.x - sim.x, entry.z - sim.z) < 0.75;
+        entry.rig.root.visible = rp.zone === currentZone && !tooCloseInFps;
         entry.x = THREE.MathUtils.damp(entry.x, rp.x, 12, dt);
         entry.y = THREE.MathUtils.damp(entry.y, rp.y, 12, dt);
         entry.z = THREE.MathUtils.damp(entry.z, rp.z, 12, dt);
@@ -564,6 +614,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           pantsColor: rp.pantsColor || '#1e293b',
           accessoryId: rp.accessoryId || 'none',
         });
+        entry.rig.setCarriedItem(rp.carriedItemId || 'none');
         entry.rig.setExpression(rp.expression || 0);
         entry.rig.animate({
           dt,
@@ -603,7 +654,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
 
       for (const npc of world.npcs) {
         npc.rig.root.visible = zone === 'plaza';
-        npc.rig.animate({ dt, elapsed, speed: 0, isJumping: false, squashY: 1 });
+        npc.rig.animate({ dt, elapsed, speed: npc.speed, isJumping: false, squashY: 1 });
       }
 
       for (const c of world.coins) {
@@ -671,9 +722,20 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           const vx = (-sinY * nf + cosY * ns) * speed * dt;
           const vz = (-cosY * nf - sinY * ns) * speed * dt;
 
-          const resolved = resolveMovement(sim.x, sim.z, vx, vz, zone);
+          const dynamicNpcCircles =
+            zone === 'plaza'
+              ? world.npcs.map((n) => ({ x: n.x, z: n.z, radius: 0.48 }))
+              : undefined;
+          const resolved = resolveMovement(sim.x, sim.z, vx, vz, zone, 0.55, dynamicNpcCircles);
           sim.x = resolved.x;
           sim.z = resolved.z;
+
+          if (resolved.collided && isSprinting && sim.bumpCooldown <= 0) {
+            sim.bumpCooldown = 1.4;
+            sim.squashY = 0.86;
+            triggerAction('bump', 1.1);
+            switchAudio.playBump();
+          }
 
           // Walk out through the glowing 3D Exit Door inside any Home/Building
           if (zone !== 'plaza' && sim.z > 5.7 && Math.abs(sim.x) < 1.35) {
@@ -685,6 +747,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
             for (const c of world.coins) {
               if (elapsed > c.collectedUntil && Math.hypot(sim.x - c.x, sim.z - c.z) < 1.25) {
                 c.collectedUntil = elapsed + 22;
+                triggerAction('coin', 1.4);
                 switchAudio.playCoinPickup();
                 propsRef.current.onCoinCollected(15);
               }
@@ -724,6 +787,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         sim.squashY = THREE.MathUtils.damp(sim.squashY, 1, 12, dt);
 
         if (sim.armSwingTimer > 0) sim.armSwingTimer = Math.max(0, sim.armSwingTimer - dt);
+        if (sim.itemActionTimer > 0) sim.itemActionTimer = Math.max(0, sim.itemActionTimer - dt);
+        if (sim.bumpCooldown > 0) sim.bumpCooldown = Math.max(0, sim.bumpCooldown - dt);
+        if (sim.actionTimer > 0) {
+          sim.actionTimer = Math.max(0, sim.actionTimer - dt);
+          if (sim.actionTimer === 0) sim.activeAction = 'none';
+        }
         if (sim.emoteTimer > 0) {
           sim.emoteTimer = Math.max(0, sim.emoteTimer - dt);
           if (sim.emoteTimer === 0) sim.activeEmote = null;
@@ -742,13 +811,16 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         }
       }
 
-      // Resolve dynamic Mii facial expression (0-27)
+      // Resolve dynamic Mii facial expression (0-37) synced with player actions
       const activeExp = resolveAutoExpression({
+        isMoving: speed > 0.25,
         isSprinting,
         isJumping: !sim.isGrounded && sim.vy > 0.2,
         isFalling: !sim.isGrounded && sim.vy < -1.5,
         isHazard: false,
+        isSitting: sim.sitting,
         activeEmote: sim.activeEmote,
+        activeAction: sim.activeAction,
         isBlinking: sim.isBlinking,
         manualExpression,
       });
@@ -769,6 +841,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         speed,
         isJumping: !sim.isGrounded,
         isSitting: sim.sitting,
+        itemActionTimer: sim.itemActionTimer,
         headPitch: -sim.pitch * 0.65,
         squashY: sim.squashY,
       });
@@ -780,7 +853,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       if (pov === '1st') {
         localRig.root.visible = false;
         fpsArm.group.visible = true;
-        fpsArm.animate(dt, elapsed, speed, sim.armSwingTimer);
+        fpsArm.animate(dt, elapsed, speed, sim.armSwingTimer, sim.itemActionTimer);
 
         const eyeY = sim.y + (sim.sitting ? 1.15 : 1.56);
         _camGoal.set(sim.x, eyeY, sim.z);
@@ -826,10 +899,10 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       // Sync remote players smoothly
       syncRemotePlayers(dt, elapsed);
 
-      // Throttled HUD interaction check (~10Hz)
+      // Throttled HUD interaction check (~10Hz) with live patrolling NPC positions
       if (elapsed - sim.lastHudSync > 0.1) {
         sim.lastHudSync = elapsed;
-        const nearest = findNearestInteractable(sim.x, sim.z, zone);
+        const nearest = findNearestInteractable(sim.x, sim.z, zone, getLiveNpcPositions());
         const nextKey = nearest ? `${nearest.type}:${nearest.label}` : '';
         if (nextKey !== sim.lastInteractKey) {
           sim.lastInteractKey = nextKey;

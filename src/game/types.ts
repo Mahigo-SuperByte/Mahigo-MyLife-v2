@@ -25,6 +25,41 @@ export interface DayCycleConfig {
 
 export type AccessoryId = 'none' | 'cap' | 'headphones' | 'crown' | 'backpack';
 
+export type CarriedItemId =
+  | 'none'
+  | 'umbrella'
+  | 'lantern'
+  | 'camera'
+  | 'football'
+  | 'guitar'
+  | 'bubble_tea'
+  | 'mango_lassi'
+  | 'biryani_box'
+  | 'matcha_mochi';
+
+export interface PlayerCondition {
+  energy: number;    // 0..100
+  mood: number;      // 0..100
+  hydration: number; // 0..100
+}
+
+export interface CarriedItemDef {
+  id: CarriedItemId;
+  name: string;
+  actionLabel: string;
+  icon: string;
+  description: string;
+  expressionIndex: number;
+  sfxKind: 'sip' | 'eat' | 'shutter' | 'strum' | 'bounce' | 'toggle';
+  energyDelta?: number;
+  moodDelta?: number;
+  hydrationDelta?: number;
+  shopItemId?: string;
+  color: string;
+  /** Starter items are always available to equip; shop items unlock on purchase. */
+  starter: boolean;
+}
+
 export interface MiiPreset {
   id: string;
   label: string;
@@ -48,6 +83,7 @@ export interface PlayerAvatarConfig {
   pantsColor: string;
   outfitId: string;
   accessoryId: AccessoryId;
+  carriedItemId?: CarriedItemId;
 }
 
 export interface PlayerProgress {
@@ -75,6 +111,7 @@ export interface RemotePlayerState {
   isMoving: boolean;
   isSprinting: boolean;
   isJumping: boolean;
+  carriedItemId?: CarriedItemId;
   peerId?: string;
   updatedAt: number;
 }

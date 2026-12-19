@@ -85,7 +85,15 @@ export type PlayerActionType =
   | 'chat'
   | 'door'
   | 'lamp'
-  | 'sit';
+  | 'sit'
+  | 'bump'
+  | 'sip'
+  | 'eat'
+  | 'camera'
+  | 'guitar'
+  | 'football'
+  | 'lantern'
+  | 'umbrella';
 
 export interface ExpressionResolverInput {
   isMoving?: boolean;
@@ -141,6 +149,14 @@ export function resolveAutoExpression(input: ExpressionResolverInput): number {
   if (input.activeAction === 'chat') return 12; // Wink Left
   if (input.activeAction === 'door') return 4; // Surprise
   if (input.activeAction === 'lamp') return 1; // Smile
+  if (input.activeAction === 'bump') return 34; // Dizzy (with spinning stars!)
+  if (input.activeAction === 'sip') return 22; // Raspberry
+  if (input.activeAction === 'eat') return 19; // Love
+  if (input.activeAction === 'camera') return 16; // Like Wink Left
+  if (input.activeAction === 'guitar') return 11; // Blink Open Mouth
+  if (input.activeAction === 'football') return 30; // Laugh
+  if (input.activeAction === 'lantern') return 35; // Shocked/Delighted
+  if (input.activeAction === 'umbrella') return 31; // Smug
 
   if (input.isHazard) return 32; // Furious
   if (input.isFalling) return 36; // Scream

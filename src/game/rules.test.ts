@@ -5,6 +5,7 @@ import {
   MII_EXPRESSIONS,
   clampExpressionIndex,
   getApiExpressionIndex,
+  getBaseExpressionIndex,
   getExpressionName,
   resolveAutoExpression,
 } from './expressions';
@@ -17,16 +18,20 @@ import {
 } from './miiUtils';
 import {
   BUILDINGS,
+  CARRIED_ITEMS,
+  NPCS,
   SAARC_COUNTRIES,
   SHOP_ITEMS,
   findNearestInteractable,
   getCurrentDayCyclePhase,
   getSpawnForZone,
+  getSyncedTrackForPhase,
+  getZoneCircleColliders,
   resolveMovement,
 } from './worldData';
 import { purchaseBuildingDeed, purchaseShopItem } from './economy';
 
-test('supports all 28 FFL & Miitomo AFL expressions (0-27) with exact indices and 0-9 hotkeys', () => {
+test('supports all 38 FFL, Miitomo AFL & Extended AFL expressions (0-37) with exact indices and 0-9 hotkeys', () => {
   const expectedNames = [
     'Normal',
     'Smile',
@@ -56,19 +61,46 @@ test('supports all 28 FFL & Miitomo AFL expressions (0-27) with exact indices an
     'Confused',
     'Blank',
     'Stunned',
+    'Disgusted',
+    'Cry',
+    'Laugh',
+    'Smug',
+    'Furious',
+    'Sleep',
+    'Dizzy',
+    'Shocked',
+    'Scream',
+    'Pleading',
   ];
-  assert.equal(MII_EXPRESSIONS.length, 28);
+  assert.equal(MII_EXPRESSIONS.length, 38);
   expectedNames.forEach((name, idx) => {
     assert.equal(MII_EXPRESSIONS[idx].index, idx);
     assert.equal(MII_EXPRESSIONS[idx].name, name);
-    assert.equal(MII_EXPRESSIONS[idx].category, idx < 19 ? 'FFL' : 'Miitomo AFL');
+    const expectedCat = idx < 19 ? 'FFL' : idx < 28 ? 'Miitomo AFL' : 'Extended AFL';
+    assert.equal(MII_EXPRESSIONS[idx].category, expectedCat);
     if (idx <= 9) {
       assert.equal(MII_EXPRESSIONS[idx].hotkey, String(idx));
     }
   });
   assert.equal(clampExpressionIndex(-5), 0);
-  assert.equal(clampExpressionIndex(99), 27);
+  assert.equal(clampExpressionIndex(99), 37);
   assert.equal(getExpressionName(16), 'Like Wink Left');
+  assert.equal(getBaseExpressionIndex(28), 18); // Disgusted -> Frustrated
+  assert.equal(getBaseExpressionIndex(29), 9);  // Cry -> Sorrow Open Mouth
+  assert.equal(getBaseExpressionIndex(30), 11); // Laugh -> Blink Open Mouth
+  assert.equal(getBaseExpressionIndex(31), 20); // Smug -> Cheeky
+  assert.equal(getBaseExpressionIndex(32), 8);  // Furious -> Anger Open Mouth
+  assert.equal(getBaseExpressionIndex(33), 5);  // Sleep -> Blink
+  assert.equal(getBaseExpressionIndex(34), 26); // Dizzy -> Blank
+  assert.equal(getBaseExpressionIndex(35), 27); // Shocked -> Stunned
+  assert.equal(getBaseExpressionIndex(36), 10); // Scream -> Surprise Open Mouth
+  assert.equal(getBaseExpressionIndex(37), 3);  // Pleading -> Sorrow
+  assert.equal(MII_EXPRESSIONS[28].tintColor, '#7ed957');
+  assert.equal(MII_EXPRESSIONS[32].tintColor, '#ff5252');
+  assert.equal(MII_EXPRESSIONS[29].fx, 'tears');
+  assert.equal(MII_EXPRESSIONS[30].fx, 'bounce');
+  assert.equal(MII_EXPRESSIONS[33].fx, 'sleep_z');
+  assert.equal(MII_EXPRESSIONS[34].fx, 'dizzy_stars');
 });
 
 test('supports all 8 SAARC member countries and 6-phase real-time day/night clock mapping', () => {
@@ -89,6 +121,13 @@ test('supports all 8 SAARC member countries and 6-phase real-time day/night cloc
   assert.equal(getCurrentDayCyclePhase(new Date(2026, 0, 1, 13, 0)).phase, 'day');
   assert.equal(getCurrentDayCyclePhase(new Date(2026, 0, 1, 18, 0)).phase, 'sunset');
   assert.equal(getCurrentDayCyclePhase(new Date(2026, 0, 1, 21, 30)).phase, 'night');
+
+  // Music Sync: Night/Midnight -> Night Market Lanterns, Day -> Mahigo Plaza Breeze, Home -> Cozy Home Lounge
+  assert.equal(getSyncedTrackForPhase('night', 'plaza'), 'market');
+  assert.equal(getSyncedTrackForPhase('midnight', 'plaza'), 'market');
+  assert.equal(getSyncedTrackForPhase('day', 'plaza'), 'plaza');
+  assert.equal(getSyncedTrackForPhase('sunrise', 'plaza'), 'plaza');
+  assert.equal(getSyncedTrackForPhase('night', 'home'), 'home');
 });
 
 test('gameplay-driven expression state machine prioritizes manual, emotes, jump, sprint, blink', () => {
@@ -140,6 +179,33 @@ test('gameplay-driven expression state machine prioritizes manual, emotes, jump,
     }),
     5,
   );
+  // Action sync checks
+  assert.equal(
+    resolveAutoExpression({
+      isSprinting: false,
+      isJumping: false,
+      isFalling: false,
+      isHazard: false,
+      activeEmote: null,
+      activeAction: 'bump',
+      isBlinking: false,
+      manualExpression: null,
+    }),
+    34,
+  );
+  assert.equal(
+    resolveAutoExpression({
+      isSprinting: false,
+      isJumping: false,
+      isFalling: false,
+      isHazard: false,
+      activeEmote: null,
+      activeAction: 'sip',
+      isBlinking: false,
+      manualExpression: null,
+    }),
+    22,
+  );
 });
 
 test('Mii StoreData normalization handles hex, base64, URL extraction, and mahir7532 preset', () => {
@@ -181,9 +247,27 @@ test('plaza movement resolves collisions and detects building door & interior ex
   assert.equal(spawn.x, 0);
   assert.equal(spawn.z, 14);
 
-  // Moving into central fountain collider pushes player outside
+  // Moving into central fountain collider pushes player outside and reports collided
   const moved = resolveMovement(3.8, 0, -2.0, 0, 'plaza');
   assert.ok(moved.x >= 3.55);
+  assert.equal(moved.collided, true);
+
+  // Plaza includes circle colliders for fountain + 8 flagpoles + 8 lanterns + 26 trees
+  assert.equal(getZoneCircleColliders('plaza').length, 43);
+
+  // Moving into Jasmine NPC dynamic circle collider pushes player outside
+  const npcHit = resolveMovement(0, 0, 0.2, 0, 'plaza', 0.55, [{ x: 0.4, z: 0, radius: 0.48 }]);
+  assert.equal(npcHit.collided, true);
+
+  // Flight Departure Kiosk collider at (0, -8.8)
+  const kioskHit = resolveMovement(0, -7.2, 0, -1.6, 'plaza');
+  assert.equal(kioskHit.collided, true);
+
+  // Verify Jasmine and new plaza NPCs exist and carried items catalog is populated
+  assert.ok(NPCS.some((n) => n.name === 'Jasmine'));
+  assert.ok(NPCS.length >= 8);
+  assert.ok(CARRIED_ITEMS.some((i) => i.id === 'bubble_tea' && i.starter));
+  assert.ok(CARRIED_ITEMS.some((i) => i.id === 'lantern' && i.starter));
 
   const home = BUILDINGS.find((b) => b.id === 'home')!;
   const nearHomeDoor = findNearestInteractable(home.doorX, home.doorZ + 0.5, 'plaza');

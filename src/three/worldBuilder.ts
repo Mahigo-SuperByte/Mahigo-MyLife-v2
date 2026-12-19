@@ -24,6 +24,10 @@ export interface WorldNpcActor {
   x: number;
   z: number;
   yaw: number;
+  speed: number;
+  patrolCenter?: [number, number];
+  patrolRadius?: number;
+  patrolPhase: number;
 }
 
 export interface BuiltWorldResult {
@@ -742,25 +746,40 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     coins.push({ id: `coin-${idx}`, mesh: grp, x: cx, z: cz, collectedUntil: 0 });
   });
 
-  // 7. Plaza & Shop NPCs (with real Arian Kordi Mii heads!)
+  // 7. Plaza & Shop NPCs (with real Arian Kordi Mii heads, accessories, expressions & patrol!)
   const npcs: WorldNpcActor[] = [];
-  for (const npcDef of NPCS) {
+  NPCS.forEach((npcDef, idx) => {
     const rig = createCharacterRig({
       shirtColor: npcDef.shirtColor,
       pantsColor: npcDef.pantsColor,
-      accessoryId: 'none',
+      accessoryId: npcDef.accessoryId ?? 'none',
     });
     rig.root.position.set(npcDef.x, 0, npcDef.z);
     rig.root.rotation.y = npcDef.yaw;
     rig.setNametag(npcDef.name, npcDef.role);
-    void rig.setHeadFromOptions({
-      storeData: npcDef.miiStoreData,
-      shaderType: 'switch',
-      texResolution: 256,
-    });
+    rig.setExpression(npcDef.defaultExpression ?? 1);
+    void rig
+      .setHeadFromOptions({
+        storeData: npcDef.miiStoreData,
+        shaderType: 'switch',
+        texResolution: 256,
+      })
+      .then(() => {
+        rig.setExpression(npcDef.defaultExpression ?? 1);
+      });
     plazaGroup.add(rig.root);
-    npcs.push({ id: npcDef.id, rig, x: npcDef.x, z: npcDef.z, yaw: npcDef.yaw });
-  }
+    npcs.push({
+      id: npcDef.id,
+      rig,
+      x: npcDef.x,
+      z: npcDef.z,
+      yaw: npcDef.yaw,
+      speed: 0,
+      patrolCenter: npcDef.patrolCenter,
+      patrolRadius: npcDef.patrolRadius,
+      patrolPhase: idx * 1.4,
+    });
+  });
 
   // 8. Functional 3D Interior Scene (Home, Apartments, Shops)
   const hardwoodTex = createHardwoodTexture(renderer);
@@ -948,12 +967,35 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         mat.emissiveIntensity = isNight ? 0.9 : 0.1;
       });
     },
-    animateWorld: (elapsed: number, _dt: number) => {
+    animateWorld: (elapsed: number, dt: number) => {
       // Wind wave flutter animation on flags
       animatedFlags.forEach(({ mesh, speed }, idx) => {
         mesh.rotation.y = Math.sin(elapsed * speed + idx * 0.8) * 0.08;
         mesh.rotation.z = Math.cos(elapsed * speed * 0.85 + idx) * 0.04;
       });
+      // Smooth patrol walking for roaming NPCs (Jasmine, Rohan, Zoya)
+      for (const npc of npcs) {
+        if (npc.patrolCenter && npc.patrolRadius && npc.patrolRadius > 0) {
+          const [cx, cz] = npc.patrolCenter;
+          const angularSpeed = 0.52;
+          const angle = elapsed * angularSpeed + npc.patrolPhase;
+          const nextX = cx + Math.cos(angle) * npc.patrolRadius;
+          const nextZ = cz + Math.sin(angle) * npc.patrolRadius;
+          const vx = nextX - npc.x;
+          const vz = nextZ - npc.z;
+          const dist = Math.hypot(vx, vz);
+          npc.x = nextX;
+          npc.z = nextZ;
+          npc.speed = dt > 0.0001 ? Math.min(2.6, dist / dt) : 0;
+          if (dist > 0.0005) {
+            npc.yaw = Math.atan2(vx, vz);
+          }
+          npc.rig.root.position.set(npc.x, 0, npc.z);
+          npc.rig.root.rotation.y = npc.yaw;
+        } else {
+          npc.speed = 0;
+        }
+      }
     },
     dispose: () => {
       for (const n of npcs) n.rig.dispose();

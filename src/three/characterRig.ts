@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import type { AccessoryId } from '../game/types';
+import type { AccessoryId, CarriedItemId } from '../game/types';
+import { getExpressionInfo } from '../game/expressions';
 import { createToonMaterial } from './toonMaterials';
+import { buildCarriedItemMesh, type BuiltCarriedItem } from './carriedItems';
 import {
   createProceduralFallbackHead,
   disposeObject3D,
@@ -29,6 +31,8 @@ export interface CharacterRig {
   headInstance: LoadedMiiHeadInstance | null;
   setHeadFromOptions: (opts: MiiHeadLoadOptions) => Promise<'ffl-wasm' | 'arian-glb' | 'procedural-fallback'>;
   setExpression: (index: number) => void;
+  setCarriedItem: (itemId: CarriedItemId) => void;
+  triggerItemFx: (itemId: CarriedItemId, toggledState?: boolean) => void;
   updateAppearance: (appearance: RigAppearance) => void;
   setNametag: (label: string, country?: string) => void;
   animate: (params: {
@@ -37,6 +41,7 @@ export interface CharacterRig {
     speed: number;
     isJumping: boolean;
     isSitting?: boolean;
+    itemActionTimer?: number;
     headYawOffset?: number;
     headPitch?: number;
     squashY: number;
@@ -76,6 +81,28 @@ function makeNametagSprite(label: string, country?: string): THREE.Sprite {
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(1.75, 0.44, 1);
   sprite.position.set(0, 2.25, 0);
+  return sprite;
+}
+
+function makeZSprite(): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 128, 128);
+  ctx.font = '900 84px Outfit, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 12;
+  ctx.strokeText('Z', 64, 68);
+  ctx.fillStyle = '#bae6fd';
+  ctx.fillText('Z', 64, 68);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(0.24, 0.24, 1);
   return sprite;
 }
 
@@ -137,6 +164,40 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
   const accessoryGroup = new THREE.Group();
   neckSocket.add(accessoryGroup);
 
+  // 3D Expression FX Group (tears for Cry, floating Z's for Sleep, orbiting stars for Dizzy)
+  const fxGroup = new THREE.Group();
+  neckSocket.add(fxGroup);
+
+  const tearMat = createToonMaterial(0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 0.45 });
+  const tearGeo = new THREE.SphereGeometry(0.036, 10, 8);
+  const tearL = new THREE.Mesh(tearGeo, tearMat);
+  tearL.scale.set(0.85, 1.45, 0.85);
+  const tearR = tearL.clone();
+  const tearL2 = tearL.clone();
+  const tearR2 = tearL.clone();
+  const tearsGroup = new THREE.Group();
+  tearsGroup.visible = false;
+  tearsGroup.add(tearL, tearR, tearL2, tearR2);
+  fxGroup.add(tearsGroup);
+
+  const sleepGroup = new THREE.Group();
+  sleepGroup.visible = false;
+  const zSprites = [makeZSprite(), makeZSprite(), makeZSprite()];
+  sleepGroup.add(...zSprites);
+  fxGroup.add(sleepGroup);
+
+  const dizzyGroup = new THREE.Group();
+  dizzyGroup.visible = false;
+  const starMat = createToonMaterial(0xfacc15, { emissive: 0xf59e0b, emissiveIntensity: 0.6 });
+  const starGeo = new THREE.OctahedronGeometry(0.068, 0);
+  const dizzyStars = [
+    new THREE.Mesh(starGeo, starMat),
+    new THREE.Mesh(starGeo, starMat),
+    new THREE.Mesh(starGeo, starMat),
+  ];
+  dizzyGroup.add(...dizzyStars);
+  fxGroup.add(dizzyGroup);
+
   // Arms (upper + forearm + hand sphere)
   const buildArm = (side: -1 | 1) => {
     const arm = new THREE.Group();
@@ -167,6 +228,17 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
 
   const leftArm = buildArm(-1);
   const rightArm = buildArm(1);
+
+  // Hand socket on right arm for carried 3D items
+  const handSocket = new THREE.Group();
+  handSocket.position.set(0, -0.5, 0.08);
+  rightArm.add(handSocket);
+
+  let currentCarriedId: CarriedItemId = 'none';
+  let builtItem: BuiltCarriedItem | null = null;
+  let itemFlashTimer = 0;
+  let itemLit = true;
+  let umbrellaOpen = true;
 
   // Legs (thigh + shin + sneaker)
   const buildLeg = (side: -1 | 1) => {
@@ -206,6 +278,7 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
   let nametagSprite: THREE.Sprite | null = null;
   let loadCounter = 0;
   let walkCycle = 0;
+  let activeExpressionIdx = 0;
 
   const rebuildAccessories = (accId: AccessoryId) => {
     while (accessoryGroup.children.length > 0) {
@@ -247,6 +320,21 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
     }
   };
 
+  const setCarriedItem = (itemId: CarriedItemId) => {
+    if (itemId === currentCarriedId) return;
+    currentCarriedId = itemId;
+    while (handSocket.children.length > 0) {
+      const ch = handSocket.children[0];
+      handSocket.remove(ch);
+      disposeObject3D(ch);
+    }
+    builtItem = null;
+    if (itemId !== 'none') {
+      builtItem = buildCarriedItemMesh(itemId);
+      handSocket.add(builtItem.group);
+    }
+  };
+
   rebuildAccessories(initialAppearance.accessoryId);
 
   const rig: CharacterRig = {
@@ -275,10 +363,31 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
       headInstance = nextHead;
       neckSocket.add(headInstance.group);
       rig.headInstance = headInstance;
+      headInstance.setExpression(activeExpressionIdx);
       return headInstance.source;
     },
     setExpression: (idx: number) => {
+      activeExpressionIdx = idx;
       headInstance?.setExpression(idx);
+      const fx = getExpressionInfo(idx).fx;
+      tearsGroup.visible = fx === 'tears';
+      sleepGroup.visible = fx === 'sleep_z';
+      dizzyGroup.visible = fx === 'dizzy_stars';
+    },
+    setCarriedItem,
+    triggerItemFx: (itemId: CarriedItemId, toggledState?: boolean) => {
+      if (itemId === 'camera') {
+        itemFlashTimer = 0.25;
+      } else if (itemId === 'lantern') {
+        itemLit = toggledState !== undefined ? toggledState : !itemLit;
+        if (builtItem?.pointLight) builtItem.pointLight.intensity = itemLit ? 2.4 : 0;
+        if (builtItem?.emissiveMat) builtItem.emissiveMat.emissiveIntensity = itemLit ? 1.0 : 0.08;
+      } else if (itemId === 'umbrella') {
+        umbrellaOpen = toggledState !== undefined ? toggledState : !umbrellaOpen;
+        if (builtItem?.canopyMesh) {
+          builtItem.canopyMesh.scale.set(umbrellaOpen ? 1 : 0.22, umbrellaOpen ? 1 : 1.5, umbrellaOpen ? 1 : 0.22);
+        }
+      }
     },
     updateAppearance: (appearance: RigAppearance) => {
       shirtMat.color.set(appearance.shirtColor);
@@ -295,7 +404,17 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
       root.add(nametagSprite);
       rig.nametagSprite = nametagSprite;
     },
-    animate: ({ dt, elapsed, speed, isJumping, isSitting, headYawOffset = 0, headPitch = 0, squashY }) => {
+    animate: ({
+      dt,
+      elapsed,
+      speed,
+      isJumping,
+      isSitting,
+      itemActionTimer = 0,
+      headYawOffset = 0,
+      headPitch = 0,
+      squashY,
+    }) => {
       // Smooth squash & stretch on body root
       const invXZ = 1 / Math.sqrt(Math.max(0.65, squashY));
       hips.scale.set(invXZ, squashY, invXZ);
@@ -325,7 +444,7 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
         leftLeg.rotation.x = swing;
         rightLeg.rotation.x = -swing;
         leftArm.rotation.x = -swing * 0.85;
-        rightArm.rotation.x = swing * 0.85;
+        rightArm.rotation.x = currentCarriedId !== 'none' ? -0.55 + swing * 0.2 : swing * 0.85;
         leftArm.rotation.z = THREE.MathUtils.damp(leftArm.rotation.z, -0.08, 10, dt);
         rightArm.rotation.z = THREE.MathUtils.damp(rightArm.rotation.z, 0.08, 10, dt);
         torso.rotation.x = THREE.MathUtils.damp(torso.rotation.x, Math.min(0.14, speed * 0.018), 10, dt);
@@ -336,16 +455,72 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
         leftLeg.rotation.x = THREE.MathUtils.damp(leftLeg.rotation.x, 0, 12, dt);
         rightLeg.rotation.x = THREE.MathUtils.damp(rightLeg.rotation.x, 0, 12, dt);
         leftArm.rotation.x = THREE.MathUtils.damp(leftArm.rotation.x, Math.sin(elapsed * 1.6) * 0.04, 10, dt);
-        rightArm.rotation.x = THREE.MathUtils.damp(rightArm.rotation.x, -Math.sin(elapsed * 1.6) * 0.04, 10, dt);
+        const targetRightArmX = currentCarriedId !== 'none' ? -0.75 + Math.sin(elapsed * 1.8) * 0.05 : -Math.sin(elapsed * 1.6) * 0.04;
+        rightArm.rotation.x = THREE.MathUtils.damp(rightArm.rotation.x, targetRightArmX, 10, dt);
         leftArm.rotation.z = THREE.MathUtils.damp(leftArm.rotation.z, -0.1, 10, dt);
         rightArm.rotation.z = THREE.MathUtils.damp(rightArm.rotation.z, 0.1, 10, dt);
         torso.rotation.x = THREE.MathUtils.damp(torso.rotation.x, 0, 10, dt);
       }
 
+      // Carried-item action arm raise / swing
+      if (itemActionTimer > 0) {
+        const wave = Math.sin((itemActionTimer / 0.65) * Math.PI);
+        rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, -1.65, wave * 0.85);
+        if (builtItem?.spinGroup) {
+          builtItem.spinGroup.rotation.y += dt * (currentCarriedId === 'umbrella' ? 9 : 14);
+        }
+      }
+      if (itemFlashTimer > 0) {
+        itemFlashTimer = Math.max(0, itemFlashTimer - dt);
+        if (builtItem?.pointLight && currentCarriedId === 'camera') {
+          builtItem.pointLight.intensity = itemFlashTimer > 0 ? (itemFlashTimer / 0.25) * 6 : 0;
+        }
+        if (builtItem?.emissiveMat && currentCarriedId === 'camera') {
+          builtItem.emissiveMat.emissiveIntensity = itemFlashTimer > 0 ? 1.8 : 0.25;
+        }
+      }
+
+      // Expression-specific 3D FX animation (bounce, shake, tears, floating Z's, dizzy stars)
+      const expFx = getExpressionInfo(activeExpressionIdx).fx;
+      const bounceY = expFx === 'bounce' ? Math.abs(Math.sin(elapsed * 13)) * 0.075 : 0;
+      const shakeYaw = expFx === 'shake' ? Math.sin(elapsed * 42) * 0.14 : 0;
+      const laughTilt = expFx === 'bounce' ? Math.sin(elapsed * 6.5) * 0.06 : 0;
+
+      neckSocket.position.y = 0.65 + bounceY;
+      neckSocket.rotation.z = THREE.MathUtils.damp(neckSocket.rotation.z, laughTilt, 12, dt);
+
+      if (tearsGroup.visible) {
+        const t1 = (elapsed * 1.9) % 1;
+        const t2 = (elapsed * 1.9 + 0.5) % 1;
+        tearL.position.set(-0.105, 0.28 - t1 * 0.34, 0.27);
+        tearR.position.set(0.105, 0.28 - t1 * 0.34, 0.27);
+        tearL2.position.set(-0.12, 0.26 - t2 * 0.34, 0.265);
+        tearR2.position.set(0.12, 0.26 - t2 * 0.34, 0.265);
+      }
+
+      if (sleepGroup.visible) {
+        zSprites.forEach((sp, i) => {
+          const p = (elapsed * 0.65 + i * 0.33) % 1;
+          sp.position.set(0.24 + p * 0.28, 0.42 + p * 0.55, 0.12);
+          const sc = 0.16 + p * 0.18;
+          sp.scale.set(sc, sc, 1);
+          sp.material.opacity = Math.sin(p * Math.PI);
+        });
+      }
+
+      if (dizzyGroup.visible) {
+        dizzyStars.forEach((st, i) => {
+          const angle = elapsed * 4.8 + (i / dizzyStars.length) * Math.PI * 2;
+          st.position.set(Math.cos(angle) * 0.36, 0.68 + Math.sin(angle * 2) * 0.04, Math.sin(angle) * 0.36);
+          st.rotation.y = elapsed * 5;
+          st.rotation.x = elapsed * 3.5;
+        });
+      }
+
       // Smooth head tracking toward look-at / movement target
       neckSocket.rotation.y = THREE.MathUtils.damp(
         neckSocket.rotation.y,
-        THREE.MathUtils.clamp(headYawOffset, -0.65, 0.65),
+        THREE.MathUtils.clamp(headYawOffset + shakeYaw, -0.75, 0.75),
         12,
         dt,
       );
@@ -362,6 +537,10 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
         nametagSprite.material.map?.dispose();
         nametagSprite.material.dispose();
       }
+      zSprites.forEach((sp) => {
+        sp.material.map?.dispose();
+        sp.material.dispose();
+      });
       disposeObject3D(root);
     },
   };
@@ -370,12 +549,14 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
 }
 
 /**
- * Minecraft-style 1st-person viewmodel arm attached to camera in 1st POV.
+ * Minecraft-style 1st-person viewmodel arm + carried item attached to camera in 1st POV.
  */
 export function createFirstPersonArm(shirtColor: string): {
   group: THREE.Group;
   updateColor: (color: string) => void;
-  animate: (dt: number, elapsed: number, speed: number, swingTimer: number) => void;
+  setCarriedItem: (itemId: CarriedItemId) => void;
+  triggerItemFx: (itemId: CarriedItemId, toggledState?: boolean) => void;
+  animate: (dt: number, elapsed: number, speed: number, swingTimer: number, itemActionTimer?: number) => void;
   dispose: () => void;
 } {
   const group = new THREE.Group();
@@ -391,8 +572,18 @@ export function createFirstPersonArm(shirtColor: string): {
   const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.26, 0.125), skinMat);
   forearm.position.y = 0.08;
   armMeshGroup.add(sleeve, forearm);
+
+  const itemSocket = new THREE.Group();
+  itemSocket.position.set(-0.02, 0.16, -0.06);
+  itemSocket.scale.setScalar(0.56);
+  armMeshGroup.add(itemSocket);
   group.add(armMeshGroup);
 
+  let currentId: CarriedItemId = 'none';
+  let builtItem: BuiltCarriedItem | null = null;
+  let flashTimer = 0;
+  let lanternOn = true;
+  let umbrellaOpen = true;
   let bobPhase = 0;
 
   return {
@@ -400,14 +591,64 @@ export function createFirstPersonArm(shirtColor: string): {
     updateColor: (color: string) => {
       sleeveMat.color.set(color);
     },
-    animate: (dt, elapsed, speed, swingTimer) => {
+    setCarriedItem: (itemId: CarriedItemId) => {
+      if (itemId === currentId) return;
+      currentId = itemId;
+      while (itemSocket.children.length > 0) {
+        const ch = itemSocket.children[0];
+        itemSocket.remove(ch);
+        disposeObject3D(ch);
+      }
+      builtItem = null;
+      if (itemId !== 'none') {
+        builtItem = buildCarriedItemMesh(itemId);
+        itemSocket.add(builtItem.group);
+      }
+    },
+    triggerItemFx: (itemId: CarriedItemId, toggledState?: boolean) => {
+      if (itemId === 'camera') {
+        flashTimer = 0.25;
+      } else if (itemId === 'lantern') {
+        lanternOn = toggledState !== undefined ? toggledState : !lanternOn;
+        if (builtItem?.pointLight) builtItem.pointLight.intensity = lanternOn ? 2.6 : 0;
+        if (builtItem?.emissiveMat) builtItem.emissiveMat.emissiveIntensity = lanternOn ? 1.0 : 0.08;
+      } else if (itemId === 'umbrella') {
+        umbrellaOpen = toggledState !== undefined ? toggledState : !umbrellaOpen;
+        if (builtItem?.canopyMesh) {
+          builtItem.canopyMesh.scale.set(umbrellaOpen ? 1 : 0.22, umbrellaOpen ? 1 : 1.5, umbrellaOpen ? 1 : 0.22);
+        }
+      }
+    },
+    animate: (dt, elapsed, speed, swingTimer, itemActionTimer = 0) => {
       bobPhase += dt * (speed > 0.2 ? speed * 1.9 : 2.0);
       const bobX = speed > 0.2 ? Math.cos(bobPhase * 0.5) * 0.025 : 0;
       const bobY = speed > 0.2 ? Math.abs(Math.sin(bobPhase)) * 0.025 : Math.sin(elapsed * 2) * 0.005;
       const punch = swingTimer > 0 ? Math.sin((swingTimer / 0.22) * Math.PI) * 0.65 : 0;
+      const actionWave = itemActionTimer > 0 ? Math.sin((itemActionTimer / 0.65) * Math.PI) : 0;
 
-      armMeshGroup.position.set(0.36 + bobX, -0.34 - bobY, -0.48 - punch * 0.18);
-      armMeshGroup.rotation.set(0.45 - punch * 0.9, -0.32 + punch * 0.4, 0.15);
+      armMeshGroup.position.set(
+        0.36 + bobX - actionWave * 0.14,
+        -0.34 - bobY + actionWave * 0.12,
+        -0.48 - punch * 0.18 + actionWave * 0.1,
+      );
+      armMeshGroup.rotation.set(
+        0.45 - punch * 0.9 + actionWave * 0.35,
+        -0.32 + punch * 0.4,
+        0.15 + actionWave * 0.18,
+      );
+
+      if (actionWave > 0 && builtItem?.spinGroup) {
+        builtItem.spinGroup.rotation.y += dt * (currentId === 'umbrella' ? 10 : 14);
+      }
+      if (flashTimer > 0) {
+        flashTimer = Math.max(0, flashTimer - dt);
+        if (builtItem?.pointLight && currentId === 'camera') {
+          builtItem.pointLight.intensity = flashTimer > 0 ? (flashTimer / 0.25) * 7 : 0;
+        }
+        if (builtItem?.emissiveMat && currentId === 'camera') {
+          builtItem.emissiveMat.emissiveIntensity = flashTimer > 0 ? 1.8 : 0.25;
+        }
+      }
     },
     dispose: () => disposeObject3D(group),
   };

@@ -1,5 +1,6 @@
 import type {
   BuildingDefinition,
+  CarriedItemDef,
   DayCyclePhase,
   NpcDefinition,
   OstTrackId,
@@ -606,6 +607,141 @@ export const SHOP_ITEMS: ShopItem[] = [
   },
 ];
 
+export const CARRIED_ITEMS: CarriedItemDef[] = [
+  {
+    id: 'bubble_tea',
+    name: 'Blue Bubble Tea',
+    actionLabel: 'Sip Tea',
+    icon: '🧋',
+    description: 'Signature Mahigo blue boba! Boosts Hydration & Mood.',
+    expressionIndex: 22,
+    sfxKind: 'sip',
+    hydrationDelta: 28,
+    moodDelta: 18,
+    energyDelta: 10,
+    color: '#0ea5e9',
+    starter: true,
+  },
+  {
+    id: 'lantern',
+    name: 'Night Lantern',
+    actionLabel: 'Toggle Glow',
+    icon: '🏮',
+    description: 'Warm glowing lantern that lights your way at night.',
+    expressionIndex: 35,
+    sfxKind: 'toggle',
+    moodDelta: 12,
+    color: '#f59e0b',
+    starter: true,
+  },
+  {
+    id: 'umbrella',
+    name: 'Mahigo Umbrella',
+    actionLabel: 'Open / Twirl',
+    icon: '☂️',
+    description: 'Royal azure umbrella. Twirl it for a cheerful strut!',
+    expressionIndex: 31,
+    sfxKind: 'toggle',
+    moodDelta: 10,
+    energyDelta: 4,
+    color: '#0284c7',
+    starter: true,
+  },
+  {
+    id: 'camera',
+    name: 'Selfie Camera',
+    actionLabel: 'Snap Photo',
+    icon: '📷',
+    description: 'Take a flash snapshot in Mahigo Plaza!',
+    expressionIndex: 16,
+    sfxKind: 'shutter',
+    moodDelta: 16,
+    color: '#334155',
+    starter: true,
+  },
+  {
+    id: 'football',
+    name: 'Plaza Football',
+    actionLabel: 'Bounce Kick',
+    icon: '⚽',
+    description: 'Give it a lively bounce and cheer with a Laugh!',
+    expressionIndex: 30,
+    sfxKind: 'bounce',
+    moodDelta: 20,
+    energyDelta: -6,
+    hydrationDelta: -5,
+    color: '#f8fafc',
+    starter: true,
+  },
+  {
+    id: 'guitar',
+    name: 'Acoustic Guitar',
+    actionLabel: 'Strum Chord',
+    icon: '🎸',
+    description: 'Play a sunny chord across the plaza!',
+    expressionIndex: 11,
+    sfxKind: 'strum',
+    moodDelta: 24,
+    energyDelta: -3,
+    color: '#d97706',
+    starter: true,
+  },
+  {
+    id: 'mango_lassi',
+    name: 'Mango Lassi',
+    actionLabel: 'Drink Lassi',
+    icon: '🥭',
+    description: 'Chilled Shwapno Mango Lassi. Huge Hydration & Energy boost!',
+    expressionIndex: 19,
+    sfxKind: 'sip',
+    hydrationDelta: 40,
+    energyDelta: 20,
+    moodDelta: 18,
+    shopItemId: 'shwapno-mango-lassi',
+    color: '#facc15',
+    starter: false,
+  },
+  {
+    id: 'biryani_box',
+    name: 'Kacchi Bento',
+    actionLabel: 'Eat Meal',
+    icon: '🍱',
+    description: 'Hearty Shwapno bento box. Restores Energy & Mood!',
+    expressionIndex: 7,
+    sfxKind: 'eat',
+    energyDelta: 45,
+    moodDelta: 22,
+    hydrationDelta: -4,
+    shopItemId: 'shwapno-biryani-box',
+    color: '#ea580c',
+    starter: false,
+  },
+  {
+    id: 'matcha_mochi',
+    name: 'Matcha Mochi',
+    actionLabel: 'Eat Mochi',
+    icon: '🍡',
+    description: 'Sweet Tokyo dessert from Shwapno. Instant Mood lift!',
+    expressionIndex: 19,
+    sfxKind: 'eat',
+    moodDelta: 35,
+    energyDelta: 20,
+    color: '#4ade80',
+    starter: false,
+  },
+  {
+    id: 'none',
+    name: 'Empty Hands',
+    actionLabel: 'Wave',
+    icon: '✋',
+    description: 'Put away carried item and walk hands-free.',
+    expressionIndex: 1,
+    sfxKind: 'toggle',
+    color: '#94a3b8',
+    starter: true,
+  },
+];
+
 export const NPCS: NpcDefinition[] = [
   {
     id: 'npc-guide',
@@ -787,6 +923,12 @@ export interface AABB {
   maxZ: number;
 }
 
+export interface CircleCollider {
+  x: number;
+  z: number;
+  radius: number;
+}
+
 export function getZoneColliders(zone: WorldZone): AABB[] {
   if (zone === 'plaza') {
     const boxes: AABB[] = BUILDINGS.map((b) => ({
@@ -797,6 +939,8 @@ export function getZoneColliders(zone: WorldZone): AABB[] {
     }));
     // Central fountain collider
     boxes.push({ minX: -3.6, maxX: 3.6, minZ: -3.6, maxZ: 3.6 });
+    // SAARC & World Flight Departure Kiosk collider at (0, -8.8)
+    boxes.push({ minX: -1.9, maxX: 1.9, minZ: -9.55, maxZ: -8.05 });
     return boxes;
   }
 
@@ -805,6 +949,8 @@ export function getZoneColliders(zone: WorldZone): AABB[] {
     return [
       // Sofa
       { minX: -4.2, maxX: -0.8, minZ: -4.8, maxZ: -2.9 },
+      // TV Stand
+      { minX: -3.85, maxX: -1.15, minZ: -6.65, maxZ: -5.8 },
       // Bed
       { minX: 2.2, maxX: 5.8, minZ: -5.6, maxZ: -2.4 },
       // Kitchen counter
@@ -812,8 +958,47 @@ export function getZoneColliders(zone: WorldZone): AABB[] {
     ];
   }
 
-  // Shop interior counters
-  return [{ minX: -2.5, maxX: 2.5, minZ: -4.5, maxZ: -2.7 }];
+  // Shop interior counters & merchandise shelves
+  return [
+    { minX: -2.5, maxX: 2.5, minZ: -4.2, maxZ: -2.8 },
+    { minX: -5.0, maxX: -3.4, minZ: -6.2, maxZ: -5.4 },
+    { minX: -0.8, maxX: 0.8, minZ: -6.2, maxZ: -5.4 },
+    { minX: 3.4, maxX: 5.0, minZ: -6.2, maxZ: -5.4 },
+  ];
+}
+
+export function getZoneCircleColliders(zone: WorldZone): CircleCollider[] {
+  if (zone === 'plaza') {
+    const circles: CircleCollider[] = [
+      // Central round fountain basin outer rim
+      { x: 0, z: 0, radius: 3.85 },
+    ];
+    // 8 SAARC Flagpoles
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2 + 0.35;
+      circles.push({ x: Math.cos(angle) * 9.8, z: Math.sin(angle) * 9.8, radius: 0.28 });
+    }
+    // 8 Street Lantern posts
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2 + 0.15;
+      circles.push({ x: Math.cos(angle) * 20, z: Math.sin(angle) * 20, radius: 0.32 });
+    }
+    // 26 Instanced Toon Trees (trunk colliders matching worldBuilder.ts exact math)
+    for (let i = 0; i < 26; i++) {
+      const angle = (i / 26) * Math.PI * 2;
+      const rad = 36 + (i % 3) * 5;
+      const s = 0.88 + ((i * 37) % 30) / 100;
+      circles.push({ x: Math.cos(angle) * rad, z: Math.sin(angle) * rad, radius: 0.42 * s });
+    }
+    return circles;
+  }
+
+  if (zone === 'home' || zone === 'apartment_2a' || zone === 'apartment_1b') {
+    // Interactive floor lamp base
+    return [{ x: 4.5, z: 0.5, radius: 0.38 }];
+  }
+
+  return [];
 }
 
 export function resolveMovement(
@@ -823,13 +1008,19 @@ export function resolveMovement(
   dz: number,
   zone: WorldZone,
   playerRadius = 0.55,
-): { x: number; z: number } {
+  dynamicCircles?: CircleCollider[],
+): { x: number; z: number; collided: boolean } {
   const colliders = getZoneColliders(zone);
+  const circleColliders = getZoneCircleColliders(zone);
   const bound = zone === 'plaza' ? 46 : 6.1;
 
-  let nextX = Math.max(-bound, Math.min(bound, x + dx));
-  let nextZ = Math.max(-bound, Math.min(bound, z + dz));
+  const rawX = x + dx;
+  const rawZ = z + dz;
+  let nextX = Math.max(-bound, Math.min(bound, rawX));
+  let nextZ = Math.max(-bound, Math.min(bound, rawZ));
+  let collided = nextX !== rawX || nextZ !== rawZ;
 
+  // 1. AABB obstacle resolution (buildings, kiosk, furniture, shelves)
   for (const box of colliders) {
     const minX = box.minX - playerRadius;
     const maxX = box.maxX + playerRadius;
@@ -837,7 +1028,7 @@ export function resolveMovement(
     const maxZ = box.maxZ + playerRadius;
 
     if (nextX > minX && nextX < maxX && nextZ > minZ && nextZ < maxZ) {
-      // Resolve along axis of least penetration
+      collided = true;
       const penLeft = Math.abs(nextX - minX);
       const penRight = Math.abs(maxX - nextX);
       const penTop = Math.abs(nextZ - minZ);
@@ -851,7 +1042,37 @@ export function resolveMovement(
     }
   }
 
-  return { x: nextX, z: nextZ };
+  // 2. Static circle obstacles (fountain, flagpoles, street lanterns, tree trunks, floor lamp)
+  const resolveCircles = (list: CircleCollider[]) => {
+    for (const c of list) {
+      const minDist = c.radius + playerRadius;
+      const vx = nextX - c.x;
+      const vz = nextZ - c.z;
+      const distSq = vx * vx + vz * vz;
+      if (distSq < minDist * minDist) {
+        collided = true;
+        const dist = Math.sqrt(distSq);
+        if (dist > 0.0001) {
+          const push = minDist - dist;
+          nextX += (vx / dist) * push;
+          nextZ += (vz / dist) * push;
+        } else {
+          nextZ += minDist;
+        }
+      }
+    }
+  };
+
+  resolveCircles(circleColliders);
+  if (dynamicCircles && dynamicCircles.length > 0) {
+    resolveCircles(dynamicCircles);
+  }
+
+  // Re-clamp to world boundary after pushout
+  nextX = Math.max(-bound, Math.min(bound, nextX));
+  nextZ = Math.max(-bound, Math.min(bound, nextZ));
+
+  return { x: nextX, z: nextZ, collided };
 }
 
 export type InteractTarget =

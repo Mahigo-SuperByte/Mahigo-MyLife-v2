@@ -6,18 +6,25 @@ import { purchaseBuildingDeed, purchaseShopItem } from './game/economy';
 import type {
   BuildingDefinition,
   CameraPOV,
+  CarriedItemId,
   ChatMessageItem,
   DayCycleConfig,
   DayCyclePhase,
   GameScreenState,
   OstTrackId,
   PlayerAvatarConfig,
+  PlayerCondition,
   PlayerProgress,
   RemotePlayerState,
   ShopItem,
   WorldZone,
 } from './game/types';
-import { getCurrentDayCyclePhase, type InteractTarget } from './game/worldData';
+import {
+  CARRIED_ITEMS,
+  getCurrentDayCyclePhase,
+  getSyncedTrackForPhase,
+  type InteractTarget,
+} from './game/worldData';
 import { switchAudio } from './audio/switchAudio';
 import {
   loadCloudPlayerProfile,
@@ -78,6 +85,7 @@ function loadSavedAvatar(): PlayerAvatarConfig {
     pantsColor: defaultPreset.pantsColor,
     outfitId: 'default',
     accessoryId: 'none',
+    carriedItemId: 'bubble_tea',
   };
   try {
     const raw = localStorage.getItem(STORAGE_AVATAR_KEY);
@@ -161,10 +169,30 @@ function MahigoWorldApp() {
   const [activeExpression, setActiveExpression] = useState<number>(0);
   const [headSource, setHeadSource] = useState<'ffl-wasm' | 'arian-glb' | 'procedural-fallback'>('arian-glb');
 
-  const [ostTrack, setOstTrack] = useState<OstTrackId>('plaza');
+  const [ostTrack, setOstTrack] = useState<OstTrackId>(() => {
+    const initial = getCurrentDayCyclePhase(new Date());
+    return getSyncedTrackForPhase(initial.phase, 'plaza');
+  });
+  const [musicSynced, setMusicSynced] = useState(true);
   const [muted, setMuted] = useState(false);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [interactTarget, setInteractTarget] = useState<InteractTarget | null>(null);
+  const [condition, setCondition] = useState<PlayerCondition>({
+    energy: 86,
+    mood: 84,
+    hydration: 80,
+  });
+  const [actionToast, setActionToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setActionToast(msg);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setActionToast(null);
+      toastTimerRef.current = null;
+    }, 2400);
+  }, []);
 
   // Modals & Drawers
   const [avatarStudioOpen, setAvatarStudioOpen] = useState(false);
@@ -205,6 +233,7 @@ function MahigoWorldApp() {
       night: '21:00',
       midnight: '01:30',
     };
+    setMusicSynced(true);
     setDayCycle((prev) => {
       if (prev.syncRealTime) {
         const nextIdx = (order.indexOf(prev.phase) + 1) % order.length;
@@ -292,13 +321,35 @@ function MahigoWorldApp() {
       setActiveNpcId(null);
       setSocialOpen(false);
       setBuildingsOpen(false);
-      setOstTrack('home');
-      switchAudio.setTrack('home');
-    } else if (zone === 'plaza' && ostTrack === 'home') {
-      setOstTrack('plaza');
-      switchAudio.setTrack('plaza');
+      setTravelOpen(false);
     }
-  }, [isInsideHome, zone, ostTrack]);
+  }, [isInsideHome]);
+
+  // Music Sync: Night/Midnight -> Night Market Lanterns, Day/Dawn/Sunrise/Sunset -> Mahigo Plaza Breeze, Home -> Cozy Home Lounge
+  useEffect(() => {
+    if (!musicSynced) return;
+    const synced = getSyncedTrackForPhase(dayCycle.phase, zone);
+    setOstTrack(synced);
+    switchAudio.setTrack(synced);
+  }, [dayCycle.phase, zone, musicSynced]);
+
+  // Re-enable Music Sync whenever the player changes zone or world day phase
+  useEffect(() => {
+    setMusicSynced(true);
+  }, [zone]);
+
+  // Gentle condition drift while playing so using carried drinks/snacks feels rewarding
+  useEffect(() => {
+    if (screenState !== 'playing') return;
+    const id = window.setInterval(() => {
+      setCondition((prev) => ({
+        energy: Math.max(15, prev.energy - (isInsideHome ? -1 : 0.6)),
+        mood: Math.max(15, prev.mood - (isInsideHome ? -0.8 : 0.35)),
+        hydration: Math.max(15, prev.hydration - 0.55),
+      }));
+    }, 6000);
+    return () => window.clearInterval(id);
+  }, [screenState, isInsideHome]);
 
   // Start/pause Switch OST based on screenState
   useEffect(() => {
@@ -561,8 +612,62 @@ function MahigoWorldApp() {
         outfitId: item.id,
       }));
     }
+    if (item.category === 'food') {
+      const matchedProp = CARRIED_ITEMS.find((ci) => ci.shopItemId === item.id);
+      if (matchedProp) {
+        setAvatar((prev) => ({ ...prev, carriedItemId: matchedProp.id }));
+      }
+    }
+    if (outcome.ok) {
+      worldHandleRef.current?.triggerAction('purchase', 2.0);
+      showToast(`Purchased ${item.name}!`);
+    }
     return outcome;
-  }, []);
+  }, [showToast]);
+
+  const unlockedCarriedItems = useMemo(
+    () =>
+      CARRIED_ITEMS.filter(
+        (item) => item.starter || (item.shopItemId ? progress.inventory.includes(item.shopItemId) : false),
+      ),
+    [progress.inventory],
+  );
+
+  const activeCarriedItem = useMemo(() => {
+    const id = avatar.carriedItemId ?? 'bubble_tea';
+    return unlockedCarriedItems.find((i) => i.id === id) || CARRIED_ITEMS[0];
+  }, [avatar.carriedItemId, unlockedCarriedItems]);
+
+  const handleCycleCarriedItem = useCallback(() => {
+    const currentIdx = unlockedCarriedItems.findIndex((i) => i.id === activeCarriedItem.id);
+    const nextItem = unlockedCarriedItems[(currentIdx + 1) % unlockedCarriedItems.length];
+    if (!nextItem) return;
+    setAvatar((prev) => ({ ...prev, carriedItemId: nextItem.id }));
+    showToast(`Carrying ${nextItem.icon} ${nextItem.name}`);
+  }, [unlockedCarriedItems, activeCarriedItem.id, showToast]);
+
+  const handleUseCarriedItem = useCallback(() => {
+    const item = activeCarriedItem;
+    const actionMap: Record<CarriedItemId, Parameters<NonNullable<WorldCanvasHandle>['triggerAction']>[0]> = {
+      bubble_tea: 'sip',
+      mango_lassi: 'sip',
+      biryani_box: 'eat',
+      matcha_mochi: 'eat',
+      camera: 'camera',
+      guitar: 'guitar',
+      football: 'football',
+      lantern: 'lantern',
+      umbrella: 'umbrella',
+      none: 'talk',
+    };
+    worldHandleRef.current?.triggerUseItem(item.id, item.sfxKind, actionMap[item.id] ?? 'talk');
+    setCondition((prev) => ({
+      energy: Math.max(0, Math.min(100, prev.energy + (item.energyDelta ?? 0))),
+      mood: Math.max(0, Math.min(100, prev.mood + (item.moodDelta ?? 0))),
+      hydration: Math.max(0, Math.min(100, prev.hydration + (item.hydrationDelta ?? 0))),
+    }));
+    showToast(`${item.icon} ${item.actionLabel}: ${item.name}`);
+  }, [activeCarriedItem, showToast]);
 
   const handleBuyBuilding = useCallback((building: BuildingDefinition) => {
     let outcome: { ok: boolean; reason?: string } = { ok: false };
@@ -588,6 +693,7 @@ function MahigoWorldApp() {
       };
       setChatMessages((prev) => [...prev, msg].slice(-80));
       mpClientRef.current?.sendChat(msg);
+      worldHandleRef.current?.triggerAction('chat', 1.8);
       if (cloudUser) {
         sendCloudChatMessage(
           cloudUser.uid,
@@ -638,6 +744,8 @@ function MahigoWorldApp() {
         onPointerLockChange={setPointerLocked}
         onMiiSourceResolved={setHeadSource}
         onTogglePov={handleTogglePov}
+        onUseCarriedItem={handleUseCarriedItem}
+        onCycleCarriedItem={handleCycleCarriedItem}
         onStateBroadcast={(netState) => {
           mpClientRef.current?.sendState({
             ...netState,
@@ -666,13 +774,18 @@ function MahigoWorldApp() {
             progress={progress}
             activeExpression={activeExpression}
             ostTrack={ostTrack}
+            musicSynced={musicSynced}
             muted={muted}
             pointerLocked={pointerLocked}
             onlineCount={remotePlayers.length + 1}
             interactTarget={interactTarget}
             dayCycle={dayCycle}
+            condition={condition}
+            carriedItem={activeCarriedItem}
+            actionToast={actionToast}
             onTogglePov={handleTogglePov}
             onSelectTrack={(track) => {
+              setMusicSynced(false);
               setOstTrack(track);
               switchAudio.setTrack(track);
             }}
@@ -690,6 +803,8 @@ function MahigoWorldApp() {
             onCycleDayPhase={handleCycleDayPhase}
             onTriggerEmote={(em) => worldHandleRef.current?.triggerEmote(em)}
             onTriggerInteract={() => worldHandleRef.current?.triggerInteract()}
+            onUseCarriedItem={handleUseCarriedItem}
+            onCycleCarriedItem={handleCycleCarriedItem}
             onPause={() => setScreenState('paused')}
           />
 
@@ -796,7 +911,11 @@ function MahigoWorldApp() {
       <TravelModal
         open={travelOpen && !isInsideHome}
         activeCountry={avatar.country}
-        onSelectCountry={(country) => setAvatar((prev) => ({ ...prev, country }))}
+        onSelectCountry={(country) => {
+          setAvatar((prev) => ({ ...prev, country }));
+          worldHandleRef.current?.triggerAction('travel', 2.0);
+          showToast(`Arrived in ${country}!`);
+        }}
         onClose={() => setTravelOpen(false)}
       />
 
