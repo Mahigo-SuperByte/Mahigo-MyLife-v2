@@ -85,7 +85,7 @@
         "tilottoma-rain-shower",
         "artisan-sakura-hoodie"
       ],
-      "online": true,
+      "online": false,
       "updatedAt": 1797611382871
     },
     "player_clefw8xj": {
@@ -169,8 +169,36 @@
         "home"
       ],
       "inventory": [],
-      "online": true,
+      "online": false,
       "updatedAt": 1797611382638
+    },
+    "player_9puth0fd": {
+      "id": "player_9puth0fd",
+      "displayName": "Mahir",
+      "country": "Bangladesh",
+      "miiName": "Mahir",
+      "miiStoreData": "AwAAQOlVognnx0GC2/uogAOzuI0n2QAAAFRNAGEAaABpAHIAAAAAAAAAAAAAAEBAAAAhAQ9oRBgmNEYUgRITaA0AACkAUkhQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAG/5",
+      "shirtColor": "#0ea5e9",
+      "pantsColor": "#1e293b",
+      "outfitId": "default",
+      "accessoryId": "none",
+      "x": 0,
+      "y": 0,
+      "z": 3.6,
+      "yaw": 0,
+      "expression": 0,
+      "zone": "home",
+      "isMoving": false,
+      "isSprinting": false,
+      "isJumping": false,
+      "peerId": "mahigo-player_9puth0fd-2bno",
+      "azureCoins": 260,
+      "ownedBuildings": [
+        "home"
+      ],
+      "inventory": [],
+      "online": true,
+      "updatedAt": 1797615626881
     }
   },
   "chat": [

@@ -129,7 +129,7 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
   neckSocket.position.set(0, 0.65, 0);
   torso.add(neckSocket);
 
-  const neckCylinder = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.095, 0.1, 12), skinMat);
+  const neckCylinder = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.105, 0.16, 14), skinMat);
   neckCylinder.position.y = -0.02;
   neckSocket.add(neckCylinder);
 

@@ -7,6 +7,8 @@ import type {
   BuildingDefinition,
   CameraPOV,
   ChatMessageItem,
+  DayCycleConfig,
+  DayCyclePhase,
   GameScreenState,
   OstTrackId,
   PlayerAvatarConfig,
@@ -15,7 +17,7 @@ import type {
   ShopItem,
   WorldZone,
 } from './game/types';
-import { type InteractTarget } from './game/worldData';
+import { getCurrentDayCyclePhase, type InteractTarget } from './game/worldData';
 import { switchAudio } from './audio/switchAudio';
 import {
   loadCloudPlayerProfile,
@@ -38,6 +40,7 @@ import { ExpressionWheelModal } from './components/ExpressionWheelModal';
 import { ShopDialogueModal } from './components/ShopDialogueModal';
 import { SocialChatDrawer } from './components/SocialChatDrawer';
 import { BuildingsDirectoryModal } from './components/BuildingsDirectoryModal';
+import { TravelModal } from './components/TravelModal';
 import {
   WorldCanvas,
   type MobileInputState,
@@ -169,6 +172,54 @@ function MahigoWorldApp() {
   const [activeNpcId, setActiveNpcId] = useState<string | null>(null);
   const [socialOpen, setSocialOpen] = useState(false);
   const [buildingsOpen, setBuildingsOpen] = useState(false);
+  const [travelOpen, setTravelOpen] = useState(false);
+
+  // Day/Night World Cycle synced to real local Date & Time
+  const [dayCycle, setDayCycle] = useState<DayCycleConfig>(() => {
+    const initial = getCurrentDayCyclePhase(new Date());
+    return { phase: initial.phase, syncRealTime: true, timeLabel: initial.timeLabel };
+  });
+
+  useEffect(() => {
+    if (!dayCycle.syncRealTime) return;
+    const syncNow = () => {
+      const next = getCurrentDayCyclePhase(new Date());
+      setDayCycle((prev) =>
+        prev.syncRealTime
+          ? { phase: next.phase, syncRealTime: true, timeLabel: next.timeLabel }
+          : prev,
+      );
+    };
+    syncNow();
+    const id = window.setInterval(syncNow, 30000);
+    return () => window.clearInterval(id);
+  }, [dayCycle.syncRealTime]);
+
+  const handleCycleDayPhase = useCallback(() => {
+    const order: DayCyclePhase[] = ['day', 'sunset', 'night', 'midnight', 'dawn', 'sunrise'];
+    const defaultLabels: Record<DayCyclePhase, string> = {
+      dawn: '06:00',
+      sunrise: '07:30',
+      day: '12:00',
+      sunset: '18:15',
+      night: '21:00',
+      midnight: '01:30',
+    };
+    setDayCycle((prev) => {
+      if (prev.syncRealTime) {
+        const nextIdx = (order.indexOf(prev.phase) + 1) % order.length;
+        const nextPhase = order[nextIdx];
+        return { phase: nextPhase, syncRealTime: false, timeLabel: defaultLabels[nextPhase] };
+      }
+      const idx = order.indexOf(prev.phase);
+      if (idx === order.length - 1) {
+        const live = getCurrentDayCyclePhase(new Date());
+        return { phase: live.phase, syncRealTime: true, timeLabel: live.timeLabel };
+      }
+      const nextPhase = order[idx + 1];
+      return { phase: nextPhase, syncRealTime: false, timeLabel: defaultLabels[nextPhase] };
+    });
+  }, []);
 
   // Mobile touch detection
   const [isTouchViewport, setIsTouchViewport] = useState(false);
@@ -451,12 +502,13 @@ function MahigoWorldApp() {
       }
 
       if (e.code === 'Escape' || e.code === 'KeyP') {
-        if (avatarStudioOpen || expressionsOpen || activeNpcId || socialOpen || buildingsOpen) {
+        if (avatarStudioOpen || expressionsOpen || activeNpcId || socialOpen || buildingsOpen || travelOpen) {
           setAvatarStudioOpen(false);
           setExpressionsOpen(false);
           setActiveNpcId(null);
           setSocialOpen(false);
           setBuildingsOpen(false);
+          setTravelOpen(false);
           return;
         }
         if (e.code === 'KeyP' && screenState !== 'title') {
@@ -483,6 +535,7 @@ function MahigoWorldApp() {
     activeNpcId,
     socialOpen,
     buildingsOpen,
+    travelOpen,
     handleStartWorld,
   ]);
 
@@ -571,6 +624,7 @@ function MahigoWorldApp() {
         avatar={avatar}
         manualExpression={manualExpression}
         remotePlayers={remotePlayers}
+        dayCycle={dayCycle}
         mobileInputRef={mobileInputRef}
         worldHandleRef={worldHandleRef}
         onCoinCollected={(amount) =>
@@ -579,6 +633,7 @@ function MahigoWorldApp() {
         onInteractTargetChange={setInteractTarget}
         onZoneChange={setZone}
         onTalkNpc={setActiveNpcId}
+        onOpenTravel={() => setTravelOpen(true)}
         onActiveExpressionChange={setActiveExpression}
         onPointerLockChange={setPointerLocked}
         onMiiSourceResolved={setHeadSource}
@@ -615,6 +670,7 @@ function MahigoWorldApp() {
             pointerLocked={pointerLocked}
             onlineCount={remotePlayers.length + 1}
             interactTarget={interactTarget}
+            dayCycle={dayCycle}
             onTogglePov={handleTogglePov}
             onSelectTrack={(track) => {
               setOstTrack(track);
@@ -630,6 +686,8 @@ function MahigoWorldApp() {
             onOpenExpressions={() => setExpressionsOpen(true)}
             onOpenSocial={() => setSocialOpen(true)}
             onOpenBuildingsMap={() => setBuildingsOpen(true)}
+            onOpenTravel={() => setTravelOpen(true)}
+            onCycleDayPhase={handleCycleDayPhase}
             onTriggerEmote={(em) => worldHandleRef.current?.triggerEmote(em)}
             onTriggerInteract={() => worldHandleRef.current?.triggerInteract()}
             onPause={() => setScreenState('paused')}
@@ -733,6 +791,13 @@ function MahigoWorldApp() {
         onBuyBuilding={handleBuyBuilding}
         onEnterBuilding={(b) => worldHandleRef.current?.enterZone(b.zone)}
         onClose={() => setBuildingsOpen(false)}
+      />
+
+      <TravelModal
+        open={travelOpen && !isInsideHome}
+        activeCountry={avatar.country}
+        onSelectCountry={(country) => setAvatar((prev) => ({ ...prev, country }))}
+        onClose={() => setTravelOpen(false)}
       />
 
       <SocialChatDrawer

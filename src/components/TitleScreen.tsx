@@ -1,6 +1,5 @@
 import React from 'react';
 import { Globe, Sparkles, UserCheck } from 'lucide-react';
-import { COUNTRIES } from '../game/worldData';
 import { switchAudio } from '../audio/switchAudio';
 
 interface TitleScreenProps {
@@ -22,12 +21,19 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 }) => {
   return (
     <div className="fixed inset-0 z-20 flex flex-col justify-between p-6 md:p-10 pointer-events-none">
-      {/* Top Affiliation Line */}
+      {/* Top Affiliation Line with Official Flag emblem */}
       <div className="flex items-center justify-between">
-        <div className="pointer-events-auto inline-flex items-center gap-2.5 bg-slate-950/85 text-white px-4 py-2 rounded-xl border border-white/15 shadow-lg">
+        <div className="pointer-events-auto inline-flex items-center gap-2.5 bg-slate-950/85 text-white px-4 py-2 rounded-xl border border-sky-400/30 shadow-lg">
+          <svg viewBox="0 0 36 24" className="w-7 h-5 rounded-xs border border-amber-300/90 shrink-0" aria-label="Official Flag of Mahigo MyLife">
+            <rect width="36" height="24" fill="#0284c7" />
+            <rect x="1.5" y="1.5" width="33" height="21" fill="none" stroke="#fbbf24" strokeWidth="1.2" />
+            <circle cx="18" cy="11.5" r="6" fill="none" stroke="#fef08a" strokeWidth="1.1" />
+            <ellipse cx="18" cy="11.5" rx="9.5" ry="3" fill="none" stroke="#fbbf24" strokeWidth="0.9" transform="rotate(-22 18 11.5)" />
+            <text x="18" y="14.2" textAnchor="middle" fill="#fef08a" fontSize="8" fontWeight="900" fontFamily="Outfit, sans-serif">M</text>
+          </svg>
           <Globe className="w-4 h-4 text-sky-400" />
           <span className="text-xs font-semibold tracking-wide">
-            Mahigo Internationals · Global Virtual Plaza
+            Mahigo Internationals · SAARC &amp; Global Virtual Plaza
           </span>
         </div>
 
@@ -100,11 +106,32 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               }}
               className="w-full bg-slate-900 text-white text-sm font-medium px-3 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:border-sky-400"
             >
-              {COUNTRIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
+              <optgroup label="⭐ SAARC Member Countries (South Asia)">
+                <option value="Bangladesh">🇧🇩 Bangladesh</option>
+                <option value="Afghanistan">🇦🇫 Afghanistan</option>
+                <option value="Pakistan">🇵🇰 Pakistan</option>
+                <option value="India">🇮🇳 India</option>
+                <option value="Sri Lanka">🇱🇰 Sri Lanka</option>
+                <option value="Nepal">🇳🇵 Nepal</option>
+                <option value="Bhutan">🇧🇹 Bhutan</option>
+                <option value="Maldives">🇲🇻 Maldives</option>
+              </optgroup>
+              <optgroup label="🌍 Global Nations">
+                <option value="Japan">🇯🇵 Japan</option>
+                <option value="United States">🇺🇸 United States</option>
+                <option value="United Kingdom">🇬🇧 United Kingdom</option>
+                <option value="Canada">🇨🇦 Canada</option>
+                <option value="South Korea">🇰🇷 South Korea</option>
+                <option value="Germany">🇩🇪 Germany</option>
+                <option value="France">🇫🇷 France</option>
+                <option value="Brazil">🇧🇷 Brazil</option>
+                <option value="Australia">🇦🇺 Australia</option>
+                <option value="Malaysia">🇲🇾 Malaysia</option>
+                <option value="Indonesia">🇮🇩 Indonesia</option>
+                <option value="Singapore">🇸🇬 Singapore</option>
+                <option value="Italy">🇮🇹 Italy</option>
+                <option value="Spain">🇪🇸 Spain</option>
+              </optgroup>
             </select>
           </div>
 

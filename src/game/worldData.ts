@@ -1,8 +1,27 @@
-import type { BuildingDefinition, NpcDefinition, OstTrackInfo, ShopItem, WorldZone } from './types';
+import type {
+  BuildingDefinition,
+  DayCyclePhase,
+  NpcDefinition,
+  OstTrackInfo,
+  ShopItem,
+  WorldZone,
+} from './types';
 import { MII_PRESETS } from './miiUtils';
 
-export const COUNTRIES = [
+export const SAARC_COUNTRIES = [
+  'Afghanistan',
   'Bangladesh',
+  'Bhutan',
+  'India',
+  'Maldives',
+  'Nepal',
+  'Pakistan',
+  'Sri Lanka',
+] as const;
+
+export type SaarcCountry = (typeof SAARC_COUNTRIES)[number];
+
+export const GLOBAL_COUNTRIES = [
   'Japan',
   'United States',
   'United Kingdom',
@@ -12,13 +31,366 @@ export const COUNTRIES = [
   'France',
   'Brazil',
   'Australia',
-  'India',
   'Malaysia',
   'Indonesia',
   'Singapore',
   'Italy',
   'Spain',
-];
+] as const;
+
+export const COUNTRIES = [...SAARC_COUNTRIES, ...GLOBAL_COUNTRIES] as const;
+
+export interface CountryInfo {
+  name: string;
+  flag: string;
+  region: 'SAARC' | 'Global';
+  greeting: string;
+  capital: string;
+  accent: string;
+}
+
+export const COUNTRY_METADATA: Record<string, CountryInfo> = {
+  Afghanistan: {
+    name: 'Afghanistan',
+    flag: '🇦🇫',
+    region: 'SAARC',
+    greeting: 'Salam Alaikum!',
+    capital: 'Kabul',
+    accent: '#10b981',
+  },
+  Bangladesh: {
+    name: 'Bangladesh',
+    flag: '🇧🇩',
+    region: 'SAARC',
+    greeting: 'Shagotom!',
+    capital: 'Dhaka',
+    accent: '#006a4e',
+  },
+  Bhutan: {
+    name: 'Bhutan',
+    flag: '🇧🇹',
+    region: 'SAARC',
+    greeting: 'Kuzuzangpo La!',
+    capital: 'Thimphu',
+    accent: '#f59e0b',
+  },
+  India: {
+    name: 'India',
+    flag: '🇮🇳',
+    region: 'SAARC',
+    greeting: 'Namaste!',
+    capital: 'New Delhi',
+    accent: '#f97316',
+  },
+  Maldives: {
+    name: 'Maldives',
+    flag: '🇲🇻',
+    region: 'SAARC',
+    greeting: 'Maruhabaa!',
+    capital: 'Malé',
+    accent: '#06b6d4',
+  },
+  Nepal: {
+    name: 'Nepal',
+    flag: '🇳🇵',
+    region: 'SAARC',
+    greeting: 'Namaste!',
+    capital: 'Kathmandu',
+    accent: '#dc2626',
+  },
+  Pakistan: {
+    name: 'Pakistan',
+    flag: '🇵🇰',
+    region: 'SAARC',
+    greeting: 'Khushamdeed!',
+    capital: 'Islamabad',
+    accent: '#047857',
+  },
+  'Sri Lanka': {
+    name: 'Sri Lanka',
+    flag: '🇱🇰',
+    region: 'SAARC',
+    greeting: 'Ayubowan / Vanakkam!',
+    capital: 'Colombo',
+    accent: '#eab308',
+  },
+  Japan: {
+    name: 'Japan',
+    flag: '🇯🇵',
+    region: 'Global',
+    greeting: 'Konnichiwa!',
+    capital: 'Tokyo',
+    accent: '#ef4444',
+  },
+  'United States': {
+    name: 'United States',
+    flag: '🇺🇸',
+    region: 'Global',
+    greeting: 'Welcome!',
+    capital: 'Washington, D.C.',
+    accent: '#3b82f6',
+  },
+  'United Kingdom': {
+    name: 'United Kingdom',
+    flag: '🇬🇧',
+    region: 'Global',
+    greeting: 'Hello there!',
+    capital: 'London',
+    accent: '#1d4ed8',
+  },
+  Canada: {
+    name: 'Canada',
+    flag: '🇨🇦',
+    region: 'Global',
+    greeting: 'Bonjour & Welcome!',
+    capital: 'Ottawa',
+    accent: '#e11d48',
+  },
+  'South Korea': {
+    name: 'South Korea',
+    flag: '🇰🇷',
+    region: 'Global',
+    greeting: 'Annyeonghaseyo!',
+    capital: 'Seoul',
+    accent: '#6366f1',
+  },
+  Germany: {
+    name: 'Germany',
+    flag: '🇩🇪',
+    region: 'Global',
+    greeting: 'Guten Tag!',
+    capital: 'Berlin',
+    accent: '#eab308',
+  },
+  France: {
+    name: 'France',
+    flag: '🇫🇷',
+    region: 'Global',
+    greeting: 'Bienvenue!',
+    capital: 'Paris',
+    accent: '#2563eb',
+  },
+  Brazil: {
+    name: 'Brazil',
+    flag: '🇧🇷',
+    region: 'Global',
+    greeting: 'Olá & Bem-vindo!',
+    capital: 'Brasília',
+    accent: '#16a34a',
+  },
+  Australia: {
+    name: 'Australia',
+    flag: '🇦🇺',
+    region: 'Global',
+    greeting: 'G’day mate!',
+    capital: 'Canberra',
+    accent: '#0284c7',
+  },
+  Malaysia: {
+    name: 'Malaysia',
+    flag: '🇲🇾',
+    region: 'Global',
+    greeting: 'Selamat Datang!',
+    capital: 'Kuala Lumpur',
+    accent: '#e11d48',
+  },
+  Indonesia: {
+    name: 'Indonesia',
+    flag: '🇮🇩',
+    region: 'Global',
+    greeting: 'Selamat Datang!',
+    capital: 'Jakarta',
+    accent: '#ef4444',
+  },
+  Singapore: {
+    name: 'Singapore',
+    flag: '🇸🇬',
+    region: 'Global',
+    greeting: 'Welcome!',
+    capital: 'Singapore',
+    accent: '#dc2626',
+  },
+  Italy: {
+    name: 'Italy',
+    flag: '🇮🇹',
+    region: 'Global',
+    greeting: 'Benvenuto!',
+    capital: 'Rome',
+    accent: '#059669',
+  },
+  Spain: {
+    name: 'Spain',
+    flag: '🇪🇸',
+    region: 'Global',
+    greeting: '¡Bienvenido!',
+    capital: 'Madrid',
+    accent: '#ea580c',
+  },
+};
+
+export interface DayCycleProfile {
+  phase: DayCyclePhase;
+  label: string;
+  icon: string;
+  timeRange: string;
+  topColor: string;
+  midColor: string;
+  horizonColor: string;
+  fogColor: string;
+  sunColor: string;
+  sunDir: [number, number, number];
+  sunIntensity: number;
+  hemiSky: string;
+  hemiGround: string;
+  hemiIntensity: number;
+  nightFactor: number;
+  streetlightsOn: boolean;
+}
+
+export const DAY_CYCLE_PROFILES: Record<DayCyclePhase, DayCycleProfile> = {
+  dawn: {
+    phase: 'dawn',
+    label: 'Dawn',
+    icon: '🌄',
+    timeRange: '05:00 – 06:59',
+    topColor: '#312e81',
+    midColor: '#818cf8',
+    horizonColor: '#fbcfe8',
+    fogColor: '#fbcfe8',
+    sunColor: '#fef08a',
+    sunDir: [0.75, 0.22, 0.35],
+    sunIntensity: 1.15,
+    hemiSky: '#e0e7ff',
+    hemiGround: '#86efac',
+    hemiIntensity: 0.85,
+    nightFactor: 0.15,
+    streetlightsOn: false,
+  },
+  sunrise: {
+    phase: 'sunrise',
+    label: 'Sunrise',
+    icon: '🌅',
+    timeRange: '07:00 – 08:59',
+    topColor: '#0284c7',
+    midColor: '#fde047',
+    horizonColor: '#fed7aa',
+    fogColor: '#fed7aa',
+    sunColor: '#fbbf24',
+    sunDir: [0.65, 0.38, 0.32],
+    sunIntensity: 1.45,
+    hemiSky: '#bae6fd',
+    hemiGround: '#86efac',
+    hemiIntensity: 0.95,
+    nightFactor: 0.0,
+    streetlightsOn: false,
+  },
+  day: {
+    phase: 'day',
+    label: 'Day',
+    icon: '☀️',
+    timeRange: '09:00 – 16:59',
+    topColor: '#0284c7', // Mahigo signature royal azure blue
+    midColor: '#38bdf8',
+    horizonColor: '#dbeafe',
+    fogColor: '#ccebff',
+    sunColor: '#ffffff',
+    sunDir: [0.38, 0.88, 0.28],
+    sunIntensity: 1.6,
+    hemiSky: '#dbeafe',
+    hemiGround: '#86efac',
+    hemiIntensity: 1.0,
+    nightFactor: 0.0,
+    streetlightsOn: false,
+  },
+  sunset: {
+    phase: 'sunset',
+    label: 'Sunset',
+    icon: '🌇',
+    timeRange: '17:00 – 19:29',
+    topColor: '#4c1d95',
+    midColor: '#ea580c',
+    horizonColor: '#fde047',
+    fogColor: '#ea580c',
+    sunColor: '#f97316',
+    sunDir: [-0.85, 0.16, -0.32],
+    sunIntensity: 1.3,
+    hemiSky: '#c084fc',
+    hemiGround: '#78350f',
+    hemiIntensity: 0.85,
+    nightFactor: 0.35,
+    streetlightsOn: true,
+  },
+  night: {
+    phase: 'night',
+    label: 'Night',
+    icon: '🌌',
+    timeRange: '19:30 – 23:59',
+    topColor: '#0b1329',
+    midColor: '#152244',
+    horizonColor: '#1e3a5f',
+    fogColor: '#0f172a',
+    sunColor: '#93c5fd', // Moonlight
+    sunDir: [-0.35, 0.75, -0.42],
+    sunIntensity: 0.65,
+    hemiSky: '#1e293b',
+    hemiGround: '#0f172a',
+    hemiIntensity: 0.45,
+    nightFactor: 1.0,
+    streetlightsOn: true,
+  },
+  midnight: {
+    phase: 'midnight',
+    label: 'Midnight',
+    icon: '🌙',
+    timeRange: '00:00 – 04:59',
+    topColor: '#030712',
+    midColor: '#09122a',
+    horizonColor: '#0f172a',
+    fogColor: '#090e1a',
+    sunColor: '#cbd5e1', // Cool pale moon
+    sunDir: [-0.18, 0.92, -0.22],
+    sunIntensity: 0.45,
+    hemiSky: '#090e1a',
+    hemiGround: '#020617',
+    hemiIntensity: 0.35,
+    nightFactor: 1.0,
+    streetlightsOn: true,
+  },
+};
+
+export function getCurrentDayCyclePhase(now: Date = new Date()): {
+  phase: DayCyclePhase;
+  timeLabel: string;
+  progress: number;
+} {
+  const hours = now.getHours();
+  const minutes = now.getMinutes();
+  const totalMin = hours * 60 + minutes;
+  const timeLabel = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+
+  let phase: DayCyclePhase = 'day';
+  if (totalMin >= 0 && totalMin < 300) {
+    // 00:00 - 04:59
+    phase = 'midnight';
+  } else if (totalMin >= 300 && totalMin < 420) {
+    // 05:00 - 06:59
+    phase = 'dawn';
+  } else if (totalMin >= 420 && totalMin < 540) {
+    // 07:00 - 08:59
+    phase = 'sunrise';
+  } else if (totalMin >= 540 && totalMin < 1020) {
+    // 09:00 - 16:59
+    phase = 'day';
+  } else if (totalMin >= 1020 && totalMin < 1170) {
+    // 17:00 - 19:29
+    phase = 'sunset';
+  } else {
+    // 19:30 - 23:59
+    phase = 'night';
+  }
+
+  return { phase, timeLabel, progress: totalMin / 1440 };
+}
 
 export const OST_TRACKS: OstTrackInfo[] = [
   { id: 'plaza', title: 'Mahigo Plaza Breeze', bpm: 112, mood: 'Sunny Switch Promenade' },
@@ -355,7 +727,8 @@ export type InteractTarget =
   | { type: 'exit_building'; fromZone: WorldZone; label: string }
   | { type: 'talk_npc'; npc: NpcDefinition; label: string }
   | { type: 'toggle_lamp'; label: string }
-  | { type: 'sit_sofa'; label: string };
+  | { type: 'sit_sofa'; label: string }
+  | { type: 'travel_portal'; label: string };
 
 export function findNearestInteractable(
   x: number,
@@ -365,6 +738,16 @@ export function findNearestInteractable(
   if (zone === 'plaza') {
     let bestDist = 3.2;
     let best: InteractTarget | null = null;
+
+    // Check SAARC & World International Flight Terminal
+    const travelDist = Math.hypot(x - 0, z - (-8.8));
+    if (travelDist < 3.2 && travelDist < bestDist) {
+      bestDist = travelDist;
+      best = {
+        type: 'travel_portal',
+        label: 'Fly to SAARC / World Countries (Press E)',
+      };
+    }
 
     for (const b of BUILDINGS) {
       const d = Math.hypot(x - b.doorX, z - b.doorZ);
@@ -437,10 +820,10 @@ export function getSpawnForZone(zone: WorldZone, exitedFrom?: WorldZone): { x: n
         return { x: outX, y: 0, z: outZ, yaw: b.facingYaw };
       }
     }
-    // Initial spawn on open promenade facing central Mahigo Internationals Globe & Buildings
-    return { x: 0, y: 0, z: 14, yaw: Math.PI };
+    // Initial spawn on open promenade facing central Mahigo Internationals Globe & Buildings (-Z)
+    return { x: 0, y: 0, z: 14, yaw: 0 };
   }
 
-  // Interior room spawn just inside the door facing into the room
-  return { x: 0, y: 0, z: 3.6, yaw: Math.PI };
+  // Interior room spawn just inside the door facing into the room (-Z)
+  return { x: 0, y: 0, z: 3.6, yaw: 0 };
 }

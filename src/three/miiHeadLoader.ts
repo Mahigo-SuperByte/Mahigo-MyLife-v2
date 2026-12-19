@@ -42,34 +42,99 @@ export function disposeObject3D(root: THREE.Object3D) {
 }
 
 /**
- * Normalizes a loaded 3D head mesh using THREE.Box3 so its chin/neck base rests cleanly at (0, 0, 0)
- * and its height matches ~0.58 world units for clean attachment to neckSocket.
+ * Normalizes a loaded 3D head mesh using THREE.Box3 anchored to OpaFaceline (excluding transparent
+ * XluMask/XluGlass padding quads) so the chin ALWAYS rests flush on neckSocket with zero floating gap.
  */
-function normalizeHeadToSocket(headGroup: THREE.Group, targetHeight = 0.58) {
+function normalizeHeadToSocket(headGroup: THREE.Group, targetFaceHeight = 0.36) {
   headGroup.position.set(0, 0, 0);
   headGroup.scale.setScalar(1);
   headGroup.updateMatrixWorld(true);
 
-  const box = new THREE.Box3().setFromObject(headGroup);
-  if (box.isEmpty()) return;
+  const facelineBox = new THREE.Box3();
+  const opaqueBox = new THREE.Box3();
+  const fallbackBox = new THREE.Box3().setFromObject(headGroup);
 
-  const size = new THREE.Vector3();
-  const center = new THREE.Vector3();
-  box.getSize(size);
-  box.getCenter(center);
+  headGroup.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const matName = Array.isArray(mesh.material)
+      ? mesh.material.map((m) => m.name || '').join(' ')
+      : mesh.material?.name || '';
+    const meshName = mesh.name || '';
+    const combined = `${meshName} ${matName}`;
 
-  const scale = size.y > 0.001 ? targetHeight / size.y : 1;
+    if (combined.includes('Faceline')) {
+      facelineBox.expandByObject(mesh);
+    }
+    if (
+      combined.includes('Opa') ||
+      combined.includes('Faceline') ||
+      combined.includes('Forehead') ||
+      combined.includes('Hair') ||
+      combined.includes('Nose')
+    ) {
+      if (!combined.includes('Xlu') && !combined.includes('NoseLine')) {
+        opaqueBox.expandByObject(mesh);
+      }
+    }
+  });
+
+  const anchorBox = !facelineBox.isEmpty()
+    ? facelineBox
+    : !opaqueBox.isEmpty()
+      ? opaqueBox
+      : fallbackBox;
+
+  if (anchorBox.isEmpty()) return;
+
+  const anchorSize = new THREE.Vector3();
+  anchorBox.getSize(anchorSize);
+
+  const scale =
+    !facelineBox.isEmpty() && anchorSize.y > 0.001
+      ? targetFaceHeight / anchorSize.y
+      : anchorSize.y > 0.001
+        ? 0.56 / anchorSize.y
+        : 1;
+
   headGroup.scale.setScalar(scale);
   headGroup.updateMatrixWorld(true);
 
-  const scaledBox = new THREE.Box3().setFromObject(headGroup);
-  const scaledCenter = new THREE.Vector3();
-  scaledBox.getCenter(scaledCenter);
+  const scaledAnchor = new THREE.Box3();
+  headGroup.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const matName = Array.isArray(mesh.material)
+      ? mesh.material.map((m) => m.name || '').join(' ')
+      : mesh.material?.name || '';
+    const combined = `${mesh.name || ''} ${matName}`;
+    if (!facelineBox.isEmpty()) {
+      if (combined.includes('Faceline')) scaledAnchor.expandByObject(mesh);
+    } else if (!opaqueBox.isEmpty()) {
+      if (
+        (combined.includes('Opa') ||
+          combined.includes('Faceline') ||
+          combined.includes('Forehead') ||
+          combined.includes('Hair') ||
+          combined.includes('Nose')) &&
+        !combined.includes('Xlu') &&
+        !combined.includes('NoseLine')
+      ) {
+        scaledAnchor.expandByObject(mesh);
+      }
+    }
+  });
+  if (scaledAnchor.isEmpty()) {
+    scaledAnchor.setFromObject(headGroup);
+  }
 
-  // Align X/Z center to 0 and bottom of chin/neck to Y = 0
+  const scaledCenter = new THREE.Vector3();
+  scaledAnchor.getCenter(scaledCenter);
+
+  // Align face X/Z center to neck axis and seat the chin cleanly onto neckCylinder (zero gap, no collar clip!)
   headGroup.position.x -= scaledCenter.x;
   headGroup.position.z -= scaledCenter.z;
-  headGroup.position.y -= scaledBox.min.y - 0.02;
+  headGroup.position.y -= scaledAnchor.min.y - 0.03;
 }
 
 /**
@@ -94,9 +159,11 @@ class LocalFflRuntime {
   ): Promise<boolean> {
     try {
       this.renderer = renderer;
-      const fflPkg = (await import('../vendor/ffl/ffl.js')) as Record<string, any>;
-      const shaderPkg = (await import('../vendor/ffl/materials/FFLShaderMaterial.js')) as Record<string, any>;
-      const emscriptenPkg = (await import('../vendor/ffl/emscripten/ffl-emscripten-single-file.cjs')) as Record<string, any>;
+      const dynamicImport = (specifier: string) =>
+        import(/* @vite-ignore */ specifier) as Promise<Record<string, any>>;
+      const fflPkg = await dynamicImport('/vendor/ffl/ffl.js');
+      const shaderPkg = await dynamicImport('/vendor/ffl/materials/FFLShaderMaterial.js');
+      const emscriptenPkg = await dynamicImport('/vendor/ffl/emscripten/ffl-emscripten-single-file.cjs');
 
       const ModuleFactory = emscriptenPkg.default || emscriptenPkg;
       const wasmModule = await (typeof ModuleFactory === 'function' ? ModuleFactory() : ModuleFactory);
@@ -192,6 +259,56 @@ async function fetchMiiGlbWithFallback(opts: MiiHeadLoadOptions, expression: num
   }
 }
 
+function compositeFacelineTexture(sourceTex: THREE.Texture, fallbackSkinHex: string): THREE.Texture {
+  try {
+    const img = sourceTex.image as HTMLImageElement | ImageBitmap | HTMLCanvasElement | undefined;
+    if (!img) return sourceTex;
+    const w = (img as HTMLImageElement).naturalWidth || img.width || 256;
+    const h = (img as HTMLImageElement).naturalHeight || img.height || 512;
+    if (w <= 0 || h <= 0) return sourceTex;
+
+    // First sample pixel (0,0) from the faceline texture itself:
+    // Arian Kordi's OpaFaceline PNG stores exact sRGB skin RGB with alpha = 0 across the head!
+    let baseFill = fallbackSkinHex;
+    const probeCanvas = document.createElement('canvas');
+    probeCanvas.width = w;
+    probeCanvas.height = h;
+    const probeCtx = probeCanvas.getContext('2d');
+    if (probeCtx) {
+      probeCtx.drawImage(img as CanvasImageSource, 0, 0, w, h);
+      const px = probeCtx.getImageData(0, 0, 1, 1).data;
+      if (px && (px[0] > 0 || px[1] > 0 || px[2] > 0)) {
+        baseFill = `rgb(${px[0]}, ${px[1]}, ${px[2]})`;
+      }
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return sourceTex;
+
+    // Paint opaque skin background first so every alpha=0 pixel becomes solid skin
+    ctx.fillStyle = baseFill;
+    ctx.fillRect(0, 0, w, h);
+
+    // Composite makeup/blush/beard/wrinkle overlays on top using their real alpha
+    ctx.drawImage(img as CanvasImageSource, 0, 0, w, h);
+
+    const compTex = new THREE.CanvasTexture(canvas);
+    compTex.colorSpace = THREE.SRGBColorSpace;
+    compTex.wrapS = sourceTex.wrapS;
+    compTex.wrapT = sourceTex.wrapT;
+    compTex.flipY = sourceTex.flipY;
+    compTex.minFilter = THREE.LinearMipmapLinearFilter;
+    compTex.magFilter = THREE.LinearFilter;
+    compTex.needsUpdate = true;
+    return compTex;
+  } catch {
+    return sourceTex;
+  }
+}
+
 /**
  * Procedural stylized Mii-inspired head fallback (used ONLY if offline or API is unreachable).
  */
@@ -251,46 +368,73 @@ export function createProceduralFallbackHead(): LoadedMiiHeadInstance {
     const winkRight = idx === 13 || idx === 15 || idx === 17;
     const isAngry = idx === 2 || idx === 8 || idx === 18 || idx === 21;
     const isSorrow = idx === 3 || idx === 9 || idx === 25;
-    const isSmile = idx === 1 || idx === 7 || idx === 16 || idx === 17 || idx === 19 || idx === 20;
+    const isSmile = [1, 7, 16, 17, 19, 20, 23, 24].includes(idx);
     const isOpen = [4, 6, 7, 8, 9, 10, 11, 14, 15, 22, 27].includes(idx);
 
     // Brows
     ctx.strokeStyle = '#241815';
-    ctx.lineWidth = 8;
+    ctx.lineWidth = 7;
     ctx.lineCap = 'round';
     ctx.beginPath();
     if (isAngry) {
-      ctx.moveTo(48, 72);
-      ctx.lineTo(98, 90);
-      ctx.moveTo(208, 72);
-      ctx.lineTo(158, 90);
-    } else if (isSorrow) {
-      ctx.moveTo(48, 90);
-      ctx.lineTo(98, 74);
-      ctx.moveTo(208, 90);
-      ctx.lineTo(158, 74);
+      ctx.moveTo(48, 70);
+      ctx.lineTo(98, 92);
+      ctx.moveTo(208, 70);
+      ctx.lineTo(158, 92);
+    } else if (isSorrow || idx === 25) {
+      ctx.moveTo(48, 92);
+      ctx.lineTo(98, 72);
+      ctx.moveTo(208, idx === 25 ? 78 : 92);
+      ctx.lineTo(158, idx === 25 ? 64 : 72);
+    } else if (idx === 4 || idx === 10 || idx === 27) {
+      ctx.moveTo(50, 62);
+      ctx.lineTo(96, 62);
+      ctx.moveTo(206, 62);
+      ctx.lineTo(160, 62);
     } else {
-      ctx.moveTo(50, 78);
-      ctx.lineTo(98, 76);
-      ctx.moveTo(206, 78);
-      ctx.lineTo(158, 76);
+      ctx.moveTo(50, 76);
+      ctx.lineTo(98, 74);
+      ctx.moveTo(206, 76);
+      ctx.lineTo(158, 74);
     }
     ctx.stroke();
 
     // Eyes
-    const drawEye = (cx: number, closed: boolean, isHeart: boolean, isMoney: boolean) => {
-      if (isHeart) {
+    const drawEye = (cx: number, closed: boolean) => {
+      if (idx === 19) {
+        // Love (Heart eye)
         ctx.fillStyle = '#ef4444';
-        ctx.font = 'bold 34px sans-serif';
+        ctx.font = 'bold 36px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('♥', cx, 126);
         return;
       }
-      if (isMoney) {
-        ctx.fillStyle = '#0ea5e9';
-        ctx.font = 'bold 32px sans-serif';
+      if (idx === 24) {
+        // Money ($ eye)
+        ctx.fillStyle = '#0284c7';
+        ctx.font = 'bold 34px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('$', cx, 126);
+        return;
+      }
+      if (idx === 27) {
+        // Stunned (Dizzy spiral)
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(cx, 116, 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, 116, 5, 0, Math.PI * 2);
+        ctx.stroke();
+        return;
+      }
+      if (idx === 26) {
+        // Blank (Minimalist dot eye)
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(cx, 116, 5, 0, Math.PI * 2);
+        ctx.fill();
         return;
       }
       if (closed) {
@@ -315,15 +459,85 @@ export function createProceduralFallbackHead(): LoadedMiiHeadInstance {
       }
     };
 
-    drawEye(76, isBlink || winkLeft, idx === 19, idx === 24);
-    drawEye(180, isBlink || winkRight, idx === 19, idx === 24);
+    drawEye(76, isBlink || winkLeft);
+    drawEye(180, isBlink || winkRight);
+
+    // Cute blush for Love & Cheeky
+    if (idx === 19 || idx === 20 || idx === 1) {
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(60, 138, 14, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(196, 138, 14, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Dog features (index 23)
+    if (idx === 23) {
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.ellipse(128, 148, 8, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Whiskers
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(108, 150);
+      ctx.lineTo(84, 148);
+      ctx.moveTo(108, 154);
+      ctx.lineTo(84, 158);
+      ctx.moveTo(148, 150);
+      ctx.lineTo(172, 148);
+      ctx.moveTo(148, 154);
+      ctx.lineTo(172, 158);
+      ctx.stroke();
+    }
 
     // Mouth
     ctx.strokeStyle = '#4c1d1d';
     ctx.fillStyle = '#991b1b';
     ctx.lineWidth = 6;
     ctx.beginPath();
-    if (isOpen && isSmile) {
+    if (idx === 22) {
+      // Raspberry (Sticking tongue out 😛)
+      ctx.arc(128, 172, 18, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath();
+      ctx.roundRect(118, 178, 20, 24, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#be123c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(128, 182);
+      ctx.lineTo(128, 196);
+      ctx.stroke();
+    } else if (idx === 18) {
+      // Frustrated (Squiggly gritted mouth)
+      ctx.beginPath();
+      ctx.moveTo(104, 182);
+      ctx.lineTo(116, 188);
+      ctx.lineTo(128, 180);
+      ctx.lineTo(140, 188);
+      ctx.lineTo(152, 182);
+      ctx.stroke();
+    } else if (idx === 21) {
+      // Resolve (Determined straight clenched jaw)
+      ctx.beginPath();
+      ctx.moveTo(106, 180);
+      ctx.lineTo(150, 180);
+      ctx.stroke();
+    } else if (idx === 20) {
+      // Cheeky (:3 smirk)
+      ctx.beginPath();
+      ctx.arc(118, 178, 10, 0, Math.PI);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(138, 178, 10, 0, Math.PI);
+      ctx.stroke();
+    } else if (isOpen && isSmile) {
       ctx.arc(128, 178, 26, 0, Math.PI);
       ctx.closePath();
       ctx.fill();
@@ -359,6 +573,98 @@ export function createProceduralFallbackHead(): LoadedMiiHeadInstance {
 }
 
 /**
+ * Prepares and hardens loaded 3D Mii head meshes:
+ * 1) Detects true skin tone from Forehead/Faceline.
+ * 2) Composites Faceline texture onto skin tone to eliminate the transparent head defect.
+ * 3) Sets DoubleSide and depthWrite correctly.
+ * 4) Adds an inner solid skin cranium so heads are never hollow.
+ */
+function prepareVariantScene(sceneGroup: THREE.Group): THREE.Group {
+  // 1. Detect Mii skin color from forehead material (using sRGB hex!)
+  let skinColor = new THREE.Color(0xf7cbb2);
+  sceneGroup.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (mesh.isMesh && mesh.material) {
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        if (mat.name && mat.name.includes('Forehead') && (mat as THREE.MeshStandardMaterial).color) {
+          skinColor = (mat as THREE.MeshStandardMaterial).color.clone();
+        }
+      }
+    }
+  });
+
+  const skinColorHex = '#' + skinColor.getHexString(THREE.SRGBColorSpace);
+
+  // 2. Fix materials and composite faceline texture so head skin is 100% solid (never transparent)
+  sceneGroup.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.material) return;
+
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of mats) {
+      const std = mat as THREE.MeshStandardMaterial;
+      const name = mat.name || '';
+
+      if (name.includes('Faceline') || name.includes('OpaFaceline')) {
+        std.transparent = false;
+        std.opacity = 1;
+        std.alphaTest = 0;
+        std.depthWrite = true;
+        std.side = THREE.DoubleSide;
+        if (std.map) {
+          const origTex = std.map;
+          std.map = compositeFacelineTexture(origTex, skinColorHex);
+          std.color.setHex(0xffffff);
+        } else {
+          std.color.copy(skinColor);
+        }
+        std.needsUpdate = true;
+        mesh.renderOrder = 0;
+      } else if (name.includes('Forehead') || name.includes('Hair')) {
+        std.side = THREE.DoubleSide;
+        std.depthWrite = true;
+        std.transparent = false;
+        std.opacity = 1;
+        std.alphaTest = 0;
+        std.needsUpdate = true;
+        mesh.renderOrder = 1;
+      } else if (name.includes('Mask')) {
+        std.transparent = true;
+        std.depthWrite = false;
+        std.alphaTest = 0.02;
+        std.polygonOffset = true;
+        std.polygonOffsetFactor = -2;
+        std.polygonOffsetUnits = -2;
+        std.needsUpdate = true;
+        mesh.renderOrder = 2;
+      } else if (name.includes('NoseLine')) {
+        std.transparent = true;
+        std.depthWrite = false;
+        std.polygonOffset = true;
+        std.polygonOffsetFactor = -3;
+        std.polygonOffsetUnits = -3;
+        std.needsUpdate = true;
+        mesh.renderOrder = 3;
+      } else if (name.includes('Glass')) {
+        std.transparent = true;
+        std.depthWrite = false;
+        std.side = THREE.DoubleSide;
+        std.needsUpdate = true;
+        mesh.renderOrder = 4;
+      }
+    }
+  });
+
+  // 3. Normalize head cleanly onto neck socket
+  normalizeHeadToSocket(sceneGroup);
+  return sceneGroup;
+}
+
+/**
  * Loads a real 3D Mii Head using:
  * 1) Local FFL.js CharModel (if AFLResHigh_2_3.dat resource is loaded)
  * 2) Arian Kordi's Mii Renderer API (/miis/image.glb?data=...&expression=0-27) with preloaded expression variant cache
@@ -381,15 +687,7 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
   let disposed = false;
 
   const prepareVariant = (sceneGroup: THREE.Group): THREE.Group => {
-    sceneGroup.traverse((child) => {
-      const mesh = child as THREE.Mesh;
-      if (mesh.isMesh) {
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-      }
-    });
-    normalizeHeadToSocket(sceneGroup);
-    return sceneGroup;
+    return prepareVariantScene(sceneGroup);
   };
 
   try {

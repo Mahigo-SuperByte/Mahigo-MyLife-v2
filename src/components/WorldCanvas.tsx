@@ -4,12 +4,15 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { resolveAutoExpression } from '../game/expressions';
 import type {
   CameraPOV,
+  DayCycleConfig,
+  DayCyclePhase,
   GameScreenState,
   PlayerAvatarConfig,
   RemotePlayerState,
   WorldZone,
 } from '../game/types';
 import {
+  DAY_CYCLE_PROFILES,
   findNearestInteractable,
   getSpawnForZone,
   resolveMovement,
@@ -44,12 +47,14 @@ interface WorldCanvasProps {
   avatar: PlayerAvatarConfig;
   manualExpression: number | null;
   remotePlayers: RemotePlayerState[];
+  dayCycle: DayCycleConfig;
   mobileInputRef: React.MutableRefObject<MobileInputState>;
   worldHandleRef: React.MutableRefObject<WorldCanvasHandle | null>;
   onCoinCollected: (amount: number) => void;
   onInteractTargetChange: (target: InteractTarget | null) => void;
   onZoneChange: (nextZone: WorldZone) => void;
   onTalkNpc: (npcId: string) => void;
+  onOpenTravel: () => void;
   onActiveExpressionChange: (exp: number) => void;
   onPointerLockChange: (locked: boolean) => void;
   onMiiSourceResolved: (source: 'ffl-wasm' | 'arian-glb' | 'procedural-fallback') => void;
@@ -84,6 +89,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
   const fpsArmRef = useRef<ReturnType<typeof createFirstPersonArm> | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sceneZoneSetterRef = useRef<((zone: WorldZone) => void) | null>(null);
+  const applyDayCycleRef = useRef<((phase: DayCyclePhase, zone: WorldZone) => void) | null>(null);
 
   // Reload local Mii head & outfit whenever avatar config changes
   useEffect(() => {
@@ -109,10 +115,11 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     }
   }, [props.avatar]);
 
-  // Sync zone visibility when React zone state changes
+  // Sync zone visibility & day/night lighting when zone or dayCycle changes
   useEffect(() => {
     sceneZoneSetterRef.current?.(props.zone);
-  }, [props.zone]);
+    applyDayCycleRef.current?.(props.dayCycle.phase, props.zone);
+  }, [props.zone, props.dayCycle.phase]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -187,17 +194,46 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     const world = buildMahigoWorld(renderer);
     scene.add(world.plazaGroup);
     scene.add(world.interiorGroup);
-    sceneZoneSetterRef.current = (z: WorldZone) => {
-      world.setInteriorZone(z);
-      skyDome.mesh.visible = z === 'plaza';
-      if (z === 'plaza') {
-        scene.fog = new THREE.Fog('#ccebff', 45, 145);
-        scene.background = new THREE.Color('#ccebff');
+    const applyDayCycle = (phase: DayCyclePhase, activeZone: WorldZone) => {
+      const profile = DAY_CYCLE_PROFILES[phase];
+      skyDome.material.uniforms.uTopColor.value.set(profile.topColor);
+      skyDome.material.uniforms.uMidColor.value.set(profile.midColor);
+      skyDome.material.uniforms.uHorizonColor.value.set(profile.horizonColor);
+      skyDome.material.uniforms.uSunDir.value
+        .set(profile.sunDir[0], profile.sunDir[1], profile.sunDir[2])
+        .normalize();
+      skyDome.material.uniforms.uNightFactor.value = profile.nightFactor;
+
+      keyLight.color.set(profile.sunColor);
+      keyLight.intensity = activeZone === 'plaza' ? profile.sunIntensity : 1.05;
+      keyLight.position.set(
+        profile.sunDir[0] * 48,
+        Math.max(14, profile.sunDir[1] * 48),
+        profile.sunDir[2] * 48,
+      );
+
+      hemiLight.color.set(activeZone === 'plaza' ? profile.hemiSky : '#e2e8f0');
+      hemiLight.groundColor.set(activeZone === 'plaza' ? profile.hemiGround : '#475569');
+      hemiLight.intensity = activeZone === 'plaza' ? profile.hemiIntensity : 0.85;
+
+      world.setWorldDayPhase(phase);
+
+      if (activeZone === 'plaza') {
+        scene.fog = new THREE.Fog(profile.fogColor, 45, 145);
+        scene.background = new THREE.Color(profile.fogColor);
       } else {
         scene.fog = null;
         scene.background = new THREE.Color('#1e293b');
       }
     };
+
+    applyDayCycleRef.current = applyDayCycle;
+    sceneZoneSetterRef.current = (z: WorldZone) => {
+      world.setInteriorZone(z);
+      skyDome.mesh.visible = z === 'plaza';
+      applyDayCycle(propsRef.current.dayCycle.phase, z);
+    };
+    applyDayCycle(propsRef.current.dayCycle.phase, propsRef.current.zone);
 
     // Build Local Player Articulated 3D Rig + Neck-Mounted Real Mii Head
     const initialAvatar = propsRef.current.avatar;
@@ -304,6 +340,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           sim.z = -3.4;
           sim.yaw = Math.PI;
         }
+      } else if (target.type === 'travel_portal') {
+        switchAudio.playInteractChime();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock?.();
+        }
+        propsRef.current.onOpenTravel();
       }
     };
 
@@ -549,10 +591,11 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
 
       const { screenState, pov, zone, manualExpression } = propsRef.current;
 
-      // Animate world ambient elements (Toon sky, fountain water, globe, TV, coins)
+      // Animate world ambient elements (Toon sky, flags, fountain water, globe, TV, coins)
       skyDome.material.uniforms.uTime.value = elapsed;
       world.waterMaterial.uniforms.uTime.value = elapsed;
       world.globeGroup.rotation.y = elapsed * 0.45;
+      world.animateWorld(elapsed, dt);
       if (world.tvScreenMaterial) {
         const hue = (elapsed * 0.08) % 1;
         world.tvScreenMaterial.color.setHSL(hue, 0.65, 0.6);

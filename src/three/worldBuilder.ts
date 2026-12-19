@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BUILDINGS, NPCS } from '../game/worldData';
-import type { BuildingDefinition, WorldZone } from '../game/types';
+import type { BuildingDefinition, DayCyclePhase, WorldZone } from '../game/types';
 import {
   createHardwoodTexture,
   createPlazaTileTexture,
@@ -37,6 +37,8 @@ export interface BuiltWorldResult {
   roomLampLight: THREE.PointLight | null;
   setInteriorZone: (zone: WorldZone) => void;
   toggleRoomLamp: () => boolean;
+  setWorldDayPhase: (phase: DayCyclePhase) => void;
+  animateWorld: (elapsed: number, dt: number) => void;
   dispose: () => void;
 }
 
@@ -220,26 +222,240 @@ function buildMultiPartBuilding(def: BuildingDefinition): THREE.Group {
   return group;
 }
 
-function makeFlagTexture(colors: string[]): THREE.CanvasTexture {
+export function makeOfficialMahigoFlagTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 84;
+  c.width = 512;
+  c.height = 340;
   const ctx = c.getContext('2d')!;
-  if (colors.length === 2 && colors[0] === '#006a4e' && colors[1] === '#f42a41') {
-    // Bangladesh flag
-    ctx.fillStyle = '#006a4e';
-    ctx.fillRect(0, 0, 128, 84);
-    ctx.fillStyle = '#f42a41';
-    ctx.beginPath();
-    ctx.arc(58, 42, 22, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    const h = 84 / colors.length;
-    colors.forEach((col, i) => {
-      ctx.fillStyle = col;
-      ctx.fillRect(0, i * h, 128, h + 1);
-    });
+
+  // Royal Azure Blue field (user's favorite color: Blue!)
+  const grad = ctx.createLinearGradient(0, 0, 512, 340);
+  grad.addColorStop(0, '#0284c7');
+  grad.addColorStop(0.5, '#0ea5e9');
+  grad.addColorStop(1, '#0369a1');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 340);
+
+  // Regal Golden Border with double pinstripe
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(7, 7, 498, 326);
+
+  ctx.strokeStyle = '#fef08a';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(18, 18, 476, 304);
+
+  // Central Golden Mahigo Emblem: Globe with tilted orbit rings
+  const cx = 256;
+  const cy = 150;
+
+  // Globe
+  ctx.fillStyle = '#0284c7';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 64, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#f59e0b';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+
+  // Globe latitude/longitude arcs
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, 26, 64, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx - 64, cy);
+  ctx.lineTo(cx + 64, cy);
+  ctx.stroke();
+
+  // Orbit ring
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, 96, 32, -0.4, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Stylized "M" monogram for Mahigo Internationals
+  ctx.fillStyle = '#fef08a';
+  ctx.font = '900 68px Outfit, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('M', cx, cy - 2);
+
+  // 8 Radiant Golden Stars (representing the 8 SAARC nations & world unity)
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2 - Math.PI / 2;
+    const sx = cx + Math.cos(angle) * 114;
+    const sy = cy + Math.sin(angle) * 88;
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText('★', sx, sy);
   }
+
+  // Official Ribbon banner at bottom
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.roundRect(86, 264, 340, 52, 12);
+  ctx.fill();
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 24px Outfit, sans-serif';
+  ctx.fillText('MAHIGO MYLIFE', cx, 290);
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '600 12px sans-serif';
+  ctx.fillText('MAHIGO INTERNATIONALS', cx, 307);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function makeSaarcFlagTexture(country: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 170;
+  const ctx = c.getContext('2d')!;
+
+  switch (country) {
+    case 'Bangladesh': {
+      ctx.fillStyle = '#006a4e';
+      ctx.fillRect(0, 0, 256, 170);
+      ctx.fillStyle = '#f42a41';
+      ctx.beginPath();
+      ctx.arc(114, 85, 48, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'Pakistan': {
+      ctx.fillStyle = '#01411c';
+      ctx.fillRect(0, 0, 256, 170);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 64, 170);
+      // Crescent & Star
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(164, 85, 40, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#01411c';
+      ctx.beginPath();
+      ctx.arc(174, 78, 36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.fillText('★', 170, 72);
+      break;
+    }
+    case 'India': {
+      ctx.fillStyle = '#ff9933';
+      ctx.fillRect(0, 0, 256, 56);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 56, 256, 58);
+      ctx.fillStyle = '#138808';
+      ctx.fillRect(0, 114, 256, 56);
+      // Ashoka Chakra
+      ctx.strokeStyle = '#000080';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(128, 85, 24, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+    case 'Afghanistan': {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, 85, 170);
+      ctx.fillStyle = '#d32011';
+      ctx.fillRect(85, 0, 86, 170);
+      ctx.fillStyle = '#007a36';
+      ctx.fillRect(171, 0, 85, 170);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(128, 85, 28, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+    case 'Sri Lanka': {
+      ctx.fillStyle = '#ffbe29';
+      ctx.fillRect(0, 0, 256, 170);
+      ctx.fillStyle = '#00534e';
+      ctx.fillRect(12, 12, 42, 146);
+      ctx.fillStyle = '#eb7400';
+      ctx.fillRect(58, 12, 42, 146);
+      ctx.fillStyle = '#8d153a';
+      ctx.fillRect(104, 12, 140, 146);
+      ctx.fillStyle = '#ffbe29';
+      ctx.font = 'bold 36px sans-serif';
+      ctx.fillText('🦁', 155, 100);
+      break;
+    }
+    case 'Nepal': {
+      ctx.fillStyle = '#003893';
+      ctx.fillRect(0, 0, 256, 170);
+      ctx.fillStyle = '#dc143c';
+      ctx.beginPath();
+      ctx.moveTo(16, 16);
+      ctx.lineTo(190, 85);
+      ctx.lineTo(80, 85);
+      ctx.lineTo(190, 154);
+      ctx.lineTo(16, 154);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText('☼', 50, 70);
+      ctx.fillText('☾', 50, 130);
+      break;
+    }
+    case 'Bhutan': {
+      ctx.fillStyle = '#ffcc00';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(256, 0);
+      ctx.lineTo(0, 170);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ff4e12';
+      ctx.beginPath();
+      ctx.moveTo(256, 0);
+      ctx.lineTo(256, 170);
+      ctx.lineTo(0, 170);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 44px sans-serif';
+      ctx.fillText('🐉', 105, 105);
+      break;
+    }
+    case 'Maldives': {
+      ctx.fillStyle = '#d21034';
+      ctx.fillRect(0, 0, 256, 170);
+      ctx.fillStyle = '#007e3a';
+      ctx.fillRect(36, 30, 184, 110);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(136, 85, 30, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#007e3a';
+      ctx.beginPath();
+      ctx.arc(144, 85, 28, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    default: {
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(0, 0, 256, 170);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(country.slice(0, 12), 128, 95);
+      break;
+    }
+  }
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -328,30 +544,136 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     plazaGroup.add(buildMultiPartBuilding(b));
   }
 
-  // 4. International Flagpoles celebrating players around the world
-  const flagPalettes: string[][] = [
-    ['#006a4e', '#f42a41'], // Bangladesh
-    ['#ffffff', '#bc002d', '#ffffff'], // Japan-inspired
-    ['#00247d', '#ffffff', '#cf142b'],
-    ['#000000', '#dd0000', '#ffce00'],
-    ['#009c3b', '#ffdf00', '#002776'],
-    ['#0055a4', '#ffffff', '#ef4135'],
+  // 4. Central Grand Flagpole flying Official Flag of Mahigo MyLife
+  const animatedFlags: Array<{ mesh: THREE.Mesh; baseZ: number; speed: number }> = [];
+  const grandPoleMat = createToonMaterial(0xf59e0b); // Regal gold
+  const grandPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 6.8, 12), grandPoleMat);
+  grandPole.position.set(0, 7.7, 0);
+  grandPole.castShadow = true;
+
+  const finial = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 16, 12),
+    createToonMaterial(0xfef08a, { emissive: 0xf59e0b, emissiveIntensity: 0.5 }),
+  );
+  finial.position.set(0, 11.2, 0);
+
+  const officialFlagTex = makeOfficialMahigoFlagTexture();
+  const officialFlagGeo = new THREE.PlaneGeometry(2.2, 1.45, 12, 6);
+  officialFlagGeo.translate(1.1, 0, 0);
+  const officialFlag = new THREE.Mesh(
+    officialFlagGeo,
+    new THREE.MeshBasicMaterial({ map: officialFlagTex, side: THREE.DoubleSide }),
+  );
+  officialFlag.position.set(0.06, 10.3, 0);
+  plazaGroup.add(grandPole, finial, officialFlag);
+  animatedFlags.push({ mesh: officialFlag, baseZ: 0, speed: 2.8 });
+
+  // 4b. All 8 SAARC Member Country Flagpoles around fountain promenade
+  const saarcMembers = [
+    'Bangladesh',
+    'Pakistan',
+    'India',
+    'Afghanistan',
+    'Sri Lanka',
+    'Nepal',
+    'Bhutan',
+    'Maldives',
   ];
   const poleMat = createToonMaterial(0xcbd5e1);
-  flagPalettes.forEach((cols, i) => {
-    const angle = (i / flagPalettes.length) * Math.PI * 2 + 0.4;
-    const fx = Math.cos(angle) * 9.5;
-    const fz = Math.sin(angle) * 9.5;
+  saarcMembers.forEach((country, i) => {
+    const angle = (i / saarcMembers.length) * Math.PI * 2 + 0.35;
+    const fx = Math.cos(angle) * 9.8;
+    const fz = Math.sin(angle) * 9.8;
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 5.2, 8), poleMat);
     pole.position.set(fx, 2.6, fz);
     pole.castShadow = true;
+
+    const flagGeo = new THREE.PlaneGeometry(1.4, 0.9, 8, 4);
+    flagGeo.translate(0.7, 0, 0);
     const flag = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.4, 0.9),
-      new THREE.MeshBasicMaterial({ map: makeFlagTexture(cols), side: THREE.DoubleSide }),
+      flagGeo,
+      new THREE.MeshBasicMaterial({ map: makeSaarcFlagTexture(country), side: THREE.DoubleSide }),
     );
-    flag.position.set(fx + 0.72, 4.7, fz);
+    flag.position.set(fx + 0.05, 4.7, fz);
     plazaGroup.add(pole, flag);
+    animatedFlags.push({ mesh: flag, baseZ: fz, speed: 2.4 + (i % 3) * 0.3 });
   });
+
+  // 4c. SAARC & World International Flight Departure Terminal Kiosk
+  const flightKioskGroup = new THREE.Group();
+  flightKioskGroup.position.set(0, 0, -8.8);
+
+  const kioskBase = new THREE.Mesh(
+    new THREE.BoxGeometry(3.6, 0.45, 1.4),
+    createToonMaterial(0x0f172a),
+  );
+  kioskBase.position.y = 0.22;
+  kioskBase.castShadow = true;
+
+  const kioskDisplay = new THREE.Mesh(
+    new THREE.BoxGeometry(3.4, 2.6, 0.35),
+    createToonMaterial(0x0284c7),
+  );
+  kioskDisplay.position.y = 1.65;
+  kioskDisplay.castShadow = true;
+
+  const displayScreenTex = makeSignTexture(
+    '✈️ SAARC & WORLD FLIGHTS',
+    'DHAKA · ISLAMABAD · DELHI · KABUL · COLOMBO · KATHMANDU · THIMPHU · MALÉ',
+    '#0284c7',
+    '#ffffff',
+  );
+  const displayScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.2, 2.1),
+    new THREE.MeshBasicMaterial({ map: displayScreenTex }),
+  );
+  displayScreen.position.set(0, 1.68, 0.19);
+
+  // Hologram marker on top of kiosk
+  const globeIcon = new THREE.Mesh(
+    new THREE.SphereGeometry(0.35, 14, 10),
+    createToonMaterial(0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 0.6 }),
+  );
+  globeIcon.position.set(0, 3.35, 0);
+
+  // Departure interact pad
+  const pad = new THREE.Mesh(
+    new THREE.CircleGeometry(1.6, 20),
+    createToonMaterial(0x0284c7, { emissive: 0x38bdf8, emissiveIntensity: 0.35 }),
+  );
+  pad.rotation.x = -Math.PI / 2;
+  pad.position.set(0, 0.02, 1.2);
+
+  flightKioskGroup.add(kioskBase, kioskDisplay, displayScreen, globeIcon, pad);
+  plazaGroup.add(flightKioskGroup);
+
+  // 4d. Street Lanterns along the plaza walkway for Day/Night cycle
+  const lanternCount = 8;
+  const streetLights: THREE.PointLight[] = [];
+  const lanternGlobes: THREE.Mesh[] = [];
+  const lanternGlobeGeo = new THREE.SphereGeometry(0.26, 12, 10);
+  const lanternGlobeMat = createToonMaterial(0xfef08a, { emissive: 0xf59e0b, emissiveIntensity: 0.8 });
+
+  for (let i = 0; i < lanternCount; i++) {
+    const angle = (i / lanternCount) * Math.PI * 2 + 0.15;
+    const rad = 20;
+    const lx = Math.cos(angle) * rad;
+    const lz = Math.sin(angle) * rad;
+
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 3.8, 8), poleMat);
+    post.position.set(lx, 1.9, lz);
+    post.castShadow = true;
+
+    const lamp = new THREE.Mesh(lanternGlobeGeo, lanternGlobeMat);
+    lamp.position.set(lx, 3.9, lz);
+
+    const light = new THREE.PointLight(0xfef08a, 0, 16);
+    light.position.set(lx, 3.8, lz);
+
+    streetLights.push(light);
+    lanternGlobes.push(lamp);
+    plazaGroup.add(post, lamp, light);
+  }
 
   // 5. InstancedMesh Stylized Toon Trees around outer promenade
   const treeCount = 26;
@@ -614,6 +936,24 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         roomLampLight.intensity = lampOn ? 3.2 : 0;
       }
       return lampOn;
+    },
+    setWorldDayPhase: (phase: DayCyclePhase) => {
+      const isNight = phase === 'night' || phase === 'midnight' || phase === 'sunset';
+      const lanternIntensity = phase === 'midnight' ? 2.8 : phase === 'night' ? 2.4 : phase === 'sunset' ? 1.2 : 0;
+      streetLights.forEach((light) => {
+        light.intensity = lanternIntensity;
+      });
+      lanternGlobes.forEach((globe) => {
+        const mat = globe.material as THREE.MeshToonMaterial;
+        mat.emissiveIntensity = isNight ? 0.9 : 0.1;
+      });
+    },
+    animateWorld: (elapsed: number, _dt: number) => {
+      // Wind wave flutter animation on flags
+      animatedFlags.forEach(({ mesh, speed }, idx) => {
+        mesh.rotation.y = Math.sin(elapsed * speed + idx * 0.8) * 0.08;
+        mesh.rotation.z = Math.cos(elapsed * speed * 0.85 + idx) * 0.04;
+      });
     },
     dispose: () => {
       for (const n of npcs) n.rig.dispose();

@@ -50,10 +50,12 @@ export function createAmbientToonSkyDome(): {
     depthWrite: false,
     uniforms: {
       uTime: { value: 0 },
-      uTopColor: { value: new THREE.Color('#2589e6') },
-      uMidColor: { value: new THREE.Color('#74c8f8') },
-      uHorizonColor: { value: new THREE.Color('#dcf2ff') },
+      uTopColor: { value: new THREE.Color('#0284c7') },
+      uMidColor: { value: new THREE.Color('#38bdf8') },
+      uHorizonColor: { value: new THREE.Color('#dbeafe') },
       uSunDir: { value: new THREE.Vector3(0.45, 0.55, 0.4).normalize() },
+      uMoonDir: { value: new THREE.Vector3(-0.35, 0.75, -0.42).normalize() },
+      uNightFactor: { value: 0.0 },
     },
     vertexShader: `
       varying vec3 vWorldDir;
@@ -69,6 +71,8 @@ export function createAmbientToonSkyDome(): {
       uniform vec3 uMidColor;
       uniform vec3 uHorizonColor;
       uniform vec3 uSunDir;
+      uniform vec3 uMoonDir;
+      uniform float uNightFactor;
       varying vec3 vWorldDir;
 
       float hash21(vec2 p) {
@@ -98,21 +102,49 @@ export function createAmbientToonSkyDome(): {
         vec3 sky = mix(uHorizonColor, uMidColor, band1);
         sky = mix(sky, uTopColor, band2);
 
-        // Cel-shaded drifting clouds
+        // Cel-shaded drifting clouds (fade during deep night)
         if (dir.y > 0.05) {
           vec2 uv = dir.xz / (dir.y + 0.22) * 1.4 + vec2(uTime * 0.015, uTime * 0.008);
           float c = noise(uv * 2.0) * 0.65 + noise(uv * 4.2) * 0.35;
           float cloudMask = step(0.62, c) * smoothstep(0.05, 0.2, dir.y);
           float cloudHighlight = step(0.71, c);
           vec3 cloudCol = mix(vec3(0.90, 0.96, 1.0), vec3(1.0), cloudHighlight);
-          sky = mix(sky, cloudCol, cloudMask * 0.88);
+          vec3 cloudTint = mix(cloudCol, vec3(0.15, 0.22, 0.35), uNightFactor);
+          sky = mix(sky, cloudTint, cloudMask * (0.88 - uNightFactor * 0.45));
         }
 
-        // Crisp Toon sun disc
+        // Night stars cosmos (crisp circular stars on spherical sky coordinates)
+        if (uNightFactor > 0.35 && dir.y > 0.08) {
+          float az = atan(dir.x, dir.z);
+          float el = asin(clamp(dir.y, -1.0, 1.0));
+          float ringScale = max(0.35, cos(el));
+          vec2 starUv = vec2(az * ringScale, el) * 28.0;
+          vec2 cell = floor(starUv);
+          vec2 local = fract(starUv) - 0.5;
+          float rnd = hash21(cell);
+          float rndX = hash21(cell + 13.7) - 0.5;
+          float rndY = hash21(cell + 41.3) - 0.5;
+          vec2 offset = vec2(rndX, rndY) * 0.55;
+          float dist = length(local - offset);
+          float star = smoothstep(0.16, 0.04, dist) * step(0.92, rnd) * smoothstep(0.08, 0.25, dir.y);
+          float twinkle = 0.65 + 0.35 * sin(uTime * 2.4 + rnd * 40.0);
+          float nightAlpha = smoothstep(0.35, 0.75, uNightFactor);
+          sky += vec3(0.92, 0.96, 1.0) * (star * twinkle * nightAlpha);
+        }
+
+        // Crisp Toon sun disc (active during day / sunset / dawn / sunrise)
         float sunDot = dot(dir, uSunDir);
         float sunDisc = step(0.9965, sunDot);
-        float sunHalo = smoothstep(0.975, 0.9965, sunDot) * 0.28;
-        sky += vec3(1.0, 0.96, 0.82) * (sunDisc + sunHalo);
+        float sunHalo = smoothstep(0.975, 0.9965, sunDot) * 0.32;
+        sky += vec3(1.0, 0.96, 0.82) * ((sunDisc + sunHalo) * (1.0 - uNightFactor));
+
+        // Crisp Toon moon disc (active during night / midnight)
+        if (uNightFactor > 0.1) {
+          float moonDot = dot(dir, uMoonDir);
+          float moonDisc = step(0.9972, moonDot);
+          float moonHalo = smoothstep(0.982, 0.9972, moonDot) * 0.35;
+          sky += vec3(0.88, 0.94, 1.0) * ((moonDisc + moonHalo) * uNightFactor);
+        }
 
         gl_FragColor = vec4(sky, 1.0);
       }

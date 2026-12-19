@@ -14,15 +14,17 @@ import {
   VolumeX,
   Building2,
   Pause,
+  Plane,
 } from 'lucide-react';
 import type {
   CameraPOV,
+  DayCycleConfig,
   OstTrackId,
   PlayerAvatarConfig,
   PlayerProgress,
   WorldZone,
 } from '../game/types';
-import { BUILDINGS, OST_TRACKS, type InteractTarget } from '../game/worldData';
+import { BUILDINGS, COUNTRY_METADATA, DAY_CYCLE_PROFILES, OST_TRACKS, type InteractTarget } from '../game/worldData';
 import { getExpressionName } from '../game/expressions';
 import { switchAudio } from '../audio/switchAudio';
 
@@ -37,6 +39,7 @@ interface GameHUDProps {
   pointerLocked: boolean;
   onlineCount: number;
   interactTarget: InteractTarget | null;
+  dayCycle: DayCycleConfig;
   onTogglePov: () => void;
   onSelectTrack: (track: OstTrackId) => void;
   onToggleMute: () => void;
@@ -45,6 +48,8 @@ interface GameHUDProps {
   onOpenExpressions: () => void;
   onOpenSocial: () => void;
   onOpenBuildingsMap: () => void;
+  onOpenTravel: () => void;
+  onCycleDayPhase: () => void;
   onTriggerEmote: (emote: 'love' | 'wink' | 'money' | 'cheeky') => void;
   onTriggerInteract: () => void;
   onPause: () => void;
@@ -61,6 +66,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   pointerLocked,
   onlineCount,
   interactTarget,
+  dayCycle,
   onTogglePov,
   onSelectTrack,
   onToggleMute,
@@ -69,6 +75,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onOpenExpressions,
   onOpenSocial,
   onOpenBuildingsMap,
+  onOpenTravel,
+  onCycleDayPhase,
   onTriggerEmote,
   onTriggerInteract,
   onPause,
@@ -81,6 +89,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     return null;
   }
 
+  const countryMeta = COUNTRY_METADATA[avatar.country] || { flag: '🌐' };
+  const dayProfile = DAY_CYCLE_PROFILES[dayCycle.phase];
+
   const zoneTitle =
     zone === 'plaza'
       ? 'Mahigo Plaza'
@@ -91,15 +102,30 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {/* Top Perimeter Row */}
       <div className="flex items-start justify-between gap-4">
         {/* Top-Left Identity & Azure Coins */}
-        <div className="pointer-events-auto bg-slate-950/85 text-white px-4 py-2.5 rounded-2xl border border-white/15 shadow-lg flex items-center gap-4">
+        <div className="pointer-events-auto bg-slate-950/85 text-white px-4 py-2.5 rounded-2xl border border-white/15 shadow-lg flex items-center gap-3.5">
+          <button
+            type="button"
+            title="Travel between SAARC & World Countries"
+            onClick={() => {
+              switchAudio.playUiClick();
+              onOpenTravel();
+            }}
+            className="flex items-center gap-1.5 px-2 py-1 -ml-1 rounded-lg bg-sky-900/60 hover:bg-sky-800 text-sky-200 text-xs font-semibold border border-sky-400/30 transition-transform active:scale-95"
+          >
+            <span className="text-base">{countryMeta.flag}</span>
+            <span className="hidden sm:inline">{avatar.country}</span>
+            <Plane className="w-3 h-3 text-sky-300 ml-0.5" />
+          </button>
+
           <div>
             <div className="text-[11px] font-semibold text-sky-300">
-              {avatar.country} · {zoneTitle}
+              {zoneTitle}
             </div>
             <div className="font-display text-sm font-bold leading-tight">
-              {avatar.miiName} · {getExpressionName(activeExpression)}
+              {avatar.miiName} · #{activeExpression} {getExpressionName(activeExpression)}
             </div>
           </div>
+
           <div className="h-7 w-px bg-white/15" />
           <div className="flex items-center gap-1.5 font-mono-num text-base font-bold text-sky-300">
             <Coins className="w-4 h-4 text-amber-400" />
@@ -107,8 +133,28 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
         </div>
 
-        {/* Top-Right Camera POV, OST & Cursor Controls */}
+        {/* Top-Right Camera POV, Day/Night Cycle, OST & Controls */}
         <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+          {/* Day / Sunset / Night / Midnight / Dawn / Sunrise Cycle Button */}
+          <button
+            type="button"
+            title={`Time: ${dayProfile.label} (${dayCycle.timeLabel}) · Click to toggle Day/Night or Sync Real Clock`}
+            onClick={() => {
+              switchAudio.playUiClick();
+              onCycleDayPhase();
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 text-white text-xs font-semibold border border-white/15 shadow-lg whitespace-nowrap transition-transform active:scale-95"
+          >
+            <span className="text-sm">{dayProfile.icon}</span>
+            <span className="hidden sm:inline font-bold">{dayProfile.label}</span>
+            <span className="text-[11px] text-sky-300 font-mono-num">{dayCycle.timeLabel}</span>
+            {dayCycle.syncRealTime && (
+              <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-400 bg-emerald-950/80 px-1.5 py-0.5 rounded border border-emerald-500/30">
+                Live Sync
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             data-testid="pov-toggle-btn"
@@ -262,6 +308,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             >
               <Building2 className="w-4 h-4 text-emerald-400" />
               <span>Buildings &amp; Shops</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                switchAudio.playUiClick();
+                onOpenTravel();
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold whitespace-nowrap text-sky-300"
+            >
+              <Plane className="w-4 h-4 text-sky-400" />
+              <span>SAARC Travel</span>
             </button>
 
             <button
