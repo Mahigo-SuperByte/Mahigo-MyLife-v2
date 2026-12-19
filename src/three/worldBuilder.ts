@@ -3,9 +3,11 @@ import {
   BUILDINGS,
   NPCS,
   NPC_APARTMENT_DOOR,
+  PLAYGROUND_CENTER,
   getCountryWorldTheme,
   getNpcDoorSpawn,
   getNpcPhaseGreeting,
+  isHomeLikeZone,
   isNpcSleepPhase,
 } from '../game/worldData';
 import type { BuildingDefinition, DayCyclePhase, WorldZone } from '../game/types';
@@ -44,6 +46,7 @@ export interface WorldNpcActor {
   patrolCenter?: [number, number];
   patrolRadius?: number;
   patrolPhase: number;
+  isKid?: boolean;
 }
 
 export interface BuiltWorldResult {
@@ -101,6 +104,9 @@ function buildMultiPartBuilding(def: BuildingDefinition): THREE.Group {
   // Color palette per building
   const bodyColors: Record<string, number> = {
     home: 0xfef3c7,
+    home_maple: 0xffedd5,
+    home_bluebell: 0xe0f2fe,
+    home_rose: 0xffe4e6,
     apartment_2a: 0xe0f2fe,
     shwapno: 0xf0fdf4,
     artisan: 0xfff1f2,
@@ -110,9 +116,23 @@ function buildMultiPartBuilding(def: BuildingDefinition): THREE.Group {
     bigc: 0xecfdf5,
     krungsri: 0xfefce8,
     cafe_amazon: 0xf0fdf4,
+    hospital: 0xffffff,
+    mosque: 0xf8fafc,
+    mandir: 0xffedd5,
+    shinto: 0xfef2f2,
+    church: 0xfefce8,
+    bengali_store: 0xfff1f2,
+    fuchkawala: 0xfef3c7,
+    chai_stall: 0xfde68a,
+    book_bazaar: 0xecfeff,
+    mishti_ghar: 0xfef9c3,
+    bakery: 0xfffbeb,
   };
   const roofColors: Record<string, number> = {
     home: 0xd97706,
+    home_maple: 0xea580c,
+    home_bluebell: 0x0284c7,
+    home_rose: 0xe11d48,
     apartment_2a: 0x0284c7,
     shwapno: 0x16a34a,
     artisan: 0xdb2777,
@@ -122,6 +142,17 @@ function buildMultiPartBuilding(def: BuildingDefinition): THREE.Group {
     bigc: 0x15803d,
     krungsri: 0xeab308,
     cafe_amazon: 0x166534,
+    hospital: 0xef4444,
+    mosque: 0x10b981,
+    mandir: 0xea580c,
+    shinto: 0x1e293b,
+    church: 0x1d4ed8,
+    bengali_store: 0xe11d48,
+    fuchkawala: 0xea580c,
+    chai_stall: 0x92400e,
+    book_bazaar: 0x0f766e,
+    mishti_ghar: 0xd97706,
+    bakery: 0xb45309,
   };
 
   // 1. Stone foundation plinth
@@ -300,6 +331,172 @@ function buildMultiPartBuilding(def: BuildingDefinition): THREE.Group {
       bush.position.set(side * 2.4, 1.35, d / 2 + 0.65);
       group.add(pot, bush);
     }
+  } else if (def.id === 'hospital') {
+    // Bold Red Cross Medical Emblem + Roof Beacon + Parked 3D Ambulance
+    const crossMat = createToonMaterial(0xef4444, { emissive: 0xdc2626, emissiveIntensity: 0.3 });
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(1.0, 3.2, 0.35), crossMat);
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.0, 0.35), crossMat);
+    crossV.position.set(0, h - 2.6, d / 2 + 0.25);
+    crossH.position.set(0, h - 2.6, d / 2 + 0.25);
+    const roofCrossV = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.5, 0.3), crossMat);
+    const roofCrossH = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.9, 0.3), crossMat);
+    roofCrossV.position.set(0, h + 1.9, d / 2 - 0.5);
+    roofCrossH.position.set(0, h + 1.9, d / 2 - 0.5);
+    group.add(crossV, crossH, roofCrossV, roofCrossH);
+
+    // Cute Toon Ambulance parked at side bay
+    const amb = new THREE.Group();
+    amb.position.set(w / 2 - 1.6, 0, d / 2 + 1.8);
+    const ambBody = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.5, 1.6), createToonMaterial(0xffffff));
+    ambBody.position.y = 1.05;
+    const ambStripe = new THREE.Mesh(new THREE.BoxGeometry(3.24, 0.3, 1.64), createToonMaterial(0xef4444));
+    ambStripe.position.y = 0.95;
+    const siren = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.22, 0.9),
+      createToonMaterial(0x38bdf8, { emissive: 0x0284c7, emissiveIntensity: 0.9 }),
+    );
+    siren.position.set(0.2, 1.92, 0);
+    amb.add(ambBody, ambStripe, siren);
+    for (const wx of [-1.0, 1.0]) {
+      for (const wz of [-0.75, 0.75]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 10), createToonMaterial(0x0f172a));
+        wheel.rotation.x = Math.PI / 2;
+        wheel.position.set(wx, 0.32, wz);
+        amb.add(wheel);
+      }
+    }
+    group.add(amb);
+  } else if (def.id === 'mosque') {
+    // Grand emerald dome + golden crescent finial + twin tall minarets
+    const domeMat = createToonMaterial(0x10b981);
+    const goldMat = createToonMaterial(0xfbbf24, { emissive: 0xd97706, emissiveIntensity: 0.35 });
+    const mainDome = new THREE.Mesh(new THREE.SphereGeometry(3.4, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
+    mainDome.position.set(0, h + 0.55, 0);
+    const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 1.6, 8), goldMat);
+    finial.position.set(0, h + 4.4, 0);
+    const crescent = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.1, 8, 16, Math.PI * 1.4), goldMat);
+    crescent.position.set(0, h + 5.2, 0);
+    crescent.rotation.z = Math.PI * 0.25;
+    group.add(mainDome, finial, crescent);
+    for (const side of [-1, 1]) {
+      const minaret = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.85, h + 6.5, 12), createToonMaterial(0xf8fafc));
+      minaret.position.set(side * (w / 2 - 0.6), (h + 6.5) / 2, d / 2 - 0.6);
+      const minDome = new THREE.Mesh(new THREE.SphereGeometry(0.85, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
+      minDome.position.set(side * (w / 2 - 0.6), h + 6.5, d / 2 - 0.6);
+      const minTip = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.9, 8), goldMat);
+      minTip.position.set(side * (w / 2 - 0.6), h + 7.6, d / 2 - 0.6);
+      group.add(minaret, minDome, minTip);
+    }
+  } else if (def.id === 'mandir') {
+    // Tiered saffron shikhara tower + golden kalash + festive red/gold pennant
+    const tierColors = [0xea580c, 0xf97316, 0xfb923c, 0xfbbf24];
+    for (let i = 0; i < 4; i++) {
+      const size = 6.2 - i * 1.25;
+      const tier = new THREE.Mesh(
+        new THREE.BoxGeometry(size, 1.5, size * 0.85),
+        createToonMaterial(tierColors[i]),
+      );
+      tier.position.set(0, h + 1.1 + i * 1.45, 0);
+      group.add(tier);
+    }
+    const kalash = new THREE.Mesh(new THREE.SphereGeometry(0.65, 12, 10), createToonMaterial(0xfbbf24, { emissive: 0xd97706, emissiveIntensity: 0.4 }));
+    kalash.position.set(0, h + 7.0, 0);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.8, 6), createToonMaterial(0x78350f));
+    pole.position.set(0, h + 8.1, 0);
+    const flag = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.1, 4), createToonMaterial(0xdc2626));
+    flag.rotation.z = -Math.PI / 2;
+    flag.position.set(0.55, h + 8.65, 0);
+    group.add(kalash, pole, flag);
+  } else if (def.id === 'shinto') {
+    // Iconic Vermilion Torii Gate right in front of the shrine + stone lanterns
+    const toriiMat = createToonMaterial(0xdc2626);
+    const darkMat = createToonMaterial(0x1e293b);
+    const toriiZ = d / 2 + 2.3;
+    for (const side of [-1, 1]) {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 5.2, 10), toriiMat);
+      pillar.position.set(side * 2.5, 2.6, toriiZ);
+      group.add(pillar);
+      // Stone lantern beside Torii
+      const lBase = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.4, 0.6), createToonMaterial(0x94a3b8));
+      lBase.position.set(side * 4.2, 0.7, toriiZ - 0.5);
+      const lGlow = new THREE.Mesh(
+        new THREE.BoxGeometry(0.45, 0.45, 0.45),
+        createToonMaterial(0xfef08a, { emissive: 0xf59e0b, emissiveIntensity: 0.9 }),
+      );
+      lGlow.position.set(side * 4.2, 1.62, toriiZ - 0.5);
+      const lCap = new THREE.Mesh(new THREE.ConeGeometry(0.6, 0.45, 4), createToonMaterial(0x64748b));
+      lCap.position.set(side * 4.2, 2.08, toriiZ - 0.5);
+      lCap.rotation.y = Math.PI / 4;
+      group.add(lBase, lGlow, lCap);
+    }
+    const nuki = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.42, 0.35), toriiMat);
+    nuki.position.set(0, 4.3, toriiZ);
+    const kasagi = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.5, 0.75), darkMat);
+    kasagi.position.set(0, 5.25, toriiZ);
+    const kasagiRed = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.36, 0.52), toriiMat);
+    kasagiRed.position.set(0, 4.92, toriiZ);
+    group.add(nuki, kasagi, kasagiRed);
+  } else if (def.id === 'church') {
+    // Tall steeple spire with golden cross + circular stained-glass rose window
+    const steeple = new THREE.Mesh(new THREE.BoxGeometry(3.2, 5.2, 3.2), createToonMaterial(0xfefce8));
+    steeple.position.set(0, h + 2.8, d / 2 - 2.0);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(2.3, 4.8, 4), createToonMaterial(0x1d4ed8));
+    spire.position.set(0, h + 7.7, d / 2 - 2.0);
+    spire.rotation.y = Math.PI / 4;
+    const crossMat = createToonMaterial(0xfbbf24, { emissive: 0xd97706, emissiveIntensity: 0.4 });
+    const cV = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 0.28), crossMat);
+    const cH = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.28, 0.28), crossMat);
+    cV.position.set(0, h + 10.8, d / 2 - 2.0);
+    cH.position.set(0, h + 11.1, d / 2 - 2.0);
+    const roseWin = new THREE.Mesh(
+      new THREE.CircleGeometry(1.35, 18),
+      createToonMaterial(0x60a5fa, { emissive: 0x3b82f6, emissiveIntensity: 0.65 }),
+    );
+    roseWin.position.set(0, h - 3.0, d / 2 + 0.08);
+    group.add(steeple, spire, cV, cH, roseWin);
+  } else if (def.id === 'bengali_store') {
+    // Biggest Bengali Street Store — colorful multi-bay striped awnings & glowing bazaar garland!
+    const awningColors = [0xe11d48, 0xfbbf24, 0x16a34a, 0x0284c7, 0xf97316, 0x9333ea];
+    const bays = 6;
+    const bayW = w / bays;
+    for (let i = 0; i < bays; i++) {
+      const bayX = -w / 2 + bayW * (i + 0.5);
+      const awning = new THREE.Mesh(
+        new THREE.BoxGeometry(bayW - 0.12, 0.45, 2.1),
+        createToonMaterial(awningColors[i % awningColors.length]),
+      );
+      awning.position.set(bayX, 3.15, d / 2 + 0.9);
+      awning.rotation.x = 0.22;
+      group.add(awning);
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22, 8, 8),
+        createToonMaterial(0xfef08a, { emissive: 0xf59e0b, emissiveIntensity: 1.0 }),
+      );
+      bulb.position.set(bayX, 2.85, d / 2 + 1.85);
+      group.add(bulb);
+    }
+  } else if (def.id === 'fuchkawala') {
+    // Iconic Bengali Fuchkawala umbrella canopy + brass plate + lantern!
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.4, 8), createToonMaterial(0x78350f));
+    pole.position.set(0, h + 1.3, 0);
+    const umbrella = new THREE.Mesh(new THREE.ConeGeometry(3.4, 1.35, 8), createToonMaterial(0xea580c));
+    umbrella.position.set(0, h + 2.6, 0);
+    const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.65, 0.22, 12), createToonMaterial(0xfbbf24));
+    tray.position.set(-1.1, 1.65, d / 2 + 0.65);
+    const lantern = new THREE.Mesh(
+      new THREE.SphereGeometry(0.26, 10, 8),
+      createToonMaterial(0xfef08a, { emissive: 0xf97316, emissiveIntensity: 1.2 }),
+    );
+    lantern.position.set(1.6, h + 1.4, d / 2 + 0.65);
+    group.add(pole, umbrella, tray, lantern);
+  } else if (def.id === 'chai_stall') {
+    // Cozy roadside awning & warm steaming tea kettle!
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.35, 1.8), createToonMaterial(0x92400e));
+    awning.position.set(0, h + 0.4, d / 2 + 0.8);
+    awning.rotation.x = 0.22;
+    const kettle = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.55, 10), createToonMaterial(0xe2e8f0));
+    kettle.position.set(0.8, 1.6, d / 2 + 0.6);
+    group.add(awning, kettle);
   }
 
   // 7. Crisp CanvasTexture Signboard
@@ -580,7 +777,7 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
   // Outer lush Toon grass expanse extending cleanly into horizon fog
   const outerLawnMat = createToonMaterial(0x65b869);
   const outerLawn = new THREE.Mesh(
-    new THREE.CircleGeometry(180, 48),
+    new THREE.CircleGeometry(210, 64),
     outerLawnMat,
   );
   outerLawn.rotation.x = -Math.PI / 2;
@@ -588,12 +785,163 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
   outerLawn.receiveShadow = true;
   plazaGroup.add(outerLawn);
 
-  // Distant rolling Toon hills around perimeter (no boxy void walls!)
+  // 1b. Expanded Street & Avenue Network (Ring Road + Cross Streets + Dashed Lines + Crosswalks)
+  const roadMat = createToonMaterial(0x334155);
+  const sidewalkMat = createToonMaterial(0xcbd5e1);
+  const stripeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const crosswalkMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
+  const addRoadSegment = (rx: number, rz: number, rw: number, rd: number, vertical: boolean) => {
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(rw + 2.2, 0.05, rd + 2.2), sidewalkMat);
+    sw.position.set(rx, 0.015, rz);
+    sw.receiveShadow = true;
+    const road = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.06, rd), roadMat);
+    road.position.set(rx, 0.025, rz);
+    road.receiveShadow = true;
+    plazaGroup.add(sw, road);
+
+    const len = vertical ? rd : rw;
+    const count = Math.floor(len / 5.5);
+    for (let i = -Math.floor(count / 2); i <= Math.floor(count / 2); i++) {
+      const dash = new THREE.Mesh(
+        new THREE.BoxGeometry(vertical ? 0.25 : 2.2, 0.02, vertical ? 2.2 : 0.25),
+        stripeMat,
+      );
+      dash.position.set(vertical ? rx : rx + i * 5.2, 0.062, vertical ? rz + i * 5.2 : rz);
+      plazaGroup.add(dash);
+    }
+  };
+
+  // Ring Road around central plaza (x = ±41, z = ±39)
+  addRoadSegment(0, -39, 90, 6.8, false);
+  addRoadSegment(0, 39, 90, 6.8, false);
+  addRoadSegment(-41, 0, 6.8, 84, true);
+  addRoadSegment(41, 0, 6.8, 84, true);
+  // Connecting North / South / East / West Avenues to the expanded town
+  addRoadSegment(0, -50, 7.0, 22, true);
+  addRoadSegment(0, 50, 7.0, 22, true);
+  addRoadSegment(-54, 0, 26, 6.5, false);
+  addRoadSegment(54, 0, 26, 6.5, false);
+
+  // Zebra crosswalk bars at cardinal street entrances
+  const addCrosswalk = (cx: number, cz: number, verticalRoad: boolean) => {
+    for (let k = -2; k <= 2; k++) {
+      const bar = new THREE.Mesh(
+        new THREE.BoxGeometry(verticalRoad ? 0.65 : 2.6, 0.025, verticalRoad ? 2.6 : 0.65),
+        crosswalkMat,
+      );
+      bar.position.set(verticalRoad ? cx + k * 1.1 : cx, 0.065, verticalRoad ? cz : cz + k * 1.1);
+      plazaGroup.add(bar);
+    }
+  };
+  addCrosswalk(0, -35.5, true);
+  addCrosswalk(0, 35.5, true);
+  addCrosswalk(-37.5, 0, false);
+  addCrosswalk(37.5, 0, false);
+
+  // 1c. Lively 3D Kids Playground at (PLAYGROUND_CENTER.x, PLAYGROUND_CENTER.z)
+  const pgGroup = new THREE.Group();
+  pgGroup.position.set(PLAYGROUND_CENTER.x, 0, PLAYGROUND_CENTER.z);
+
+  const turf = new THREE.Mesh(new THREE.BoxGeometry(22, 0.08, 16), createToonMaterial(0x4ade80));
+  turf.position.y = 0.03;
+  turf.receiveShadow = true;
+  pgGroup.add(turf);
+  const pathBorder = new THREE.Mesh(new THREE.BoxGeometry(23.2, 0.06, 17.2), createToonMaterial(0xfbbf24));
+  pathBorder.position.y = 0.015;
+  pgGroup.add(pathBorder);
+
+  // Playground Signboard
+  const pgSignTex = makeSignTexture('KIDS PLAYGROUND', 'Swings · Slide · Fun!', '#0f172a', '#fbbf24');
+  const pgSign = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.3, 0.2), new THREE.MeshBasicMaterial({ map: pgSignTex }));
+  pgSign.position.set(0, 3.3, -8.2);
+  for (const s of [-1.8, 1.8]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.2, 8), createToonMaterial(0x0284c7));
+    post.position.set(s, 1.6, -8.2);
+    pgGroup.add(post);
+  }
+  pgGroup.add(pgSign);
+
+  // Tall Slide
+  const slideTower = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.8, 2.2), createToonMaterial(0x3b82f6));
+  slideTower.position.set(4.5, 1.4, -3.5);
+  const slideRoof = new THREE.Mesh(new THREE.ConeGeometry(2.1, 1.3, 4), createToonMaterial(0xef4444));
+  slideRoof.position.set(4.5, 3.4, -3.5);
+  slideRoof.rotation.y = Math.PI / 4;
+  const chute = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.2, 4.4), createToonMaterial(0xfacc15));
+  chute.position.set(4.5, 1.25, -0.5);
+  chute.rotation.x = 0.56;
+  pgGroup.add(slideTower, slideRoof, chute);
+
+  // Animated Swing Set (2 seats swinging back & forth)
+  const swingFrameTop = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 5.2, 8), createToonMaterial(0x0284c7));
+  swingFrameTop.rotation.z = Math.PI / 2;
+  swingFrameTop.position.set(4.2, 3.2, 3.8);
+  pgGroup.add(swingFrameTop);
+  for (const sx of [-2.4, 2.4]) {
+    for (const sz of [-0.9, 0.9]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.45, 8), createToonMaterial(0x0284c7));
+      leg.position.set(4.2 + sx, 1.65, 3.8 + sz);
+      leg.rotation.x = sz > 0 ? -0.26 : 0.26;
+      pgGroup.add(leg);
+    }
+  }
+  const swingPivots: THREE.Group[] = [];
+  for (let i = 0; i < 2; i++) {
+    const pivot = new THREE.Group();
+    pivot.position.set(3.2 + i * 2.0, 3.15, 3.8);
+    const rL = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.1, 6), createToonMaterial(0x94a3b8));
+    rL.position.set(-0.35, -1.05, 0);
+    const rR = rL.clone();
+    rR.position.x = 0.35;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.1, 0.45), createToonMaterial(i === 0 ? 0xef4444 : 0xa855f7));
+    seat.position.set(0, -2.1, 0);
+    pivot.add(rL, rR, seat);
+    pgGroup.add(pivot);
+    swingPivots.push(pivot);
+  }
+
+  // Animated Seesaw
+  const seesawBase = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.85, 4), createToonMaterial(0xf59e0b));
+  seesawBase.position.set(-0.5, 0.42, -2.5);
+  const seesawPlank = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.18, 0.6), createToonMaterial(0xec4899));
+  seesawPlank.position.set(-0.5, 0.88, -2.5);
+  pgGroup.add(seesawBase, seesawPlank);
+
+  // Animated Spinning Merry-Go-Round
+  const merryGroup = new THREE.Group();
+  merryGroup.position.set(-6, 0.15, 2);
+  const merryDeck = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 0.25, 18), createToonMaterial(0x38bdf8));
+  const merryHub = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 1.3, 12), createToonMaterial(0xfbbf24));
+  merryHub.position.y = 0.65;
+  merryGroup.add(merryDeck, merryHub);
+  for (let i = 0; i < 4; i++) {
+    const ang = (i / 4) * Math.PI * 2;
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.15, 8), createToonMaterial(i % 2 === 0 ? 0xef4444 : 0x22c55e));
+    bar.position.set(Math.cos(ang) * 1.8, 0.68, Math.sin(ang) * 1.8);
+    merryGroup.add(bar);
+  }
+  pgGroup.add(merryGroup);
+
+  // Sandbox with mini sandcastle
+  const sandboxFrame = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.36, 4.0), createToonMaterial(0x78350f));
+  sandboxFrame.position.set(-6.5, 0.18, -4.5);
+  const sand = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.28, 3.5), createToonMaterial(0xfde68a));
+  sand.position.set(-6.5, 0.25, -4.5);
+  const castle = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.52, 0.7, 10), createToonMaterial(0xfcd34d));
+  castle.position.set(-6.5, 0.65, -4.5);
+  const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.35, 8), createToonMaterial(0x0ea5e9));
+  bucket.position.set(-5.4, 0.5, -3.9);
+  pgGroup.add(sandboxFrame, sand, castle, bucket);
+
+  plazaGroup.add(pgGroup);
+
+  // Distant rolling Toon hills around perimeter (beyond expanded streets!)
   const hillMat = createToonMaterial(0x4ea358);
-  for (let i = 0; i < 14; i++) {
-    const angle = (i / 14) * Math.PI * 2;
-    const dist = 74 + (i % 3) * 12;
-    const hill = new THREE.Mesh(new THREE.SphereGeometry(18 + (i % 4) * 5, 16, 12), hillMat);
+  for (let i = 0; i < 16; i++) {
+    const angle = (i / 16) * Math.PI * 2;
+    const dist = 96 + (i % 3) * 14;
+    const hill = new THREE.Mesh(new THREE.SphereGeometry(22 + (i % 4) * 6, 16, 12), hillMat);
     hill.scale.set(1.8, 0.45, 1.4);
     hill.position.set(Math.cos(angle) * dist, -1.5, Math.sin(angle) * dist);
     plazaGroup.add(hill);
@@ -795,7 +1143,7 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
   const greenHues = [0x22c55e, 0x16a34a, 0x4ade80, 0x15803d];
   for (let i = 0; i < treeCount; i++) {
     const angle = (i / treeCount) * Math.PI * 2;
-    const rad = 36 + (i % 3) * 5;
+    const rad = 69 + (i % 2) * 3.5;
     const tx = Math.cos(angle) * rad;
     const tz = Math.sin(angle) * rad;
     const s = 0.88 + ((i * 37) % 30) / 100;
@@ -856,6 +1204,9 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     });
     rig.root.position.set(npcDef.x, 0, npcDef.z);
     rig.root.rotation.y = npcDef.yaw;
+    if (npcDef.scale && npcDef.scale !== 1) {
+      rig.root.scale.setScalar(npcDef.scale);
+    }
     rig.setNametag(npcDef.name, npcDef.role);
     rig.setExpression(npcDef.defaultExpression ?? 1);
     void rig
@@ -886,6 +1237,7 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       patrolCenter: npcDef.patrolCenter,
       patrolRadius: npcDef.patrolRadius,
       patrolPhase: idx * 1.4,
+      isKid: npcDef.isKid,
     });
   });
 
@@ -1061,7 +1413,7 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
 
     if (zone === 'plaza') return;
 
-    const isHome = zone === 'home' || zone === 'apartment_2a' || zone === 'apartment_1b';
+    const isHome = isHomeLikeZone(zone);
 
     // Floor & 4 Walls
     const floor = new THREE.Mesh(
@@ -1111,15 +1463,15 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     exitSign.position.set(0, 3.55, 6.55);
     interiorGroup.add(exitDoorFrame, exitDoorLeaf, exitMat, exitSign);
 
-    // Window with sky view
-    const winFrame = new THREE.Mesh(
-      new THREE.BoxGeometry(3.4, 2.0, 0.25),
-      createToonMaterial(0xbae6fd, { emissive: 0x7dd3fc, emissiveIntensity: 0.5 }),
-    );
-    winFrame.position.set(-1.5, 3.1, -6.75);
-    interiorGroup.add(winFrame);
-
     if (isHome) {
+      // Window with sky view
+      const winFrame = new THREE.Mesh(
+        new THREE.BoxGeometry(3.4, 2.0, 0.25),
+        createToonMaterial(0xbae6fd, { emissive: 0x7dd3fc, emissiveIntensity: 0.5 }),
+      );
+      winFrame.position.set(-1.5, 3.1, -6.75);
+      interiorGroup.add(winFrame);
+
       // Woven Area Rug
       const rug = new THREE.Mesh(
         new THREE.BoxGeometry(5.5, 0.03, 4.0),
@@ -1322,6 +1674,94 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
           title: 'TILOTTOMA (TOTO)',
           sub: 'Sanitary Suites · Spa OST',
         },
+        hospital: {
+          counter: 0xef4444,
+          wall: 0xffffff,
+          shelf: 0xe2e8f0,
+          accent: 0xdc2626,
+          title: 'MAHIGO HOSPITAL',
+          sub: '24/7 Care & Pharmacy',
+        },
+        mosque: {
+          counter: 0x10b981,
+          wall: 0xf0fdf4,
+          shelf: 0xd1fae5,
+          accent: 0x059669,
+          title: 'BAITUL NOOR MOSQUE',
+          sub: 'Peace & Heritage Courtyard',
+        },
+        mandir: {
+          counter: 0xea580c,
+          wall: 0xffedd5,
+          shelf: 0xfed7aa,
+          accent: 0xc2410c,
+          title: 'DHAKESHWARI MANDIR',
+          sub: 'Sacred Saffron Temple',
+        },
+        shinto: {
+          counter: 0xdc2626,
+          wall: 0xfef2f2,
+          shelf: 0xf5efe6,
+          accent: 0x991b1b,
+          title: 'AOZORA SHRINE',
+          sub: 'Shinto Temple & Omamori',
+        },
+        church: {
+          counter: 0x1d4ed8,
+          wall: 0xfefce8,
+          shelf: 0xdbeafe,
+          accent: 0x1e40af,
+          title: "ST. MARY'S CHURCH",
+          sub: 'Community Chapel',
+        },
+        bengali_store: {
+          counter: 0xe11d48,
+          wall: 0xfff1f2,
+          shelf: 0xfde68a,
+          accent: 0xfbbf24,
+          title: 'BANGABAZAR STORE',
+          sub: 'Biggest Bengali Market!',
+        },
+        fuchkawala: {
+          counter: 0xea580c,
+          wall: 0xfef3c7,
+          shelf: 0xfdba74,
+          accent: 0xd97706,
+          title: 'FUCHKAWALA CART',
+          sub: 'Spicy Dhaka Fuchka & Tok',
+        },
+        chai_stall: {
+          counter: 0x92400e,
+          wall: 0xfde68a,
+          shelf: 0xd97706,
+          accent: 0x78350f,
+          title: 'TONG CHAI STALL',
+          sub: 'Hot Malai Cha & Singara',
+        },
+        book_bazaar: {
+          counter: 0x0f766e,
+          wall: 0xecfeff,
+          shelf: 0x99f6e4,
+          accent: 0x115e59,
+          title: 'BOOK BAZAAR',
+          sub: 'Stories of SonarBangla',
+        },
+        mishti_ghar: {
+          counter: 0xf59e0b,
+          wall: 0xfef9c3,
+          shelf: 0xfde68a,
+          accent: 0xd97706,
+          title: 'MISHTI GHAR',
+          sub: 'Roshogolla & Mishti Doi',
+        },
+        bakery: {
+          counter: 0xb45309,
+          wall: 0xfffbeb,
+          shelf: 0xfde68a,
+          accent: 0xd97706,
+          title: 'COMMUNITY BAKERY',
+          sub: 'Fresh Playground Treats',
+        },
       };
       const st = themeMap[zone] ?? {
         counter: 0x0284c7,
@@ -1519,6 +1959,13 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         p.mesh.rotation.y = elapsed * 0.9 + p.phase;
       }
 
+      // Animate Playground Equipment continuously day and night
+      swingPivots.forEach((pv, si) => {
+        pv.rotation.x = Math.sin(elapsed * 2.1 + si * 1.4) * 0.45;
+      });
+      seesawPlank.rotation.z = Math.sin(elapsed * 1.8) * 0.24;
+      merryGroup.rotation.y = elapsed * 1.1;
+
       // Bobbing festival balloon clusters
       for (const c of balloonClusters) {
         c.group.position.y = c.baseY + Math.sin(elapsed * 1.5 + c.phase) * 0.14;
@@ -1621,10 +2068,10 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
           return;
         }
 
-        // Normal daytime behavior: smooth patrol walking or gentle shopkeeper sway
+        // Normal daytime behavior: playful hopping kids, patrol walking, or gentle shopkeeper sway
         if (npc.patrolCenter && npc.patrolRadius && npc.patrolRadius > 0) {
           const [cx, cz] = npc.patrolCenter;
-          const angularSpeed = 0.36 + (idx % 5) * 0.08;
+          const angularSpeed = npc.isKid ? 0.95 + (idx % 4) * 0.14 : 0.36 + (idx % 5) * 0.08;
           const angle = elapsed * angularSpeed + npc.patrolPhase;
           const nextX = cx + Math.cos(angle) * npc.patrolRadius;
           const nextZ = cz + Math.sin(angle) * npc.patrolRadius;
@@ -1633,11 +2080,12 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
           const dist = Math.hypot(vx, vz);
           npc.x = nextX;
           npc.z = nextZ;
-          npc.speed = dt > 0.0001 ? Math.min(2.6, dist / dt) : 0;
+          npc.speed = dt > 0.0001 ? Math.min(npc.isKid ? 4.2 : 2.6, dist / dt) : 0;
           if (dist > 0.0005) {
             npc.yaw = Math.atan2(vx, vz);
           }
-          npc.rig.root.position.set(npc.x, 0, npc.z);
+          const hopY = npc.isKid ? Math.abs(Math.sin(elapsed * 5.8 + idx)) * 0.28 : 0;
+          npc.rig.root.position.set(npc.x, hopY, npc.z);
           npc.rig.root.rotation.y = npc.yaw;
         } else {
           npc.speed = 0;

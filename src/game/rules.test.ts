@@ -39,6 +39,8 @@ import {
 import { purchaseBuildingDeed, purchaseShopItem } from './economy';
 import { formatWorldCode, parseWorldCode } from './worldCode';
 import { SUPPORTED_LANGUAGES, getUiStrings } from './i18n';
+import { GAME_FONTS, getGameFontOption } from './fonts';
+import { isHomeLikeZone } from './worldData';
 
 test('supports all 46 FFL, Miitomo AFL, Extended AFL & Custom expressions (0-45) with exact indices and 0-9 hotkeys', () => {
   const expectedNames = [
@@ -273,8 +275,8 @@ test('plaza movement resolves collisions and detects building door & interior ex
   assert.ok(moved.x >= 3.55);
   assert.equal(moved.collided, true);
 
-  // Plaza includes circle colliders for fountain + 8 flagpoles + 8 lanterns + 26 trees
-  assert.equal(getZoneCircleColliders('plaza').length, 43);
+  // Plaza includes circle colliders for fountain + 8 flagpoles + 8 lanterns + 26 trees + 1 playground merry-go-round
+  assert.equal(getZoneCircleColliders('plaza').length, 44);
 
   // Moving into Jasmine NPC dynamic circle collider pushes player outside
   const npcHit = resolveMovement(0, 0, 0.2, 0, 'plaza', 0.55, [{ x: 0.4, z: 0, radius: 0.48 }]);
@@ -482,4 +484,56 @@ test('mobile controls detector returns true only for mobile/tablet touch devices
     }),
     true,
   );
+});
+
+test('expanded world has Hospital, Mosque, Mandir, Shinto Temple, Church, Bengali Street Store, Fuchkawala, new Homes, Kid NPCs, and requested Game Fonts', () => {
+  const requiredBuildings = [
+    'hospital',
+    'mosque',
+    'mandir',
+    'shinto',
+    'church',
+    'bengali_store',
+    'fuchkawala',
+    'chai_stall',
+    'book_bazaar',
+    'mishti_ghar',
+    'bakery',
+    'home_maple',
+    'home_bluebell',
+    'home_rose',
+  ];
+  for (const id of requiredBuildings) {
+    assert.ok(BUILDINGS.some((b) => b.id === id), `missing building ${id}`);
+  }
+
+  // New homes keep UI-free home-like behavior
+  assert.equal(isHomeLikeZone('home_maple'), true);
+  assert.equal(isHomeLikeZone('home_bluebell'), true);
+  assert.equal(isHomeLikeZone('home_rose'), true);
+  assert.equal(isHomeLikeZone('hospital'), false);
+
+  // Kids playing in plaza & playground
+  const kids = NPCS.filter((n) => n.isKid);
+  assert.ok(kids.length >= 6, `expected at least 6 playing kids, found ${kids.length}`);
+  assert.ok(kids.every((k) => (k.scale ?? 1) < 0.85), 'kids should use smaller child scale');
+
+  // Requested game fonts exist
+  const labels = GAME_FONTS.map((f) => f.label);
+  for (const req of [
+    'Plus Jakarta Sans',
+    'Roboto',
+    'Inter',
+    'Amaranth',
+    'Atkinson Hyperlegible',
+    'Anek',
+    'Atma',
+    'Baloo',
+  ]) {
+    assert.ok(
+      labels.some((lbl) => lbl.includes(req)),
+      `missing font matching ${req}`,
+    );
+  }
+  assert.match(getGameFontOption('baloo').sansStack, /Baloo Da 2/);
 });

@@ -517,27 +517,54 @@ export const OST_TRACKS: OstTrackInfo[] = [
  * - Plaza at Night / Midnight: Night Market Lanterns ('market')
  * - Plaza at Day / Dawn / Sunrise / Sunset: Mahigo Plaza Breeze ('plaza')
  */
+export const PLAYGROUND_CENTER = { x: 32, z: 52 } as const;
+
+export function isHomeLikeZone(zone: WorldZone): boolean {
+  return (
+    zone === 'home' ||
+    zone === 'home_maple' ||
+    zone === 'home_bluebell' ||
+    zone === 'home_rose' ||
+    zone === 'apartment_2a' ||
+    zone === 'apartment_1b'
+  );
+}
+
 export function getSyncedTrackForPhase(phase: DayCyclePhase, zone: WorldZone): OstTrackId {
   switch (zone) {
     case 'home':
+    case 'home_maple':
+    case 'home_bluebell':
+    case 'home_rose':
     case 'apartment_2a':
     case 'apartment_1b':
       return 'home';
     case 'kfc':
       return 'kfc_crispy';
     case 'muji':
+    case 'book_bazaar':
+    case 'shinto':
       return 'muji_minimal';
     case 'bigc':
+    case 'bengali_store':
       return 'bigc_super';
     case 'krungsri':
+    case 'hospital':
       return 'krungsri_lounge';
     case 'cafe_amazon':
+    case 'chai_stall':
+    case 'bakery':
       return 'cafe_amazon';
     case 'shwapno':
+    case 'fuchkawala':
+    case 'mishti_ghar':
       return 'shwapno_mart';
     case 'artisan':
       return 'artisan_runway';
     case 'tilottoma':
+    case 'mosque':
+    case 'mandir':
+    case 'church':
       return 'tilottoma_spa';
     default:
       return phase === 'night' || phase === 'midnight' ? 'market' : 'plaza';
@@ -724,6 +751,262 @@ export const BUILDINGS: BuildingDefinition[] = [
     isHomeLike: false,
     accentColor: '#166534',
     description: 'Lush rainforest-themed café serving iced espressos, matcha lattes, and relaxing lo-fi beats.',
+  },
+  // ── North Avenue: Sacred & Heritage District (z = -56, facing South) ──
+  {
+    id: 'mosque',
+    name: 'Baitul Noor Mosque',
+    subtitle: 'Grand Dome & Minarets',
+    zone: 'mosque',
+    x: -42,
+    z: -56,
+    width: 14,
+    depth: 12,
+    height: 12,
+    doorX: -42,
+    doorZ: -49.6,
+    facingYaw: 0,
+    price: 0,
+    isHomeLike: false,
+    accentColor: '#10b981',
+    description: 'Peaceful white marble mosque with emerald dome, golden crescent, and twin minarets.',
+  },
+  {
+    id: 'mandir',
+    name: 'Dhakeshwari Mandir',
+    subtitle: 'Sacred Hindu Temple',
+    zone: 'mandir',
+    x: -14,
+    z: -56,
+    width: 13,
+    depth: 11,
+    height: 13,
+    doorX: -14,
+    doorZ: -50.1,
+    facingYaw: 0,
+    price: 0,
+    isHomeLike: false,
+    accentColor: '#ea580c',
+    description: 'Warm saffron and terracotta temple featuring a tiered shikhara tower and festive kalash.',
+  },
+  {
+    id: 'shinto',
+    name: 'Aozora Shinto Temple',
+    subtitle: 'Torii Shrine',
+    zone: 'shinto',
+    x: 14,
+    z: -56,
+    width: 13,
+    depth: 11,
+    height: 10.5,
+    doorX: 14,
+    doorZ: -50.1,
+    facingYaw: 0,
+    price: 0,
+    isHomeLike: false,
+    accentColor: '#dc2626',
+    description: 'Serene Shinto shrine guarded by an iconic vermilion Torii gate and glowing stone lanterns.',
+  },
+  {
+    id: 'church',
+    name: "St. Mary's Church",
+    subtitle: 'Community Chapel',
+    zone: 'church',
+    x: 42,
+    z: -56,
+    width: 13,
+    depth: 12,
+    height: 16,
+    doorX: 42,
+    doorZ: -49.6,
+    facingYaw: 0,
+    price: 0,
+    isHomeLike: false,
+    accentColor: '#2563eb',
+    description: 'Classic cream stone chapel with tall steeple cross and vibrant stained-glass windows.',
+  },
+  // ── West Avenue: Civic & Street Shops (x = -56, facing East) ──
+  {
+    id: 'hospital',
+    name: 'Mahigo Hospital',
+    subtitle: '24/7 Medical Center',
+    zone: 'hospital',
+    x: -56,
+    z: -24,
+    width: 16,
+    depth: 11,
+    height: 14,
+    doorX: -50.0,
+    doorZ: -24,
+    facingYaw: Math.PI / 2,
+    price: 0,
+    isHomeLike: false,
+    accentColor: '#ef4444',
+    description: 'Full-service community hospital with red-cross emergency entrance, pharmacy, and ambulance bay.',
+  },
+  {
+    id: 'book_bazaar',
+    name: 'Book Bazaar',
+    subtitle: 'Banglabazar Reads',
+    zone: 'book_bazaar',
+    x: -56,
+    z: 4,
+    width: 11,
+    depth: 9,
+    height: 7.5,
+    doorX: -51.0,
+    doorZ: 4,
+    facingYaw: Math.PI / 2,
+    price: 290,
+    isHomeLike: false,
+    accentColor: '#0f766e',
+    description: 'Cozy neighborhood bookshop packed with Bengali classics, manga, and travel journals.',
+  },
+  {
+    id: 'mishti_ghar',
+    name: 'Mishti Ghar',
+    subtitle: 'Bengali Sweet Shop',
+    zone: 'mishti_ghar',
+    x: -56,
+    z: 26,
+    width: 11,
+    depth: 9,
+    height: 7.2,
+    doorX: -51.0,
+    doorZ: 26,
+    facingYaw: Math.PI / 2,
+    price: 340,
+    isHomeLike: false,
+    accentColor: '#f59e0b',
+    description: 'Bright festival sweet shop famous for fresh Roshogolla, Mishti Doi, and Chomchom.',
+  },
+  // ── South Avenue: Biggest Bengali Street Store & Street Food (z = 54, facing North) ──
+  {
+    id: 'bengali_store',
+    name: 'Bangabazar Street Store',
+    subtitle: 'Biggest Bengali Market',
+    zone: 'bengali_store',
+    x: -36,
+    z: 54,
+    width: 22,
+    depth: 10,
+    height: 8.2,
+    doorX: -36,
+    doorZ: 48.5,
+    facingYaw: Math.PI,
+    price: 850,
+    isHomeLike: false,
+    accentColor: '#e11d48',
+    description: 'The biggest colorful Bengali street bazaar in Mahigo MyLife — sarees, panjabis, spices, toys, and brassware!',
+  },
+  {
+    id: 'fuchkawala',
+    name: 'Fuchkawala Cart',
+    subtitle: 'Dhaka Street Fuchka',
+    zone: 'fuchkawala',
+    x: -10,
+    z: 50,
+    width: 6,
+    depth: 4.5,
+    height: 4.5,
+    doorX: -10,
+    doorZ: 47.3,
+    facingYaw: Math.PI,
+    price: 160,
+    isHomeLike: false,
+    accentColor: '#ea580c',
+    description: 'Beloved roadside fuchka & chotpoti cart with tangy tamarind tok, crispy shells, and glowing umbrella canopy!',
+  },
+  {
+    id: 'chai_stall',
+    name: 'Chai Stall',
+    subtitle: 'Roadside Tong Dokan',
+    zone: 'chai_stall',
+    x: 2,
+    z: 50,
+    width: 6,
+    depth: 4.5,
+    height: 4.2,
+    doorX: 2,
+    doorZ: 47.3,
+    facingYaw: Math.PI,
+    price: 140,
+    isHomeLike: false,
+    accentColor: '#92400e',
+    description: 'Warm neighborhood tea stall serving malai cha, singara, and evening street adda vibes.',
+  },
+  // ── East Avenue: New Residential Homes & Playground Bakery (x = 56, facing West) ──
+  {
+    id: 'home_maple',
+    name: 'Maple Cottage',
+    subtitle: 'Family Home 12',
+    zone: 'home_maple',
+    x: 56,
+    z: -26,
+    width: 11,
+    depth: 9,
+    height: 7.2,
+    doorX: 51.0,
+    doorZ: -26,
+    facingYaw: -Math.PI / 2,
+    price: 220,
+    isHomeLike: true,
+    accentColor: '#f97316',
+    description: 'Warm timber-trimmed residential cottage along East Avenue with cozy bedroom & sofa.',
+  },
+  {
+    id: 'home_bluebell',
+    name: 'Bluebell Villa',
+    subtitle: 'Family Home 14',
+    zone: 'home_bluebell',
+    x: 56,
+    z: -2,
+    width: 11,
+    depth: 9,
+    height: 8.8,
+    doorX: 51.0,
+    doorZ: -2,
+    facingYaw: -Math.PI / 2,
+    price: 260,
+    isHomeLike: true,
+    accentColor: '#0284c7',
+    description: 'Airy azure two-story villa facing Mahigo Ring Road — quiet living with zero HUD clutter.',
+  },
+  {
+    id: 'home_rose',
+    name: 'Rose Terrace',
+    subtitle: 'Family Home 16',
+    zone: 'home_rose',
+    x: 56,
+    z: 22,
+    width: 11,
+    depth: 9,
+    height: 8.0,
+    doorX: 51.0,
+    doorZ: 22,
+    facingYaw: -Math.PI / 2,
+    price: 240,
+    isHomeLike: true,
+    accentColor: '#f43f5e',
+    description: 'Pastel terracotta townhome steps away from the Kids Playground and Bakery.',
+  },
+  {
+    id: 'bakery',
+    name: 'Community Bakery',
+    subtitle: 'Playground Bakeshop',
+    zone: 'bakery',
+    x: 60,
+    z: 46,
+    width: 10,
+    depth: 8,
+    height: 6.8,
+    doorX: 55.5,
+    doorZ: 46,
+    facingYaw: -Math.PI / 2,
+    price: 310,
+    isHomeLike: false,
+    accentColor: '#d97706',
+    description: 'Fresh croissants, cupcakes, and milk buns right beside the Kids Playground!',
   },
 ];
 
@@ -930,6 +1213,152 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 18,
     category: 'cafe',
     description: 'Creamy emerald iced tea that keeps you cool while exploring!',
+  },
+  // Hospital
+  {
+    id: 'hospital-first-aid',
+    buildingId: 'hospital',
+    name: 'First Aid Kit',
+    price: 20,
+    category: 'medical',
+    description: 'Bandages and care essentials from Mahigo Hospital pharmacy.',
+  },
+  {
+    id: 'hospital-vitamin-drink',
+    buildingId: 'hospital',
+    name: 'Energy Vitamin Tonic',
+    price: 12,
+    category: 'medical',
+    description: 'Refreshing electrolyte boost recommended by Dr. Farah.',
+  },
+  // Sacred & Heritage Keepsakes
+  {
+    id: 'mosque-attar',
+    buildingId: 'mosque',
+    name: 'Jasmine Attar Perfume',
+    price: 18,
+    category: 'heritage',
+    description: 'Sweet floral traditional scent from Baitul Noor Mosque courtyard.',
+  },
+  {
+    id: 'mandir-prasad',
+    buildingId: 'mandir',
+    name: 'Temple Prasad Box',
+    price: 10,
+    category: 'heritage',
+    description: 'Warm saffron laddoo blessing from Dhakeshwari Mandir.',
+  },
+  {
+    id: 'shinto-omamori',
+    buildingId: 'shinto',
+    name: 'Aozora Lucky Omamori',
+    price: 15,
+    category: 'heritage',
+    description: 'Blue silk good-luck charm from Aozora Shinto Temple.',
+  },
+  {
+    id: 'church-candle',
+    buildingId: 'church',
+    name: 'Beeswax Prayer Candle',
+    price: 12,
+    category: 'heritage',
+    description: 'Hand-dipped honey-scented candle from St. Mary’s Church.',
+  },
+  // Biggest Bengali Street Store
+  {
+    id: 'bangabazar-jamdani',
+    buildingId: 'bengali_store',
+    name: 'Dhakai Jamdani Scarf',
+    price: 55,
+    category: 'outfit',
+    description: 'Handwoven heritage scarf & festive attire from Bangabazar.',
+    shirtColor: '#e11d48',
+    pantsColor: '#f8fafc',
+  },
+  {
+    id: 'bangabazar-spice-pack',
+    buildingId: 'bengali_store',
+    name: 'Bengali Masala Box',
+    price: 22,
+    category: 'grocery',
+    description: 'Aromatic turmeric, cardamom, and panch phoron spice tin.',
+  },
+  {
+    id: 'bangabazar-rickshaw-toy',
+    buildingId: 'bengali_store',
+    name: 'Mini Painted Rickshaw',
+    price: 38,
+    category: 'heritage',
+    description: 'Colorful handcrafted Dhaka street souvenir from the biggest bazaar!',
+  },
+  // Fuchkawala Street Cart
+  {
+    id: 'fuchka-classic',
+    buildingId: 'fuchkawala',
+    name: 'Spicy Dhaka Fuchka Plate',
+    price: 10,
+    category: 'street_food',
+    description: 'Crispy shells stuffed with chickpeas, chili, egg & tangy tamarind tok!',
+  },
+  {
+    id: 'fuchka-chotpoti',
+    buildingId: 'fuchkawala',
+    name: 'Hot Chotpoti Bowl',
+    price: 14,
+    category: 'street_food',
+    description: 'Steaming street-style spiced yellow peas topped with crushed fuchka.',
+  },
+  // Chai Stall
+  {
+    id: 'chai-malai',
+    buildingId: 'chai_stall',
+    name: 'Malai Cha Cup',
+    price: 8,
+    category: 'street_food',
+    description: 'Creamy spiced milk tea served hot at the roadside Tong Dokan.',
+  },
+  {
+    id: 'chai-singara',
+    buildingId: 'chai_stall',
+    name: 'Crispy Singara Trio',
+    price: 10,
+    category: 'street_food',
+    description: 'Flaky golden potato triangles straight from the wok.',
+  },
+  // Book Bazaar
+  {
+    id: 'book-sonarbanga',
+    buildingId: 'book_bazaar',
+    name: 'Stories of SonarBangla',
+    price: 24,
+    category: 'books',
+    description: 'Illustrated collection of classic Bengali folklore & adventures.',
+  },
+  // Mishti Ghar
+  {
+    id: 'mishti-roshogolla',
+    buildingId: 'mishti_ghar',
+    name: 'Warm Roshogolla Tin',
+    price: 16,
+    category: 'food',
+    description: 'Soft syrupy cottage cheese sweets beloved across Bengal.',
+  },
+  {
+    id: 'mishti-doi',
+    buildingId: 'mishti_ghar',
+    name: 'Bogra Mishti Doi',
+    price: 18,
+    category: 'food',
+    description: 'Rich caramelized sweet yogurt set in a clay pot.',
+  },
+  // Bakery
+  {
+    id: 'bakery-cupcake',
+    buildingId: 'bakery',
+    name: 'Rainbow Playground Cupcake',
+    price: 12,
+    category: 'food',
+    description: 'Fluffy vanilla cupcake topped with sky-blue sprinkles!',
   },
 ];
 
@@ -1505,6 +1934,338 @@ export const NPCS: NpcDefinition[] = [
     patrolRadius: 1.5,
     greeting: 'Hey friend! Press R to swap to Empty Hands or Acoustic Guitar and jam around Mahigo Plaza!',
   },
+  // ── New Landmark, Street & Stall NPCs ──
+  {
+    id: 'npc-farah',
+    name: 'Dr. Farah',
+    role: 'Chief Physician · Mahigo Hospital',
+    country: 'Bangladesh',
+    buildingId: 'hospital',
+    zone: 'hospital',
+    x: 0,
+    z: -2.0,
+    yaw: 0,
+    miiStoreData: MII_PRESETS[2].storeData,
+    shirtColor: '#f8fafc',
+    pantsColor: '#0284c7',
+    defaultExpression: 1,
+    greeting: 'Welcome to Mahigo Hospital! Stay hydrated and grab a Vitamin Tonic whenever you need energy.',
+  },
+  {
+    id: 'npc-kareem',
+    name: 'Imam Kareem',
+    role: 'Caretaker · Baitul Noor Mosque',
+    country: 'Bangladesh',
+    buildingId: 'mosque',
+    zone: 'mosque',
+    x: 0,
+    z: -2.0,
+    yaw: 0,
+    miiStoreData: MII_PRESETS[0].storeData,
+    shirtColor: '#f8fafc',
+    pantsColor: '#10b981',
+    defaultExpression: 1,
+    greeting: 'Assalamu Alaikum and peace be with you at Baitul Noor Mosque!',
+  },
+  {
+    id: 'npc-dev',
+    name: 'Pandit Dev',
+    role: 'Keeper · Dhakeshwari Mandir',
+    country: 'India',
+    buildingId: 'mandir',
+    zone: 'mandir',
+    x: 0,
+    z: -2.0,
+    yaw: 0,
+    miiStoreData: MII_PRESETS[1].storeData,
+    shirtColor: '#ea580c',
+    pantsColor: '#fef3c7',
+    defaultExpression: 1,
+    greeting: 'Namaste! Welcome to Dhakeshwari Mandir. May joy and harmony fill your journey!',
+  },
+  {
+    id: 'npc-haru',
+    name: 'Miko Haru',
+    role: 'Shrine Maiden · Aozora Shinto Temple',
+    country: 'Japan',
+    buildingId: 'shinto',
+    zone: 'shinto',
+    x: 0,
+    z: -2.0,
+    yaw: 0,
+    miiStoreData: MII_PRESETS[2].storeData,
+    shirtColor: '#dc2626',
+    pantsColor: '#f8fafc',
+    defaultExpression: 19,
+    greeting: 'Welcome beneath the Torii gate of Aozora Shrine! Pick up a lucky Omamori charm!',
+  },
+  {
+    id: 'npc-peter',
+    name: 'Father Peter',
+    role: "Pastor · St. Mary's Church",
+    country: 'Sri Lanka',
+    buildingId: 'church',
+    zone: 'church',
+    x: 0,
+    z: -2.0,
+    yaw: 0,
+    miiStoreData: MII_PRESETS[3].storeData,
+    shirtColor: '#1e293b',
+    pantsColor: '#0f172a',
+    defaultExpression: 1,
+    greeting: "Welcome to St. Mary's Church! Everyone in Mahigo MyLife is welcome here.",
+  },
+  {
+    id: 'npc-karim',
+    name: 'Karim Bhai',
+    role: 'Master Merchant · Bangabazar',
+    country: 'Bangladesh',
+    buildingId: 'bengali_store',
+    zone: 'bengali_store',
+    x: 0,
+    z: -2.0,
+    yaw: 0,
+    miiStoreData: MII_PRESETS[1].storeData,
+    shirtColor: '#e11d48',
+    pantsColor: '#1e293b',
+    defaultExpression: 7,
+    greeting: 'Asun bhai, welcome to Bangabazar — the biggest Bengali Street Store in the whole city!',
+  },
+  {
+    id: 'npc-babu',
+    name: 'Fuchkawala Babu',
+    role: 'Street Chef · Fuchkawala Cart',
+    country: 'Bangladesh',
+    buildingId: 'fuchkawala',
+    zone: 'fuchkawala',
+    x: -10,
+    z: 46.2,
+    yaw: Math.PI,
+    miiStoreData: MII_PRESETS[0].storeData,
+    shirtColor: '#ea580c',
+    pantsColor: '#334155',
+    defaultExpression: 7,
+    greeting: 'Crispy fuchka! Extra spicy tamarind tok ready right here — come grab a plate!',
+  },
+  {
+    id: 'npc-salim',
+    name: 'Salim Mama',
+    role: 'Tea Master · Chai Stall',
+    country: 'Bangladesh',
+    buildingId: 'chai_stall',
+    zone: 'chai_stall',
+    x: 2,
+    z: 46.2,
+    yaw: Math.PI,
+    miiStoreData: MII_PRESETS[3].storeData,
+    shirtColor: '#92400e',
+    pantsColor: '#1e293b',
+    defaultExpression: 1,
+    greeting: 'Hot malai cha and fresh singara! Pull up a stool for evening adda!',
+  },
+  {
+    id: 'npc-ananya',
+    name: 'Ananya',
+    role: 'Bookseller · Book Bazaar',
+    country: 'Bangladesh',
+    buildingId: 'book_bazaar',
+    zone: 'book_bazaar',
+    x: 0,
+    z: -2.0,
+    yaw: 0,
+    miiStoreData: MII_PRESETS[2].storeData,
+    shirtColor: '#0f766e',
+    pantsColor: '#f8fafc',
+    defaultExpression: 1,
+    greeting: 'Discover wonderful stories of SonarBangla and cozy notebooks at Book Bazaar!',
+  },
+  {
+    id: 'npc-gopal',
+    name: 'Halwai Gopal',
+    role: 'Sweet Maker · Mishti Ghar',
+    country: 'Bangladesh',
+    buildingId: 'mishti_ghar',
+    zone: 'mishti_ghar',
+    x: 0,
+    z: -2.0,
+    yaw: 0,
+    miiStoreData: MII_PRESETS[1].storeData,
+    shirtColor: '#f59e0b',
+    pantsColor: '#f8fafc',
+    defaultExpression: 19,
+    greeting: 'Warm Roshogolla and Bogra Mishti Doi just arrived — sweeten your day!',
+  },
+  {
+    id: 'npc-maya',
+    name: 'Baker Maya',
+    role: 'Pastry Chef · Community Bakery',
+    country: 'Nepal',
+    buildingId: 'bakery',
+    zone: 'bakery',
+    x: 0,
+    z: -2.0,
+    yaw: 0,
+    miiStoreData: MII_PRESETS[2].storeData,
+    shirtColor: '#d97706',
+    pantsColor: '#334155',
+    defaultExpression: 1,
+    greeting: 'Fresh cupcakes straight out of the oven for everyone playing at the playground!',
+  },
+  // ── Kids Playing on the Playground & Around the Expanded World! ──
+  {
+    id: 'kid-rafi',
+    name: 'Rafi (Kid)',
+    role: 'Playground Explorer',
+    country: 'Bangladesh',
+    zone: 'plaza',
+    x: 26,
+    z: 48,
+    yaw: 0.4,
+    miiStoreData: MII_PRESETS[0].storeData,
+    shirtColor: '#38bdf8',
+    pantsColor: '#1e3a8a',
+    accessoryId: 'cap',
+    defaultExpression: 30,
+    patrolCenter: [26, 48],
+    patrolRadius: 3.4,
+    greeting: 'Wheee! Come race us around the merry-go-round on the playground!',
+    isKid: true,
+    scale: 0.72,
+  },
+  {
+    id: 'kid-mina',
+    name: 'Mina (Kid)',
+    role: 'Swing Champion',
+    country: 'Bangladesh',
+    zone: 'plaza',
+    x: 37,
+    z: 49,
+    yaw: 2.1,
+    miiStoreData: MII_PRESETS[2].storeData,
+    shirtColor: '#f472b6',
+    pantsColor: '#7c3aed',
+    defaultExpression: 7,
+    patrolCenter: [37, 49],
+    patrolRadius: 2.8,
+    greeting: 'Look how high the swings go! Let’s play tag after the slide!',
+    isKid: true,
+    scale: 0.70,
+  },
+  {
+    id: 'kid-toma',
+    name: 'Toma (Kid)',
+    role: 'Slide Runner',
+    country: 'Bangladesh',
+    zone: 'plaza',
+    x: 31,
+    z: 56,
+    yaw: 3.1,
+    miiStoreData: MII_PRESETS[2].storeData,
+    shirtColor: '#fbbf24',
+    pantsColor: '#0f766e',
+    defaultExpression: 30,
+    patrolCenter: [31, 56],
+    patrolRadius: 3.0,
+    greeting: 'Haha! Catch me if you can — I’m the fastest kid at Mahigo Playground!',
+    isKid: true,
+    scale: 0.71,
+  },
+  {
+    id: 'kid-arif',
+    name: 'Arif (Kid)',
+    role: 'Fuchka Fan',
+    country: 'Bangladesh',
+    zone: 'plaza',
+    x: -14,
+    z: 44,
+    yaw: 1.0,
+    miiStoreData: MII_PRESETS[1].storeData,
+    shirtColor: '#22c55e',
+    pantsColor: '#1e293b',
+    accessoryId: 'backpack',
+    defaultExpression: 1,
+    patrolCenter: [-14, 44],
+    patrolRadius: 4.0,
+    greeting: 'Mom said we can get spicy fuchka after playing near Bangabazar!',
+    isKid: true,
+    scale: 0.72,
+  },
+  {
+    id: 'kid-sora',
+    name: 'Sora (Kid)',
+    role: 'Shrine Visitor',
+    country: 'Japan',
+    zone: 'plaza',
+    x: 14,
+    z: -44,
+    yaw: 0.0,
+    miiStoreData: MII_PRESETS[3].storeData,
+    shirtColor: '#ef4444',
+    pantsColor: '#334155',
+    defaultExpression: 19,
+    patrolCenter: [14, -44],
+    patrolRadius: 3.2,
+    greeting: 'The red Torii gate at Aozora Shrine is so cool! Come look!',
+    isKid: true,
+    scale: 0.72,
+  },
+  {
+    id: 'kid-nila',
+    name: 'Nila (Kid)',
+    role: 'Sandbox Builder',
+    country: 'India',
+    zone: 'plaza',
+    x: 41,
+    z: 56,
+    yaw: -1.6,
+    miiStoreData: MII_PRESETS[2].storeData,
+    shirtColor: '#a855f7',
+    pantsColor: '#fde68a',
+    defaultExpression: 7,
+    patrolCenter: [41, 56],
+    patrolRadius: 2.5,
+    greeting: 'I’m building the biggest sandcastle in Mahigo MyLife!',
+    isKid: true,
+    scale: 0.69,
+  },
+  {
+    id: 'kid-chotu',
+    name: 'Chotu (Kid)',
+    role: 'Street Soccer Star',
+    country: 'Pakistan',
+    zone: 'plaza',
+    x: 48,
+    z: 10,
+    yaw: -1.5,
+    miiStoreData: MII_PRESETS[0].storeData,
+    shirtColor: '#10b981',
+    pantsColor: '#f8fafc',
+    defaultExpression: 30,
+    patrolCenter: [48, 10],
+    patrolRadius: 4.5,
+    greeting: 'Goal! East Avenue homes street is the best place to play!',
+    isKid: true,
+    scale: 0.73,
+  },
+  {
+    id: 'kid-hana',
+    name: 'Hana (Kid)',
+    role: 'Plaza Hopper',
+    country: 'Maldives',
+    zone: 'plaza',
+    x: -48,
+    z: -10,
+    yaw: 1.5,
+    miiStoreData: MII_PRESETS[2].storeData,
+    shirtColor: '#06b6d4',
+    pantsColor: '#1e293b',
+    defaultExpression: 20,
+    patrolCenter: [-48, -10],
+    patrolRadius: 3.8,
+    greeting: 'I wave to the ambulance outside Mahigo Hospital every day!',
+    isKid: true,
+    scale: 0.70,
+  },
 ];
 
 export interface AABB {
@@ -1541,7 +2302,7 @@ export function getZoneColliders(zone: WorldZone): AABB[] {
   }
 
   // Interior room furniture colliders (room spans x: -6.5..6.5, z: -6.5..6.5)
-  if (zone === 'home' || zone === 'apartment_2a' || zone === 'apartment_1b') {
+  if (isHomeLikeZone(zone)) {
     const boxes: AABB[] = [
       // Sofa
       { minX: -4.2, maxX: -0.8, minZ: -4.8, maxZ: -2.9 },
@@ -1584,17 +2345,19 @@ export function getZoneCircleColliders(zone: WorldZone): CircleCollider[] {
       const angle = (i / 8) * Math.PI * 2 + 0.15;
       circles.push({ x: Math.cos(angle) * 20, z: Math.sin(angle) * 20, radius: 0.32 });
     }
-    // 26 Instanced Toon Trees (trunk colliders matching worldBuilder.ts exact math)
+    // 26 Instanced Toon Trees (perimeter park ring matching worldBuilder.ts exact math)
     for (let i = 0; i < 26; i++) {
       const angle = (i / 26) * Math.PI * 2;
-      const rad = 36 + (i % 3) * 5;
+      const rad = 69 + (i % 2) * 3.5;
       const s = 0.88 + ((i * 37) % 30) / 100;
       circles.push({ x: Math.cos(angle) * rad, z: Math.sin(angle) * rad, radius: 0.42 * s });
     }
+    // Playground merry-go-round center column collider
+    circles.push({ x: PLAYGROUND_CENTER.x - 6, z: PLAYGROUND_CENTER.z + 2, radius: 0.55 });
     return circles;
   }
 
-  if (zone === 'home' || zone === 'apartment_2a' || zone === 'apartment_1b') {
+  if (isHomeLikeZone(zone)) {
     // Interactive floor lamp base
     return [{ x: 4.5, z: 0.5, radius: 0.38 }];
   }
@@ -1613,7 +2376,7 @@ export function resolveMovement(
 ): { x: number; z: number; collided: boolean } {
   const colliders = getZoneColliders(zone);
   const circleColliders = getZoneCircleColliders(zone);
-  const bound = zone === 'plaza' ? 46 : 6.1;
+  const bound = zone === 'plaza' ? 76 : 6.1;
 
   const rawX = x + dx;
   const rawZ = z + dz;
@@ -1778,7 +2541,7 @@ export function findNearestInteractable(
     };
   }
 
-  if (zone === 'home' || zone === 'apartment_2a' || zone === 'apartment_1b') {
+  if (isHomeLikeZone(zone)) {
     // Cozy Bed at (4.1, -4.1): sleep at night/midnight, sit/nap during daytime
     if (Math.hypot(x - 4.1, z - (-4.1)) < 3.35) {
       const isNightTime = dayPhase === 'night' || dayPhase === 'midnight';

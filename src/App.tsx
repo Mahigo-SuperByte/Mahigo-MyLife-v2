@@ -26,10 +26,12 @@ import {
   getCurrentDayCyclePhase,
   getNpcPhaseGreeting,
   getSyncedTrackForPhase,
+  isHomeLikeZone,
   isNpcSleepPhase,
   type InteractTarget,
 } from './game/worldData';
 import { getLanguageOption, getUiStrings } from './game/i18n';
+import { applyGameFont } from './game/fonts';
 import { detectMobileTouchDevice } from './game/device';
 import {
   formatWorldCode,
@@ -89,7 +91,7 @@ const STORAGE_FRIENDS_KEY = 'mahigo_mylife_friends_v1';
 const STORAGE_SETTINGS_KEY = 'mahigo_mylife_settings_v1';
 
 function loadSavedSettings(): AppSettings {
-  const fallback: AppSettings = { musicEnabled: true, language: 'en' };
+  const fallback: AppSettings = { musicEnabled: true, language: 'en', fontFamily: 'plus-jakarta' };
   try {
     const raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
     if (!raw) return fallback;
@@ -97,6 +99,7 @@ function loadSavedSettings(): AppSettings {
     return {
       musicEnabled: typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : true,
       language: typeof parsed.language === 'string' && parsed.language ? parsed.language : 'en',
+      fontFamily: typeof parsed.fontFamily === 'string' && parsed.fontFamily ? parsed.fontFamily : 'plus-jakarta',
     };
   } catch {
     return fallback;
@@ -385,7 +388,7 @@ function MahigoWorldApp() {
   const mobileInputRef = useRef<MobileInputState>({ moveX: 0, moveY: 0, sprint: false });
   const mpClientRef = useRef<MultiplayerClient | null>(null);
 
-  const isInsideHome = zone === 'home' || zone === 'apartment_2a' || zone === 'apartment_1b';
+  const isInsideHome = isHomeLikeZone(zone);
 
   // Mirror state attributes onto body for testability and clean inspection
   useEffect(() => {
@@ -417,9 +420,10 @@ function MahigoWorldApp() {
     return formatWorldCode(generateFallbackPeerCode(localClientId));
   }, [netStatus.peerId, persistedOwnWorldCode, localClientId]);
 
-  // Apply settings (Music toggle + Language lang/dir) and persist locally
+  // Apply settings (Music toggle + Language lang/dir + Game Font) and persist locally
   useEffect(() => {
     switchAudio.setMusicAllowed(settings.musicEnabled);
+    applyGameFont(settings.fontFamily);
     try {
       localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(settings));
     } catch {
@@ -763,7 +767,11 @@ function MahigoWorldApp() {
       if (screenState === 'playing') {
         const matched = MII_EXPRESSIONS.find((exp) => exp.hotkey === e.key);
         if (matched) {
-          setManualExpression((prev) => (prev === matched.index ? null : matched.index));
+          setManualExpression((prev) => {
+            const next = prev === matched.index ? null : matched.index;
+            if (next !== null) switchAudio.playExpressionSound(next);
+            return next;
+          });
         } else if (e.code === 'Backquote') {
           setManualExpression(null);
         }
@@ -926,6 +934,7 @@ function MahigoWorldApp() {
   const handleSleepInBed = useCallback(() => {
     setSleepingOverlay(true);
     worldHandleRef.current?.triggerAction('sleep', 2.2);
+    switchAudio.playSleepSnore();
     window.setTimeout(() => {
       setDayCycle({ phase: 'sunrise', syncRealTime: false, timeLabel: '07:00' });
       setCondition((prev) => ({

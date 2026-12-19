@@ -30,7 +30,14 @@ import type {
   PlayerProgress,
   WorldZone,
 } from '../game/types';
-import { BUILDINGS, COUNTRY_METADATA, DAY_CYCLE_PROFILES, OST_TRACKS, type InteractTarget } from '../game/worldData';
+import {
+  BUILDINGS,
+  COUNTRY_METADATA,
+  DAY_CYCLE_PROFILES,
+  OST_TRACKS,
+  isHomeLikeZone,
+  type InteractTarget,
+} from '../game/worldData';
 import { getExpressionName } from '../game/expressions';
 import { switchAudio } from '../audio/switchAudio';
 
@@ -109,7 +116,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const t = getUiStrings(language);
 
   // CRITICAL REQUIREMENT: Inside a Home or Apartment, NO UI and NO GUI!
-  const isInsideHome = zone === 'home' || zone === 'apartment_2a' || zone === 'apartment_1b';
+  const isInsideHome = isHomeLikeZone(zone);
   if (isInsideHome) {
     return null;
   }

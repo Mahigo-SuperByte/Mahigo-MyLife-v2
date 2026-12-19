@@ -711,17 +711,36 @@ class SwitchAudioEngine {
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
-    const base = sprinting ? 112 : 94;
-    osc.frequency.setValueAtTime(base + Math.random() * 18, now);
-    osc.frequency.exponentialRampToValueAtTime(46, now + 0.055);
-    gain.gain.setValueAtTime(sprinting ? 0.1 : 0.06, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.type = sprinting ? 'triangle' : 'sine';
+    const base = sprinting ? 128 : 96;
+    osc.frequency.setValueAtTime(base + Math.random() * 20, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + (sprinting ? 0.065 : 0.05));
+    gain.gain.setValueAtTime(sprinting ? 0.14 : 0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (sprinting ? 0.075 : 0.058));
     osc.connect(gain);
     gain.connect(this.sfxBus);
     this.cleanupNodes(osc, [gain]);
     osc.start(now);
-    osc.stop(now + 0.07);
+    osc.stop(now + 0.08);
+
+    // Subtle crisp shoe scrape texture
+    if (this.noiseBuffer) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(sprinting ? 1200 : 850, now);
+      filter.Q.value = 1.4;
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(sprinting ? 0.065 : 0.032, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.sfxBus);
+      this.cleanupNodes(noise, [filter, nGain]);
+      noise.start(now);
+      noise.stop(now + 0.05);
+    }
   }
 
   public playLaugh() {
@@ -797,6 +816,39 @@ class SwitchAudioEngine {
     osc.stop(now + 0.18);
   }
 
+  public playScream() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(1180, now + 0.12);
+    osc.frequency.exponentialRampToValueAtTime(820, now + 0.42);
+    lfo.frequency.setValueAtTime(18, now);
+    lfoGain.gain.setValueAtTime(28, now);
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1400, now);
+    filter.Q.value = 1.2;
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.16, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxBus);
+    this.cleanupNodes(osc, [lfoGain, filter, gain]);
+    lfo.start(now);
+    lfo.stop(now + 0.47);
+    osc.start(now);
+    osc.stop(now + 0.47);
+  }
+
   public playAngryGrowl() {
     const ctx = this.ensureContext();
     if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;
@@ -838,6 +890,31 @@ class SwitchAudioEngine {
     osc.stop(now + 0.46);
   }
 
+  public playSleepSnore() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;
+    [0, 0.72].forEach((offset) => {
+      const t = ctx.currentTime + offset;
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(115, t);
+      osc.frequency.exponentialRampToValueAtTime(78, t + 0.48);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(280, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.08, t + 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.52);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.sfxBus!);
+      this.cleanupNodes(osc, [filter, gain]);
+      osc.start(t);
+      osc.stop(t + 0.54);
+    });
+  }
+
   public playSparkle() {
     const ctx = this.ensureContext();
     if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;
@@ -864,9 +941,13 @@ class SwitchAudioEngine {
       this.playLaugh();
     } else if (expressionIndex === 2 || expressionIndex === 8 || expressionIndex === 18 || expressionIndex === 32) {
       this.playAngryGrowl();
-    } else if (expressionIndex === 4 || expressionIndex === 10 || expressionIndex === 35 || expressionIndex === 36) {
+    } else if (expressionIndex === 36 || expressionIndex === 10) {
+      this.playScream();
+    } else if (expressionIndex === 4 || expressionIndex === 35) {
       this.playGasp();
-    } else if (expressionIndex === 33 || expressionIndex === 44) {
+    } else if (expressionIndex === 33) {
+      this.playSleepSnore();
+    } else if (expressionIndex === 44 || expressionIndex === 5) {
       this.playYawn();
     } else if (expressionIndex === 19 || expressionIndex === 40 || expressionIndex === 43) {
       this.playSparkle();

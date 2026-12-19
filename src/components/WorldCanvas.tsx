@@ -449,7 +449,9 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       sim.activeEmote = emote;
       sim.emoteTimer = 2.4;
       sim.armSwingTimer = 0.22;
-      switchAudio.playInteractChime();
+      if (emote === 'love') switchAudio.playSparkle();
+      else if (emote === 'cheeky' || emote === 'money') switchAudio.playLaugh();
+      else switchAudio.playInteractChime();
     };
 
     const triggerUseItem = (

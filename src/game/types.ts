@@ -5,6 +5,9 @@ export type CameraPOV = '1st' | '2nd' | '3rd';
 export type WorldZone =
   | 'plaza'
   | 'home'
+  | 'home_maple'
+  | 'home_bluebell'
+  | 'home_rose'
   | 'apartment_2a'
   | 'apartment_1b'
   | 'shwapno'
@@ -14,7 +17,18 @@ export type WorldZone =
   | 'muji'
   | 'bigc'
   | 'krungsri'
-  | 'cafe_amazon';
+  | 'cafe_amazon'
+  | 'hospital'
+  | 'mosque'
+  | 'mandir'
+  | 'shinto'
+  | 'church'
+  | 'bengali_store'
+  | 'fuchkawala'
+  | 'chai_stall'
+  | 'book_bazaar'
+  | 'mishti_ghar'
+  | 'bakery';
 
 export type MiiImportMethod = 'pnid' | 'nnid' | 'cmoc' | 'raw' | 'preset';
 
@@ -100,6 +114,7 @@ export interface PlayerProgress {
 export interface AppSettings {
   musicEnabled: boolean;
   language: string; // ISO code from SUPPORTED_LANGUAGES (af..zu, bn)
+  fontFamily?: string; // Font ID from GAME_FONTS
 }
 
 export interface DroppedItemState {
@@ -174,14 +189,36 @@ export type StoreBuildingId =
   | 'muji'
   | 'bigc'
   | 'krungsri'
-  | 'cafe_amazon';
+  | 'cafe_amazon'
+  | 'hospital'
+  | 'mosque'
+  | 'mandir'
+  | 'shinto'
+  | 'church'
+  | 'bengali_store'
+  | 'fuchkawala'
+  | 'chai_stall'
+  | 'book_bazaar'
+  | 'mishti_ghar'
+  | 'bakery';
 
 export interface ShopItem {
   id: string;
   buildingId: StoreBuildingId;
   name: string;
   price: number;
-  category: 'food' | 'outfit' | 'sanitary' | 'stationery' | 'grocery' | 'banking' | 'cafe';
+  category:
+    | 'food'
+    | 'outfit'
+    | 'sanitary'
+    | 'stationery'
+    | 'grocery'
+    | 'banking'
+    | 'cafe'
+    | 'medical'
+    | 'heritage'
+    | 'street_food'
+    | 'books';
   description: string;
   shirtColor?: string;
   pantsColor?: string;
@@ -206,6 +243,8 @@ export interface NpcDefinition {
   patrolCenter?: [number, number];
   patrolRadius?: number;
   greeting: string;
+  isKid?: boolean;
+  scale?: number;
 }
 
 export type OstTrackId =

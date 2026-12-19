@@ -10,9 +10,11 @@ import {
   UserCircle,
   Save,
   Users,
+  Type,
 } from 'lucide-react';
 import type { AppSettings } from '../game/types';
 import { SUPPORTED_LANGUAGES, getUiStrings } from '../game/i18n';
+import { GAME_FONTS } from '../game/fonts';
 import type { SavedWorldCodeRecord } from '../game/worldCode';
 import { switchAudio } from '../audio/switchAudio';
 
@@ -152,6 +154,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </select>
             <p className="text-[11px] text-slate-500">
               {SUPPORTED_LANGUAGES.length} languages available from Afrikaans to Zulu — including বাংলা (Bengali).
+            </p>
+          </div>
+
+          {/* Game Font Selector (Roboto, Inter, Amaranth, Atkinson, Plus Jakarta Sans, Anek, Atma, Baloo, etc.) */}
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <label
+              htmlFor="settings-font-select"
+              className="flex items-center gap-2 text-sm font-bold text-slate-900"
+            >
+              <Type className="w-4 h-4 text-sky-600" />
+              <span>Game Font</span>
+            </label>
+            <select
+              id="settings-font-select"
+              data-testid="settings-font-select"
+              value={settings.fontFamily || 'plus-jakarta'}
+              onChange={(e) => {
+                switchAudio.playUiClick();
+                onChangeSettings({ ...settings, fontFamily: e.target.value });
+              }}
+              className="w-full px-3 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-medium text-slate-900 focus:outline-none focus:border-sky-500"
+            >
+              {GAME_FONTS.map((font) => (
+                <option key={font.id} value={font.id}>
+                  {font.label} — {font.note}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-slate-500">
+              Live UI &amp; Bangla font preview: Mahigo MyLife · মাহিগো মাইলাইফ
             </p>
           </div>
 
