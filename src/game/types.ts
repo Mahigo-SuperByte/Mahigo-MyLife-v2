@@ -9,7 +9,12 @@ export type WorldZone =
   | 'apartment_1b'
   | 'shwapno'
   | 'artisan'
-  | 'tilottoma';
+  | 'tilottoma'
+  | 'kfc'
+  | 'muji'
+  | 'bigc'
+  | 'krungsri'
+  | 'cafe_amazon';
 
 export type MiiImportMethod = 'pnid' | 'nnid' | 'cmoc' | 'raw' | 'preset';
 
@@ -161,12 +166,22 @@ export interface BuildingDefinition {
   description: string;
 }
 
+export type StoreBuildingId =
+  | 'shwapno'
+  | 'artisan'
+  | 'tilottoma'
+  | 'kfc'
+  | 'muji'
+  | 'bigc'
+  | 'krungsri'
+  | 'cafe_amazon';
+
 export interface ShopItem {
   id: string;
-  buildingId: 'shwapno' | 'artisan' | 'tilottoma';
+  buildingId: StoreBuildingId;
   name: string;
   price: number;
-  category: 'food' | 'outfit' | 'sanitary';
+  category: 'food' | 'outfit' | 'sanitary' | 'stationery' | 'grocery' | 'banking' | 'cafe';
   description: string;
   shirtColor?: string;
   pantsColor?: string;
@@ -178,7 +193,7 @@ export interface NpcDefinition {
   name: string;
   role: string;
   country?: string;
-  buildingId?: 'shwapno' | 'artisan' | 'tilottoma';
+  buildingId?: StoreBuildingId;
   zone: WorldZone;
   x: number;
   z: number;
@@ -193,7 +208,19 @@ export interface NpcDefinition {
   greeting: string;
 }
 
-export type OstTrackId = 'plaza' | 'skyline' | 'home' | 'market';
+export type OstTrackId =
+  | 'plaza'
+  | 'skyline'
+  | 'home'
+  | 'market'
+  | 'kfc_crispy'
+  | 'muji_minimal'
+  | 'bigc_super'
+  | 'krungsri_lounge'
+  | 'cafe_amazon'
+  | 'shwapno_mart'
+  | 'artisan_runway'
+  | 'tilottoma_spa';
 
 export interface OstTrackInfo {
   id: OstTrackId;

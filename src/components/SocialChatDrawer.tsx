@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { X, Send, Globe, Cloud, Wifi, WifiOff, UserPlus, Check, KeyRound, Copy } from 'lucide-react';
+import { X, Send, Globe, Cloud, Wifi, WifiOff, UserPlus, Check, KeyRound, Copy, Volume2 } from 'lucide-react';
 import type { ChatMessageItem, RemotePlayerState } from '../game/types';
 import type { CloudPlayerData } from '../services/firebase';
 import { switchAudio } from '../audio/switchAudio';
+import { MII_TTS_VOICES, getSavedTtsVoice, saveTtsVoice, speakMiiText } from '../services/miiTts';
 
 interface SocialChatDrawerProps {
   open: boolean;
@@ -48,6 +49,8 @@ export const SocialChatDrawer: React.FC<SocialChatDrawerProps> = ({
 }) => {
   const [channel, setChannel] = useState<'plaza' | 'global' | 'friends'>('plaza');
   const [input, setInput] = useState('');
+  const [ttsVoice, setTtsVoice] = useState<string>(getSavedTtsVoice);
+  const [autoSpeak, setAutoSpeak] = useState(true);
   const [friendCodeInput, setFriendCodeInput] = useState('');
   const [joinMsg, setJoinMsg] = useState<{ ok: boolean; message: string } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -265,11 +268,24 @@ export const SocialChatDrawer: React.FC<SocialChatDrawerProps> = ({
           ) : (
             filteredMessages.map((msg) => (
               <div key={msg.id} className="bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2">
-                <div className="flex items-center justify-between text-[11px] text-slate-500 mb-0.5">
-                  <span className="font-bold text-slate-900">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 mb-0.5 gap-2">
+                  <span className="font-bold text-slate-900 truncate">
                     {msg.authorName} · {msg.country}
                   </span>
-                  <span>{msg.source?.toUpperCase() || 'LIVE'}</span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      aria-label={`Speak message from ${msg.authorName}`}
+                      title="Speak with Mii TTS"
+                      onClick={() => {
+                        void speakMiiText(msg.text, ttsVoice);
+                      }}
+                      className="p-0.5 rounded text-sky-600 hover:bg-sky-100"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
+                    <span>{msg.source?.toUpperCase() || 'LIVE'}</span>
+                  </div>
                 </div>
                 <p className="text-xs text-slate-800 break-words">{msg.text}</p>
               </div>
@@ -277,8 +293,48 @@ export const SocialChatDrawer: React.FC<SocialChatDrawerProps> = ({
           )}
         </div>
 
+        {/* Mii TTS Voice Bar (Microsoft Bing / lazypy.ro) */}
+        <div className="px-3 py-2 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <Volume2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+            <select
+              aria-label="Mii TTS Voice"
+              value={ttsVoice}
+              onChange={(e) => {
+                setTtsVoice(e.target.value);
+                saveTtsVoice(e.target.value);
+              }}
+              className="flex-1 min-w-0 text-[11px] bg-white border border-slate-200 rounded-lg px-2 py-1 text-slate-700"
+            >
+              {MII_TTS_VOICES.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAutoSpeak((prev) => !prev)}
+            className={`px-2 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
+              autoSpeak ? 'bg-sky-500 text-white' : 'bg-slate-200 text-slate-600'
+            }`}
+          >
+            {autoSpeak ? 'TTS On' : 'TTS Off'}
+          </button>
+        </div>
+
         {/* Message Input */}
-        <form onSubmit={handleSubmit} className="p-3 border-t border-slate-200 flex gap-2">
+        <form
+          onSubmit={(e) => {
+            const textToSpeak = input.trim();
+            handleSubmit(e);
+            if (autoSpeak && textToSpeak) {
+              void speakMiiText(textToSpeak, ttsVoice);
+            }
+          }}
+          className="p-3 border-t border-slate-200 flex gap-2"
+        >
           <input
             type="text"
             maxLength={240}

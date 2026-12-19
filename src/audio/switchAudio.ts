@@ -666,6 +666,214 @@ class SwitchAudioEngine {
     osc.start(now);
     osc.stop(now + 0.04);
   }
+
+  public playLandStomp(impact = 1) {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const amp = Math.max(0.4, Math.min(1.3, impact));
+    // Sub-bass stomp thud
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(118 * (0.9 + amp * 0.1), now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + 0.14);
+    gain.gain.setValueAtTime(0.28 * amp, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(gain);
+    gain.connect(this.sfxBus);
+    this.cleanupNodes(osc, [gain]);
+    osc.start(now);
+    osc.stop(now + 0.17);
+
+    // Filtered heel scrape noise
+    if (this.noiseBuffer) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(520, now);
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.14 * amp, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.sfxBus);
+      this.cleanupNodes(noise, [filter, nGain]);
+      noise.start(now);
+      noise.stop(now + 0.12);
+    }
+  }
+
+  public playFootstep(sprinting = false) {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    const base = sprinting ? 112 : 94;
+    osc.frequency.setValueAtTime(base + Math.random() * 18, now);
+    osc.frequency.exponentialRampToValueAtTime(46, now + 0.055);
+    gain.gain.setValueAtTime(sprinting ? 0.1 : 0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.connect(gain);
+    gain.connect(this.sfxBus);
+    this.cleanupNodes(osc, [gain]);
+    osc.start(now);
+    osc.stop(now + 0.07);
+  }
+
+  public playLaugh() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;
+    const notes = [520, 620, 560, 680, 600];
+    notes.forEach((f, i) => {
+      const t = ctx.currentTime + i * 0.085;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.18, t + 0.05);
+      gain.gain.setValueAtTime(0.14, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+      osc.connect(gain);
+      gain.connect(this.sfxBus!);
+      this.cleanupNodes(osc, [gain]);
+      osc.start(t);
+      osc.stop(t + 0.08);
+    });
+  }
+
+  public playCry() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;
+    const phrases = [
+      { f: 520, end: 360, off: 0, dur: 0.24 },
+      { f: 460, end: 310, off: 0.26, dur: 0.26 },
+      { f: 410, end: 260, off: 0.54, dur: 0.3 },
+    ];
+    phrases.forEach((p) => {
+      const t = ctx.currentTime + p.off;
+      const osc = ctx.createOscillator();
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(p.f, t);
+      osc.frequency.exponentialRampToValueAtTime(p.end, t + p.dur);
+      lfo.frequency.setValueAtTime(11, t);
+      lfoGain.gain.setValueAtTime(14, t);
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.14, t + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + p.dur);
+      osc.connect(gain);
+      gain.connect(this.sfxBus!);
+      this.cleanupNodes(osc, [lfoGain, gain]);
+      lfo.start(t);
+      lfo.stop(t + p.dur + 0.02);
+      osc.start(t);
+      osc.stop(t + p.dur + 0.02);
+    });
+  }
+
+  public playGasp() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(840, now + 0.14);
+    gain.gain.setValueAtTime(0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+    osc.connect(gain);
+    gain.connect(this.sfxBus);
+    this.cleanupNodes(osc, [gain]);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  }
+
+  public playAngryGrowl() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(145, now);
+    osc.frequency.linearRampToValueAtTime(98, now + 0.22);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(420, now);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxBus);
+    this.cleanupNodes(osc, [filter, gain]);
+    osc.start(now);
+    osc.stop(now + 0.26);
+  }
+
+  public playYawn() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.42);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.11, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    osc.connect(gain);
+    gain.connect(this.sfxBus);
+    this.cleanupNodes(osc, [gain]);
+    osc.start(now);
+    osc.stop(now + 0.46);
+  }
+
+  public playSparkle() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;
+    [659.25, 880, 1046.5, 1318.5].forEach((f, i) => {
+      const t = ctx.currentTime + i * 0.05;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      gain.gain.setValueAtTime(0.1, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      osc.connect(gain);
+      gain.connect(this.sfxBus!);
+      this.cleanupNodes(osc, [gain]);
+      osc.start(t);
+      osc.stop(t + 0.22);
+    });
+  }
+
+  public playExpressionSound(expressionIndex: number) {
+    if (expressionIndex === 29 || expressionIndex === 3 || expressionIndex === 9 || expressionIndex === 37) {
+      this.playCry();
+    } else if (expressionIndex === 30 || expressionIndex === 39 || expressionIndex === 7 || expressionIndex === 11) {
+      this.playLaugh();
+    } else if (expressionIndex === 2 || expressionIndex === 8 || expressionIndex === 18 || expressionIndex === 32) {
+      this.playAngryGrowl();
+    } else if (expressionIndex === 4 || expressionIndex === 10 || expressionIndex === 35 || expressionIndex === 36) {
+      this.playGasp();
+    } else if (expressionIndex === 33 || expressionIndex === 44) {
+      this.playYawn();
+    } else if (expressionIndex === 19 || expressionIndex === 40 || expressionIndex === 43) {
+      this.playSparkle();
+    } else {
+      this.playUiClick();
+    }
+  }
 }
 
 interface TrackSequence {
@@ -738,6 +946,126 @@ const TRACK_DATA: Record<OstTrackId, TrackSequence> = {
       8: [60, 63, 67, 70],
       16: [56, 60, 63, 67],
       24: [55, 58, 62, 65],
+    },
+  },
+  kfc_crispy: {
+    bpm: 120,
+    leadType: 'synth',
+    kick:  [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,1,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0],
+    snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,1,0],
+    hat:   [1,1,2,0, 1,1,2,0, 1,1,2,0, 1,1,2,1, 1,1,2,0, 1,1,2,0, 1,1,2,0, 1,1,1,1],
+    bass:  [43,0,50,0, 43,0,50,0, 48,0,55,0, 48,0,55,0, 45,0,52,0, 45,0,52,0, 50,0,57,0, 50,0,55,0],
+    melody:[79,0,79,76, 74,0,76,79, 84,0,83,0, 79,0,0,0, 81,0,79,76, 74,0,71,0, 74,0,76,0, 79,0,0,0],
+    chords: {
+      0: [55, 59, 62, 67],
+      8: [60, 64, 67, 72],
+      16: [57, 60, 64, 69],
+      24: [50, 57, 62, 66],
+    },
+  },
+  muji_minimal: {
+    bpm: 86,
+    leadType: 'marimba',
+    kick:  [1,0,0,0, 0,0,0,0, 0,0,1,0, 0,0,0,0, 1,0,0,0, 0,0,0,0, 0,0,1,0, 0,0,0,0],
+    snare: [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+    hat:   [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0],
+    bass:  [53,0,0,0, 0,0,0,0, 52,0,0,0, 0,0,0,0, 50,0,0,0, 0,0,0,0, 48,0,0,0, 0,0,0,0],
+    melody:[77,0,0,0, 72,0,74,0, 76,0,0,0, 79,0,0,0, 74,0,0,0, 72,0,69,0, 67,0,0,0, 72,0,0,0],
+    chords: {
+      0: [65, 69, 72, 76],
+      8: [64, 67, 71, 74],
+      16: [62, 65, 69, 72],
+      24: [60, 64, 67, 71],
+    },
+  },
+  bigc_super: {
+    bpm: 124,
+    leadType: 'marimba',
+    kick:  [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,1,0, 1,0,0,0],
+    snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,1,0],
+    hat:   [1,0,2,0, 1,0,2,0, 1,0,2,0, 1,0,2,1, 1,0,2,0, 1,0,2,0, 1,0,2,0, 1,1,2,0],
+    bass:  [53,0,53,0, 55,0,57,0, 58,0,58,0, 55,0,53,0, 50,0,50,0, 53,0,55,0, 48,0,52,0, 55,0,53,0],
+    melody:[77,0,81,0, 84,0,81,0, 82,0,79,0, 77,0,74,0, 77,0,79,0, 81,0,84,0, 86,0,84,0, 81,0,77,0],
+    chords: {
+      0: [65, 69, 72],
+      8: [58, 62, 65],
+      16: [62, 65, 69],
+      24: [60, 64, 67],
+    },
+  },
+  krungsri_lounge: {
+    bpm: 98,
+    leadType: 'bell',
+    kick:  [1,0,0,0, 0,0,1,0, 0,0,1,0, 0,0,0,0, 1,0,0,0, 0,0,1,0, 0,0,1,0, 0,0,1,0],
+    snare: [0,0,0,1, 0,0,1,0, 0,0,0,0, 1,0,0,0, 0,0,0,1, 0,0,1,0, 0,0,0,0, 1,0,0,0],
+    hat:   [1,0,1,0, 2,0,1,0, 1,0,1,0, 2,0,1,0, 1,0,1,0, 2,0,1,0, 1,0,1,0, 2,0,1,1],
+    bass:  [50,0,0,50, 0,0,55,0, 52,0,0,52, 0,0,57,0, 45,0,0,45, 0,0,50,0, 43,0,0,43, 0,0,48,0],
+    melody:[74,0,0,76, 79,0,0,0, 81,0,79,0, 76,0,0,0, 74,0,71,0, 69,0,74,0, 76,0,0,74, 71,0,0,0],
+    chords: {
+      0: [62, 65, 69, 72],
+      8: [64, 67, 71, 74],
+      16: [57, 60, 64, 67],
+      24: [55, 59, 62, 66],
+    },
+  },
+  cafe_amazon: {
+    bpm: 90,
+    leadType: 'bell',
+    kick:  [1,0,0,0, 0,0,0,1, 0,0,1,0, 0,0,0,0, 1,0,0,0, 0,0,0,1, 0,0,1,0, 0,0,0,0],
+    snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1],
+    hat:   [1,0,1,0, 1,0,1,0, 1,0,2,0, 1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,2,0, 1,0,1,0],
+    bass:  [44,0,0,0, 51,0,0,0, 46,0,0,0, 53,0,0,0, 41,0,0,0, 48,0,0,0, 43,0,0,0, 50,0,0,0],
+    melody:[75,0,0,77, 0,0,79,0, 75,0,0,0, 72,0,0,0, 70,0,72,0, 75,0,77,0, 79,0,0,75, 72,0,0,0],
+    chords: {
+      0: [56, 60, 63, 67],
+      8: [58, 62, 65, 69],
+      16: [53, 56, 60, 63],
+      24: [55, 58, 62, 65],
+    },
+  },
+  shwapno_mart: {
+    bpm: 116,
+    leadType: 'marimba',
+    kick:  [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,1,0],
+    snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+    hat:   [1,0,1,0, 2,0,1,0, 1,0,1,0, 2,0,1,0, 1,0,1,0, 2,0,1,0, 1,0,1,0, 2,1,1,0],
+    bass:  [48,0,55,0, 50,0,57,0, 52,0,59,0, 53,0,60,0, 55,0,62,0, 53,0,60,0, 50,0,57,0, 43,0,50,0],
+    melody:[72,74,76,0, 79,0,76,0, 77,0,76,0, 74,0,0,0, 76,79,81,0, 84,0,81,0, 79,0,76,0, 74,0,72,0],
+    chords: {
+      0: [60, 64, 67],
+      8: [65, 69, 72],
+      16: [55, 59, 62],
+      24: [60, 64, 67],
+    },
+  },
+  artisan_runway: {
+    bpm: 122,
+    leadType: 'synth',
+    kick:  [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,1,0],
+    snare: [0,0,0,0, 1,0,0,1, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1, 0,0,0,0, 1,0,1,0],
+    hat:   [1,1,2,1, 1,1,2,1, 1,1,2,1, 1,1,2,1, 1,1,2,1, 1,1,2,1, 1,1,2,1, 1,1,2,1],
+    bass:  [45,0,45,0, 0,48,0,52, 41,0,41,0, 0,45,0,48, 43,0,43,0, 0,47,0,50, 40,0,40,0, 0,44,0,47],
+    melody:[81,0,84,0, 83,0,81,0, 77,0,81,0, 79,0,0,0, 79,0,83,0, 81,0,79,0, 76,0,79,0, 76,0,74,0],
+    chords: {
+      0: [57, 60, 64, 69],
+      8: [53, 57, 60, 65],
+      16: [55, 59, 62, 67],
+      24: [52, 56, 59, 64],
+    },
+  },
+  tilottoma_spa: {
+    bpm: 84,
+    leadType: 'bell',
+    kick:  [1,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+    snare: [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+    hat:   [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+    bass:  [48,0,0,0, 0,0,0,0, 45,0,0,0, 0,0,0,0, 41,0,0,0, 0,0,0,0, 43,0,0,0, 0,0,0,0],
+    melody:[79,0,0,0, 0,0,76,0, 72,0,0,0, 0,0,74,0, 76,0,0,0, 0,0,79,0, 84,0,0,0, 0,0,79,0],
+    chords: {
+      0: [60, 67, 71, 74],
+      8: [57, 64, 67, 72],
+      16: [53, 60, 64, 69],
+      24: [55, 62, 67, 71],
     },
   },
 };

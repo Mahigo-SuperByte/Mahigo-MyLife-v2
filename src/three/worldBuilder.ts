@@ -89,6 +89,11 @@ function buildMultiPartBuilding(def: BuildingDefinition): THREE.Group {
     shwapno: 0xf0fdf4,
     artisan: 0xfff1f2,
     tilottoma: 0xf8fafc,
+    kfc: 0xffffff,
+    muji: 0xf5efe6,
+    bigc: 0xecfdf5,
+    krungsri: 0xfefce8,
+    cafe_amazon: 0xf0fdf4,
   };
   const roofColors: Record<string, number> = {
     home: 0xd97706,
@@ -96,6 +101,11 @@ function buildMultiPartBuilding(def: BuildingDefinition): THREE.Group {
     shwapno: 0x16a34a,
     artisan: 0xdb2777,
     tilottoma: 0x0369a1,
+    kfc: 0xdc2626,
+    muji: 0x7f1d1d,
+    bigc: 0x15803d,
+    krungsri: 0xeab308,
+    cafe_amazon: 0x166534,
   };
 
   // 1. Stone foundation plinth
@@ -205,6 +215,66 @@ function buildMultiPartBuilding(def: BuildingDefinition): THREE.Group {
       );
       rail.position.set(0, 4.0 + floor * 2.8, d / 2 + 1.05);
       group.add(balcony, rail);
+    }
+  } else if (def.id === 'kfc') {
+    // Classic red/white diner stripes & rooftop crispy bucket
+    for (let s = -2; s <= 2; s += 2) {
+      const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, h - 0.5, 0.08),
+        createToonMaterial(0xdc2626),
+      );
+      stripe.position.set(s * 1.4, h / 2 + 0.2, d / 2 + 0.05);
+      group.add(stripe);
+    }
+    const bucket = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.3, 1.0, 2.0, 14),
+      createToonMaterial(0xf8fafc),
+    );
+    bucket.position.set(0, h + 2.4, 0);
+    const bucketBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.22, 1.12, 0.65, 14),
+      createToonMaterial(0xdc2626),
+    );
+    bucketBand.position.set(0, h + 2.45, 0);
+    group.add(bucket, bucketBand);
+  } else if (def.id === 'muji') {
+    // Minimalist cedar wood vertical slats flanking door
+    const woodMat = createToonMaterial(0xc2956b);
+    for (const side of [-1, 1]) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.45, h - 0.2, 0.2), woodMat);
+      slat.position.set(side * (w * 0.45), h / 2 + 0.3, d / 2 + 0.08);
+      group.add(slat);
+    }
+  } else if (def.id === 'krungsri') {
+    // Golden bank columns flanking entrance
+    const colMat = createToonMaterial(0xfacc15);
+    for (const side of [-1, 1]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, h - 0.4, 12), colMat);
+      col.position.set(side * 2.1, h / 2 + 0.2, d / 2 + 0.6);
+      group.add(col);
+    }
+  } else if (def.id === 'bigc') {
+    // Bright supercenter lime accent roof sign strip
+    const strip = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.9, 0.42, 0.24),
+      createToonMaterial(0x84cc16, { emissive: 0x65a30d, emissiveIntensity: 0.35 }),
+    );
+    strip.position.set(0, h + 0.9, d / 2 + 0.1);
+    group.add(strip);
+  } else if (def.id === 'cafe_amazon') {
+    // Rainforest planter boxes flanking entrance
+    for (const side of [-1, 1]) {
+      const pot = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 0.7, 0.8),
+        createToonMaterial(0x78350f),
+      );
+      pot.position.set(side * 2.4, 0.7, d / 2 + 0.65);
+      const bush = new THREE.Mesh(
+        new THREE.SphereGeometry(0.62, 10, 8),
+        createToonMaterial(0x22c55e),
+      );
+      bush.position.set(side * 2.4, 1.35, d / 2 + 0.65);
+      group.add(pot, bush);
     }
   }
 
@@ -787,6 +857,119 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     });
   });
 
+  // 7b. Lively Ambient Plaza Life: Circling Birds, Floating Blossom Petals, Bobbing Balloons & Fountain Water Jets
+  const flyingBirds: Array<{
+    group: THREE.Group;
+    leftWing: THREE.Mesh;
+    rightWing: THREE.Mesh;
+    radius: number;
+    height: number;
+    speed: number;
+    phase: number;
+  }> = [];
+  const birdMat = new THREE.MeshToonMaterial({ color: '#ffffff' });
+  const wingMat = new THREE.MeshToonMaterial({ color: '#e2e8f0' });
+  for (let i = 0; i < 8; i++) {
+    const birdGroup = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.52), birdMat);
+    const leftWing = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.05, 0.24), wingMat);
+    leftWing.position.set(-0.32, 0.03, 0);
+    const rightWing = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.05, 0.24), wingMat);
+    rightWing.position.set(0.32, 0.03, 0);
+    birdGroup.add(body, leftWing, rightWing);
+    plazaGroup.add(birdGroup);
+    flyingBirds.push({
+      group: birdGroup,
+      leftWing,
+      rightWing,
+      radius: 12 + (i % 4) * 5.2,
+      height: 11.5 + (i % 3) * 2.6,
+      speed: 0.24 + (i % 3) * 0.08,
+      phase: (i / 8) * Math.PI * 2,
+    });
+  }
+
+  const driftingPetals: Array<{
+    mesh: THREE.Mesh;
+    baseX: number;
+    baseZ: number;
+    baseY: number;
+    speed: number;
+    phase: number;
+  }> = [];
+  const petalColors = ['#fbcfe8', '#fef08a', '#bae6fd', '#bbf7d0'];
+  const petalGeo = new THREE.PlaneGeometry(0.24, 0.16);
+  for (let i = 0; i < 32; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: petalColors[i % petalColors.length],
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const petal = new THREE.Mesh(petalGeo, mat);
+    const angle = (i / 32) * Math.PI * 2 * 2.3;
+    const dist = 4.5 + (i % 7) * 3.1;
+    const baseX = Math.cos(angle) * dist;
+    const baseZ = Math.sin(angle) * dist;
+    const baseY = 1.2 + (i % 5) * 1.1;
+    petal.position.set(baseX, baseY, baseZ);
+    plazaGroup.add(petal);
+    driftingPetals.push({
+      mesh: petal,
+      baseX,
+      baseZ,
+      baseY,
+      speed: 0.55 + (i % 4) * 0.22,
+      phase: i * 0.7,
+    });
+  }
+
+  const balloonClusters: Array<{
+    group: THREE.Group;
+    baseY: number;
+    phase: number;
+  }> = [];
+  const balloonCoords: Array<[number, number]> = [
+    [-7.8, 7.8],
+    [7.8, 7.8],
+    [-7.8, -5.8],
+    [7.8, -5.8],
+  ];
+  const balloonPalette = ['#38bdf8', '#f43f5e', '#facc15', '#34d399', '#a78bfa'];
+  const stringMat = new THREE.MeshBasicMaterial({ color: '#cbd5e1' });
+  balloonCoords.forEach(([bx, bz], cIdx) => {
+    const cluster = new THREE.Group();
+    cluster.position.set(bx, 0, bz);
+    for (let b = 0; b < 3; b++) {
+      const bMat = new THREE.MeshToonMaterial({
+        color: balloonPalette[(cIdx + b) % balloonPalette.length],
+      });
+      const balloon = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), bMat);
+      balloon.scale.set(1, 1.18, 1);
+      balloon.position.set((b - 1) * 0.36, 3.1 + (b % 2) * 0.38, (b === 1 ? 0.2 : -0.15));
+      const str = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 3.1, 4), stringMat);
+      str.position.set((b - 1) * 0.18, 1.55, 0);
+      cluster.add(balloon, str);
+    }
+    plazaGroup.add(cluster);
+    balloonClusters.push({ group: cluster, baseY: 0, phase: cIdx * 1.5 });
+  });
+
+  const waterJets: Array<{ mesh: THREE.Mesh; angle: number; phase: number }> = [];
+  const jetMat = new THREE.MeshBasicMaterial({
+    color: '#7dd3fc',
+    transparent: true,
+    opacity: 0.78,
+  });
+  const jetGeo = new THREE.SphereGeometry(0.11, 8, 8);
+  for (let i = 0; i < 12; i++) {
+    const jet = new THREE.Mesh(jetGeo, jetMat);
+    const angle = (i / 12) * Math.PI * 2;
+    jet.position.set(Math.cos(angle) * 1.85, 0.9, Math.sin(angle) * 1.85);
+    plazaGroup.add(jet);
+    waterJets.push({ mesh: jet, angle, phase: (i / 12) * Math.PI * 2 });
+  }
+
   // 8. Functional 3D Interior Scene (Home, Apartments, Shops)
   const hardwoodTex = createHardwoodTexture(renderer);
   let roomLampLight: THREE.PointLight | null = null;
@@ -919,15 +1102,119 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       roomLampLight.position.set(4.5, 2.2, 0.5);
       interiorGroup.add(lampStand, lampShade, roomLampLight);
     } else {
-      // Shop interior: counter + merchandise racks
-      const counter = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.1, 1.3), createToonMaterial(0x0284c7));
+      // Branded commercial shop interior
+      const themeMap: Record<
+        string,
+        { counter: number; wall: number; shelf: number; accent: number; title: string; sub: string }
+      > = {
+        kfc: {
+          counter: 0xdc2626,
+          wall: 0xfef2f2,
+          shelf: 0xffffff,
+          accent: 0xdc2626,
+          title: 'KFC DINER',
+          sub: 'Crispy Buckets · Upbeat OST',
+        },
+        muji: {
+          counter: 0xb08968,
+          wall: 0xf5efe6,
+          shelf: 0xd6c7b2,
+          accent: 0x7f1d1d,
+          title: 'MUJI STATIONERY',
+          sub: 'Minimalist Design · Zen OST',
+        },
+        bigc: {
+          counter: 0x15803d,
+          wall: 0xf0fdf4,
+          shelf: 0xe2e8f0,
+          accent: 0x84cc16,
+          title: 'BIGC SUPERCENTER',
+          sub: 'Groceries & Deals · Pop OST',
+        },
+        krungsri: {
+          counter: 0xeab308,
+          wall: 0xfefce8,
+          shelf: 0x1e293b,
+          accent: 0xca8a04,
+          title: 'KRUNGSRI BANK',
+          sub: 'Azure Finance · Lounge OST',
+        },
+        cafe_amazon: {
+          counter: 0x166534,
+          wall: 0xecfdf5,
+          shelf: 0x78350f,
+          accent: 0x22c55e,
+          title: 'CAFÉ AMAZON',
+          sub: 'Espresso & Matcha · Lo-Fi OST',
+        },
+        shwapno: {
+          counter: 0x16a34a,
+          wall: 0xf0fdf4,
+          shelf: 0xe2e8f0,
+          accent: 0x16a34a,
+          title: 'SHWAPNO MART',
+          sub: 'Fresh Snacks · Jingle OST',
+        },
+        artisan: {
+          counter: 0xdb2777,
+          wall: 0xfff1f2,
+          shelf: 0xfce7f3,
+          accent: 0xec4899,
+          title: 'ARTISAN DRESS',
+          sub: 'Global Fashion · Chic OST',
+        },
+        tilottoma: {
+          counter: 0x0284c7,
+          wall: 0xf0f9ff,
+          shelf: 0xe2e8f0,
+          accent: 0x0369a1,
+          title: 'TILOTTOMA (TOTO)',
+          sub: 'Sanitary Suites · Spa OST',
+        },
+      };
+      const st = themeMap[zone] ?? {
+        counter: 0x0284c7,
+        wall: 0xf1f5f9,
+        shelf: 0xe2e8f0,
+        accent: 0x0284c7,
+        title: zone.toUpperCase(),
+        sub: 'Mahigo Plaza Store',
+      };
+      wallMat.color.setHex(st.wall);
+
+      const counter = new THREE.Mesh(
+        new THREE.BoxGeometry(4.8, 1.1, 1.3),
+        createToonMaterial(st.counter),
+      );
       counter.position.set(0, 0.55, -3.5);
       interiorGroup.add(counter);
 
+      // Branded back wall sign inside the building
+      const backSignTex = makeSignTexture(st.title, st.sub, '#0f172a', `#${st.accent.toString(16).padStart(6, '0')}`);
+      const backSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.6, 1.5),
+        new THREE.MeshBasicMaterial({ map: backSignTex }),
+      );
+      backSign.position.set(0, 4.1, -6.72);
+      interiorGroup.add(backSign);
+
       for (let i = -2; i <= 2; i += 2) {
-        const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.4, 0.7), createToonMaterial(0xe2e8f0));
+        const shelf = new THREE.Mesh(
+          new THREE.BoxGeometry(1.5, 2.4, 0.7),
+          createToonMaterial(st.shelf),
+        );
         shelf.position.set(i * 2.1, 1.2, -5.8);
         interiorGroup.add(shelf);
+      }
+
+      // Colorful merchandise cubes / decor props on shelves
+      for (let i = -2; i <= 2; i += 2) {
+        const prop = new THREE.Mesh(
+          new THREE.BoxGeometry(0.65, 0.55, 0.45),
+          createToonMaterial(st.accent, { emissive: st.accent, emissiveIntensity: 0.12 }),
+        );
+        prop.position.set(i * 2.1, 2.7, -5.8);
+        interiorGroup.add(prop);
       }
 
       roomLampLight = new THREE.PointLight(0xffffff, 2.4, 16);
@@ -999,11 +1286,46 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         mesh.rotation.y = Math.sin(elapsed * speed + idx * 0.8) * 0.08;
         mesh.rotation.z = Math.cos(elapsed * speed * 0.85 + idx) * 0.04;
       });
-      // Smooth patrol walking for roaming NPCs (Jasmine, Rohan, Zoya)
-      for (const npc of npcs) {
+      // Animate circling birds gliding overhead
+      for (const b of flyingBirds) {
+        const a = elapsed * b.speed + b.phase;
+        const bx = Math.cos(a) * b.radius;
+        const bz = Math.sin(a) * b.radius;
+        b.group.position.set(bx, b.height + Math.sin(elapsed * 1.4 + b.phase) * 0.65, bz);
+        b.group.rotation.y = -a;
+        const flap = Math.sin(elapsed * 7.5 + b.phase) * 0.52;
+        b.leftWing.rotation.z = flap;
+        b.rightWing.rotation.z = -flap;
+      }
+
+      // Gently drifting plaza blossom petals / breeze sparkles
+      for (const p of driftingPetals) {
+        p.mesh.position.x = p.baseX + Math.sin(elapsed * p.speed + p.phase) * 1.8;
+        p.mesh.position.z = p.baseZ + Math.cos(elapsed * p.speed * 0.8 + p.phase) * 1.8;
+        p.mesh.position.y = p.baseY + Math.sin(elapsed * p.speed * 1.2 + p.phase) * 0.6;
+        p.mesh.rotation.x = elapsed * 1.1 + p.phase;
+        p.mesh.rotation.y = elapsed * 0.9 + p.phase;
+      }
+
+      // Bobbing festival balloon clusters
+      for (const c of balloonClusters) {
+        c.group.position.y = c.baseY + Math.sin(elapsed * 1.5 + c.phase) * 0.14;
+        c.group.rotation.y = Math.sin(elapsed * 0.8 + c.phase) * 0.16;
+      }
+
+      // Sparkling animated fountain water jet ring
+      for (const j of waterJets) {
+        const t = (elapsed * 2.2 + j.phase) % (Math.PI * 2);
+        const arc = Math.abs(Math.sin(t * 0.5));
+        const r = 1.15 + arc * 1.65;
+        j.mesh.position.set(Math.cos(j.angle) * r, 0.72 + Math.sin(arc * Math.PI) * 1.45, Math.sin(j.angle) * r);
+      }
+
+      // Smooth patrol walking for roaming NPCs & gentle sway for shopkeepers
+      npcs.forEach((npc, idx) => {
         if (npc.patrolCenter && npc.patrolRadius && npc.patrolRadius > 0) {
           const [cx, cz] = npc.patrolCenter;
-          const angularSpeed = 0.52;
+          const angularSpeed = 0.36 + (idx % 5) * 0.08;
           const angle = elapsed * angularSpeed + npc.patrolPhase;
           const nextX = cx + Math.cos(angle) * npc.patrolRadius;
           const nextZ = cz + Math.sin(angle) * npc.patrolRadius;
@@ -1020,8 +1342,9 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
           npc.rig.root.rotation.y = npc.yaw;
         } else {
           npc.speed = 0;
+          npc.rig.root.rotation.y = npc.yaw + Math.sin(elapsed * 1.1 + idx) * 0.14;
         }
-      }
+      });
     },
     dispose: () => {
       for (const n of npcs) n.rig.dispose();

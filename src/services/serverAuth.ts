@@ -37,6 +37,17 @@ async function parseJsonSafe(res: Response): Promise<Record<string, unknown>> {
   }
 }
 
+function buildAuthHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = {
+    'X-Requested-With': 'fetch',
+    ...extra,
+  };
+  if (memoryBearerToken) {
+    headers.Authorization = `Bearer ${memoryBearerToken}`;
+  }
+  return headers;
+}
+
 export async function serverAuthRegister(input: {
   email: string;
   password: string;
@@ -45,7 +56,8 @@ export async function serverAuthRegister(input: {
 }): Promise<ServerAuthUser> {
   const res = await fetch('/api/auth/register', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(input),
   });
   const data = await parseJsonSafe(res);
@@ -66,7 +78,8 @@ export async function serverAuthLogin(input: {
 }): Promise<ServerAuthUser> {
   const res = await fetch('/api/auth/login', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(input),
   });
   const data = await parseJsonSafe(res);
@@ -82,13 +95,13 @@ export async function serverAuthLogin(input: {
 }
 
 export async function serverAuthLogout(): Promise<void> {
-  const token = memoryBearerToken;
+  const headers = buildAuthHeaders();
   memoryBearerToken = null;
-  if (!token) return;
   try {
     await fetch('/api/auth/logout', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
+      credentials: 'include',
+      headers,
     });
   } catch {
     // ignore network errors during sign-out
@@ -96,17 +109,20 @@ export async function serverAuthLogout(): Promise<void> {
 }
 
 export async function serverAuthGetMe(): Promise<ServerAuthUser | null> {
-  const token = memoryBearerToken;
-  if (!token) return null;
-  const res = await fetch('/api/auth/me', {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) {
-    if (res.status === 401) memoryBearerToken = null;
+  try {
+    const res = await fetch('/api/auth/me', {
+      credentials: 'include',
+      headers: buildAuthHeaders(),
+    });
+    if (!res.ok) {
+      if (res.status === 401) memoryBearerToken = null;
+      return null;
+    }
+    const data = await parseJsonSafe(res);
+    return (data.user as ServerAuthUser) || null;
+  } catch {
     return null;
   }
-  const data = await parseJsonSafe(res);
-  return (data.user as ServerAuthUser) || null;
 }
 
 export async function serverAuthSaveProfile(patch: {
@@ -115,17 +131,17 @@ export async function serverAuthSaveProfile(patch: {
   progress?: PlayerProgress;
   worldCode?: string;
 }): Promise<ServerAuthUser | null> {
-  const token = memoryBearerToken;
-  if (!token) return null;
-  const res = await fetch('/api/auth/profile', {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(patch),
-  });
-  if (!res.ok) return null;
-  const data = await parseJsonSafe(res);
-  return (data.user as ServerAuthUser) || null;
+  try {
+    const res = await fetch('/api/auth/profile', {
+      method: 'PUT',
+      credentials: 'include',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) return null;
+    const data = await parseJsonSafe(res);
+    return (data.user as ServerAuthUser) || null;
+  } catch {
+    return null;
+  }
 }

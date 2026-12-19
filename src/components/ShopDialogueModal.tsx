@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Coins, Building2, ShoppingBag, Check } from 'lucide-react';
+import { X, Coins, Building2, ShoppingBag, Check, Volume2 } from 'lucide-react';
 import {
   BUILDINGS,
   NPCS,
@@ -7,6 +7,7 @@ import {
 } from '../game/worldData';
 import type { BuildingDefinition, PlayerProgress, ShopItem } from '../game/types';
 import { switchAudio } from '../audio/switchAudio';
+import { pickTtsVoiceForNpc, speakMiiText, stopMiiSpeech } from '../services/miiTts';
 
 interface ShopDialogueModalProps {
   npcId: string | null;
@@ -28,20 +29,36 @@ export const ShopDialogueModal: React.FC<ShopDialogueModalProps> = ({
   const npc = NPCS.find((n) => n.id === npcId) || null;
   const [typedText, setTypedText] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [isSpeaking, setIsSpeaking] = useState(false);
 
   useEffect(() => {
-    if (!npc) return;
+    if (!npc) {
+      setIsSpeaking(false);
+      return;
+    }
+    let cancelled = false;
     setTypedText('');
     setFeedback(null);
     let idx = 0;
     const text = npc.greeting;
+    const voice = pickTtsVoiceForNpc(npc);
+
+    // Automatically speak greeting using lazypy.ro TTS (no Web Speech API) when E opens dialogue
+    void speakMiiText(text, voice, (speaking) => {
+      if (!cancelled) setIsSpeaking(speaking);
+    });
+
     const timer = window.setInterval(() => {
       idx += 2;
       setTypedText(text.slice(0, idx));
-      if (idx % 6 === 0) switchAudio.playDialogueBlip();
       if (idx >= text.length) window.clearInterval(timer);
     }, 24);
-    return () => window.clearInterval(timer);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      setIsSpeaking(false);
+      stopMiiSpeech();
+    };
   }, [npc]);
 
   if (!npc) return null;
@@ -92,7 +109,24 @@ export const ShopDialogueModal: React.FC<ShopDialogueModalProps> = ({
 
         {/* Speech Bubble */}
         <div className="px-6 py-4 bg-sky-50 border-b border-sky-100">
-          <p className="text-sm text-slate-800 leading-relaxed min-h-[3rem]">{typedText}</p>
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-sm text-slate-800 leading-relaxed min-h-[3rem] flex-1">{typedText}</p>
+            <button
+              type="button"
+              onClick={() => {
+                void speakMiiText(npc.greeting, pickTtsVoiceForNpc(npc), setIsSpeaking);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold shrink-0 ${
+                isSpeaking
+                  ? 'bg-sky-500 border-sky-500 text-white'
+                  : 'bg-white hover:bg-sky-100 border-sky-200 text-sky-700'
+              }`}
+              title="Speak with Mii TTS (lazypy.ro)"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              <span>{isSpeaking ? 'Speaking...' : 'Speak'}</span>
+            </button>
+          </div>
           {feedback && (
             <p className="mt-2 text-xs font-semibold text-sky-700">{feedback}</p>
           )}

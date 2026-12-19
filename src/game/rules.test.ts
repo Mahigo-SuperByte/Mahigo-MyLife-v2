@@ -346,3 +346,38 @@ test('World Code WLD[Peer Code], Afrikaans-to-Zulu + Bengali i18n, SAARC world t
   const nearDrop = findNearestInteractable(2.2, 12.1, 'plaza', undefined, 'day', dropped);
   assert.ok(nearDrop && nearDrop.type === 'pickup_item' && nearDrop.dropped.id === 'd1');
 });
+
+test('new buildings (KFC, Muji, BigC, Krungsri, Cafe Amazon) have NPCs, items, unique OSTs, and aligned colliders', () => {
+  const newStores = ['kfc', 'muji', 'bigc', 'krungsri', 'cafe_amazon'] as const;
+  for (const id of newStores) {
+    const b = BUILDINGS.find((x) => x.id === id);
+    assert.ok(b, `missing building ${id}`);
+    assert.ok(NPCS.some((n) => n.buildingId === id), `missing NPC for ${id}`);
+    assert.ok(SHOP_ITEMS.some((i) => i.buildingId === id), `missing shop item for ${id}`);
+  }
+
+  // Every commercial building returns its own distinct synced OST track
+  const expectedTracks: Record<string, string> = {
+    kfc: 'kfc_crispy',
+    muji: 'muji_minimal',
+    bigc: 'bigc_super',
+    krungsri: 'krungsri_lounge',
+    cafe_amazon: 'cafe_amazon',
+    shwapno: 'shwapno_mart',
+    artisan: 'artisan_runway',
+    tilottoma: 'tilottoma_spa',
+  };
+  const seen = new Set<string>();
+  for (const [zone, track] of Object.entries(expectedTracks)) {
+    const actual = getSyncedTrackForPhase('day', zone as any);
+    assert.equal(actual, track, `expected ${track} inside ${zone}`);
+    assert.equal(getSyncedTrackForPhase('night', zone as any), track);
+    assert.ok(!seen.has(actual), `duplicate OST track ${actual}`);
+    seen.add(actual);
+  }
+
+  // Rotated BigC building at (-29, -3) with door at (-23.5, -3) detects enter trigger
+  const bigc = BUILDINGS.find((b) => b.id === 'bigc')!;
+  const nearBigc = findNearestInteractable(bigc.doorX + 0.6, bigc.doorZ, 'plaza');
+  assert.ok(nearBigc && nearBigc.type === 'enter_building' && nearBigc.building.id === 'bigc');
+});

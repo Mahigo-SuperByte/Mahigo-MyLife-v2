@@ -125,11 +125,83 @@ function checkAuthRateLimit(req: express.Request, res: express.Response): boolea
   return true;
 }
 
+const SESSION_COOKIE_NAME = 'mahigo_session';
+const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
+
+function parseCookies(req: express.Request): Record<string, string> {
+  const out: Record<string, string> = {};
+  const header = req.headers.cookie;
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const rawVal = part.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(rawVal);
+    } catch {
+      out[key] = rawVal;
+    }
+  }
+  return out;
+}
+
+function setSessionCookie(res: express.Response, token: string): void {
+  // Always emit HttpOnly; Secure; SameSite=None; Partitioned so cookies persist
+  // reliably across AI Studio preview iframes, Render HTTPS, and Chromium localhost.
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=${SESSION_MAX_AGE_SECONDS}`,
+  );
+}
+
+function clearSessionCookie(res: express.Response): void {
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=0`,
+  );
+}
+
 function extractBearerToken(req: express.Request): string | null {
   const header = String(req.headers.authorization || '');
   if (!header.startsWith('Bearer ')) return null;
   const token = header.slice(7).trim();
   return token || null;
+}
+
+function extractSessionToken(req: express.Request): {
+  token: string | null;
+  fromCookie: boolean;
+} {
+  const bearer = extractBearerToken(req);
+  if (bearer) return { token: bearer, fromCookie: false };
+  const cookies = parseCookies(req);
+  const cookieToken = cookies[SESSION_COOKIE_NAME]?.trim() || '';
+  if (cookieToken) return { token: cookieToken, fromCookie: true };
+  return { token: null, fromCookie: false };
+}
+
+function isTrustedCookieMutation(req: express.Request): boolean {
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && origin) {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      const forwardedHost = String(req.headers['x-forwarded-host'] || '')
+        .split(',')[0]
+        .trim()
+        .toLowerCase();
+      const reqHost = String(req.headers.host || '').trim().toLowerCase();
+      if (originHost === reqHost || (forwardedHost && originHost === forwardedHost)) {
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+  const requestedWith = String(req.headers['x-requested-with'] || '');
+  return requestedWith.toLowerCase() === 'fetch' || requestedWith.toLowerCase() === 'xmlhttprequest';
 }
 
 async function startServer() {
@@ -157,6 +229,7 @@ async function startServer() {
         displayName: typeof body.displayName === 'string' ? body.displayName : undefined,
         worldCode: typeof body.worldCode === 'string' ? body.worldCode : undefined,
       });
+      setSessionCookie(res, result.token);
       res.status(201).json(result);
     } catch (err) {
       if (err instanceof ServerAuthError) {
@@ -175,6 +248,7 @@ async function startServer() {
         email: String(body.email || ''),
         password: String(body.password || ''),
       });
+      setSessionCookie(res, result.token);
       res.json(result);
     } catch (err) {
       if (err instanceof ServerAuthError) {
@@ -186,9 +260,10 @@ async function startServer() {
   });
 
   app.get('/api/auth/me', (req, res) => {
-    const token = extractBearerToken(req);
+    const { token, fromCookie } = extractSessionToken(req);
     const user = authStore.getUserByToken(token);
     if (!user) {
+      if (fromCookie) clearSessionCookie(res);
       res.status(401).json({ code: 'unauthorized', error: 'Session expired or invalid.' });
       return;
     }
@@ -196,9 +271,14 @@ async function startServer() {
   });
 
   app.put('/api/auth/profile', (req, res) => {
-    const token = extractBearerToken(req);
+    const { token, fromCookie } = extractSessionToken(req);
+    if (fromCookie && !isTrustedCookieMutation(req)) {
+      res.status(403).json({ code: 'forbidden', error: 'Untrusted cross-site request.' });
+      return;
+    }
     const updated = authStore.updateProfileByToken(token, req.body);
     if (!updated) {
+      if (fromCookie) clearSessionCookie(res);
       res.status(401).json({ code: 'unauthorized', error: 'Sign in required to save profile.' });
       return;
     }
@@ -206,9 +286,82 @@ async function startServer() {
   });
 
   app.post('/api/auth/logout', (req, res) => {
-    const token = extractBearerToken(req);
-    authStore.revokeToken(token);
+    const { token, fromCookie } = extractSessionToken(req);
+    if (fromCookie && !isTrustedCookieMutation(req)) {
+      res.status(403).json({ code: 'forbidden', error: 'Untrusted cross-site request.' });
+      return;
+    }
+    if (token) authStore.revokeToken(token);
+    clearSessionCookie(res);
     res.json({ ok: true });
+  });
+
+  // Mii TTS Proxy via lazypy.ro (NO Web Speech API; tries BingTranslator first, then GoogleTranslate for non-English or TikTok/GoogleTranslate)
+  app.post('/api/tts', async (req, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const text = String(body.text || '').trim().slice(0, 240);
+    const requestedVoice = String(body.voice || 'en-US-AriaNeural').trim();
+    const rawLang = String(body.lang || 'en-US').trim();
+    const fallbackVoice = String(body.fallbackVoice || 'en_us_001').trim();
+    if (!text) {
+      res.status(400).json({ error: 'Text is required for Mii TTS.' });
+      return;
+    }
+    const safeVoice = /^[a-zA-Z0-9_-]{2,48}$/.test(requestedVoice)
+      ? requestedVoice
+      : 'en-US-AriaNeural';
+    const safeLang = /^[a-z]{2}(-[A-Z]{2})?$/.test(rawLang) ? rawLang : 'en-US';
+    const shortLang = safeLang.split('-')[0].toLowerCase();
+    const safeFallback = /^[a-zA-Z0-9_-]{2,32}$/.test(fallbackVoice)
+      ? fallbackVoice
+      : 'en_us_001';
+
+    const attempts: Array<{ service: 'BingTranslator' | 'TikTok' | 'GoogleTranslate'; voice: string }> = [
+      { service: 'BingTranslator', voice: safeVoice },
+      ...(shortLang !== 'en' && shortLang !== 'ja'
+        ? [{ service: 'GoogleTranslate' as const, voice: shortLang }]
+        : []),
+      { service: 'TikTok', voice: safeFallback },
+      { service: 'GoogleTranslate', voice: shortLang || 'en' },
+    ];
+
+    for (const attempt of attempts) {
+      try {
+        const form = new URLSearchParams({
+          service: attempt.service,
+          voice: attempt.voice,
+          text,
+        });
+        const upstream = await fetch('https://lazypy.ro/tts/request_tts.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: form.toString(),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!upstream.ok) continue;
+        const json = (await upstream.json()) as { success?: boolean; audio_url?: string };
+        const audioUrl = typeof json.audio_url === 'string' ? json.audio_url : '';
+        if (
+          !json.success ||
+          !audioUrl.startsWith('https://lazypy.ro/tts/assets/audio/')
+        ) {
+          continue;
+        }
+        const audioResp = await fetch(audioUrl, { signal: AbortSignal.timeout(10000) });
+        if (!audioResp.ok) continue;
+        const buf = Buffer.from(await audioResp.arrayBuffer());
+        if (!buf.length) continue;
+        res.setHeader('Content-Type', audioResp.headers.get('content-type') || 'audio/mpeg');
+        res.setHeader('X-TTS-Provider', attempt.service);
+        res.setHeader('Cache-Control', 'no-store');
+        res.send(buf);
+        return;
+      } catch {
+        // try next lazypy.ro provider
+      }
+    }
+
+    res.status(502).json({ error: 'lazypy.ro TTS unavailable' });
   });
 
   // Mii Lookup Proxy (NNID, Pretendo Network ID ?api_id=1, CMOC)

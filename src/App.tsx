@@ -52,12 +52,14 @@ import {
   type CloudPlayerData,
 } from './services/firebase';
 import {
+  serverAuthGetMe,
   serverAuthLogin,
   serverAuthLogout,
   serverAuthRegister,
   serverAuthSaveProfile,
   type ServerAuthUser,
 } from './services/serverAuth';
+import { pickTtsVoiceForNpc, speakMiiText } from './services/miiTts';
 import { MultiplayerClient } from './services/multiplayer';
 import { CustomCursor } from './components/CustomCursor';
 import { TitleScreen } from './components/TitleScreen';
@@ -223,6 +225,8 @@ function MahigoWorldApp() {
   });
   const [actionToast, setActionToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const lastSpokenByNpcRef = useRef<Map<string, number>>(new Map());
+  const lastGlobalSpeakRef = useRef<number>(0);
 
   const showToast = useCallback((msg: string) => {
     setActionToast(msg);
@@ -230,7 +234,7 @@ function MahigoWorldApp() {
     toastTimerRef.current = window.setTimeout(() => {
       setActionToast(null);
       toastTimerRef.current = null;
-    }, 2400);
+    }, 3200);
   }, []);
 
   // Settings, Language, Dropped Items & Sleep transition
@@ -316,6 +320,35 @@ function MahigoWorldApp() {
   // Cloud Auth (Firebase optional) & Mahigo Server Auth (works on Render without Firebase)
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [serverUser, setServerUser] = useState<ServerAuthUser | null>(null);
+
+  // Restore persistent Mahigo Server session cookie on reload/reopen
+  useEffect(() => {
+    let cancelled = false;
+    serverAuthGetMe().then((user) => {
+      if (cancelled || !user) return;
+      setServerUser(user);
+      if (user.avatar) setAvatar((prev) => ({ ...prev, ...user.avatar }));
+      if (user.progress) {
+        setProgress((prev) => ({
+          azureCoins:
+            typeof user.progress?.azureCoins === 'number'
+              ? user.progress.azureCoins
+              : prev.azureCoins,
+          ownedBuildings: Array.isArray(user.progress?.ownedBuildings)
+            ? user.progress.ownedBuildings
+            : prev.ownedBuildings,
+          inventory: Array.isArray(user.progress?.inventory)
+            ? user.progress.inventory
+            : prev.inventory,
+        }));
+      }
+      if (user.worldCode) setPersistedOwnWorldCode(user.worldCode);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const activeAccountEmail = serverUser?.email || cloudUser?.email || null;
   const activeAccountName = serverUser?.displayName || cloudUser?.displayName || null;
   const activeAccountUid = serverUser?.uid || cloudUser?.uid || undefined;
@@ -771,20 +804,40 @@ function MahigoWorldApp() {
     return unlockedCarriedItems.find((i) => i.id === id) || CARRIED_ITEMS[0];
   }, [avatar.carriedItemId, unlockedCarriedItems]);
 
+  // Automatic Speaking (lazypy.ro TTS, NO Web Speech API) when walking up to any Mii NPC
+  useEffect(() => {
+    if (screenState !== 'playing' || isInsideHome || activeNpcId) return;
+    if (!interactTarget || interactTarget.type !== 'talk_npc') return;
+    const npc = interactTarget.npc;
+    const now = Date.now();
+    const lastNpc = lastSpokenByNpcRef.current.get(npc.id) || 0;
+    if (now - lastNpc < 22_000 || now - lastGlobalSpeakRef.current < 5_000) return;
+    lastSpokenByNpcRef.current.set(npc.id, now);
+    lastGlobalSpeakRef.current = now;
+    const voice = pickTtsVoiceForNpc(npc);
+    showToast(`🗣️ ${npc.name}: "${npc.greeting}"`);
+    void speakMiiText(npc.greeting, voice);
+  }, [screenState, isInsideHome, activeNpcId, interactTarget, showToast]);
+
   const handleCycleCarriedItem = useCallback(() => {
-    const holdable = unlockedCarriedItems.filter((i) => i.id !== 'none');
-    const pool = holdable.length > 0 ? holdable : unlockedCarriedItems;
+    // Include Empty Hands ('none') right inside the [R] item selector rotation
+    const pool = unlockedCarriedItems;
     const currentIdx = pool.findIndex((i) => i.id === activeCarriedItem.id);
     const nextItem = pool[(currentIdx + 1) % pool.length];
     if (!nextItem) return;
     setAvatar((prev) => ({ ...prev, carriedItemId: nextItem.id }));
-    showToast(`Carrying ${nextItem.icon} ${nextItem.name}`);
+    showToast(
+      nextItem.id === 'none'
+        ? '✋ Empty Hands selected (press R to equip an item)'
+        : `Carrying ${nextItem.icon} ${nextItem.name}`,
+    );
   }, [unlockedCarriedItems, activeCarriedItem.id, showToast]);
 
   const handleUseCarriedItem = useCallback(() => {
     const item = activeCarriedItem;
     if (item.id === 'none') {
-      showToast('Hands are empty — press R to equip or E/X to pick up');
+      worldHandleRef.current?.triggerAction('talk', 1.2);
+      showToast('✋ Waved with Empty Hands — press R to equip an item');
       return;
     }
     const actionMap: Record<CarriedItemId, Parameters<NonNullable<WorldCanvasHandle>['triggerAction']>[0]> = {
@@ -1012,7 +1065,12 @@ function MahigoWorldApp() {
         }
         onInteractTargetChange={setInteractTarget}
         onZoneChange={setZone}
-        onTalkNpc={setActiveNpcId}
+        onTalkNpc={(npcId) => {
+          const now = Date.now();
+          lastSpokenByNpcRef.current.set(npcId, now);
+          lastGlobalSpeakRef.current = now;
+          setActiveNpcId(npcId);
+        }}
         onOpenTravel={() => setTravelOpen(true)}
         onActiveExpressionChange={setActiveExpression}
         onPointerLockChange={setPointerLocked}
@@ -1209,7 +1267,12 @@ function MahigoWorldApp() {
         open={expressionsOpen && !isInsideHome}
         activeExpression={activeExpression}
         manualExpression={manualExpression}
-        onSelectExpression={(idx) => setManualExpression(idx)}
+        onSelectExpression={(idx) => {
+          setManualExpression(idx);
+          if (idx !== null) {
+            switchAudio.playExpressionSound(idx);
+          }
+        }}
         onClose={() => setExpressionsOpen(false)}
       />
 

@@ -308,6 +308,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       isGrounded: true,
       coyoteTimer: 0,
       jumpBufferTimer: 0,
+      footstepTimer: 0,
       squashY: 1,
       sitting: false,
       activeEmote: null as 'love' | 'wink' | 'money' | 'cheeky' | null,
@@ -867,11 +868,21 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           sim.vy -= 21 * dt;
           sim.y += sim.vy * dt;
           if (sim.y <= 0) {
+            const impactSpeed = Math.abs(sim.vy);
             sim.y = 0;
             sim.vy = 0;
             sim.isGrounded = true;
             sim.squashY = 0.8;
+            switchAudio.playLandStomp(Math.min(1.3, Math.max(0.55, impactSpeed / 9.5)));
           }
+        } else if (speed > 0.6) {
+          sim.footstepTimer -= dt;
+          if (sim.footstepTimer <= 0) {
+            switchAudio.playFootstep(isSprinting);
+            sim.footstepTimer = isSprinting ? 0.25 : 0.39;
+          }
+        } else {
+          sim.footstepTimer = 0.08;
         }
 
         sim.squashY = THREE.MathUtils.damp(sim.squashY, 1, 12, dt);
