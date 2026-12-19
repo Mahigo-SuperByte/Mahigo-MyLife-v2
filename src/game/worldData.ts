@@ -1542,7 +1542,7 @@ export function getZoneColliders(zone: WorldZone): AABB[] {
 
   // Interior room furniture colliders (room spans x: -6.5..6.5, z: -6.5..6.5)
   if (zone === 'home' || zone === 'apartment_2a' || zone === 'apartment_1b') {
-    return [
+    const boxes: AABB[] = [
       // Sofa
       { minX: -4.2, maxX: -0.8, minZ: -4.8, maxZ: -2.9 },
       // TV Stand
@@ -1552,6 +1552,11 @@ export function getZoneColliders(zone: WorldZone): AABB[] {
       // Kitchen counter
       { minX: -5.8, maxX: -2.5, minZ: 1.8, maxZ: 5.2 },
     ];
+    if (zone === 'apartment_2a') {
+      // Capsule Hotel sleeping pods & steel rails (podX=6.0, depth/curtains to x=5.19, z=1.84..5.46)
+      boxes.push({ minX: 5.18, maxX: 6.78, minZ: 1.84, maxZ: 5.46 });
+    }
+    return boxes;
   }
 
   // Shop interior counters & merchandise shelves
@@ -1625,16 +1630,22 @@ export function resolveMovement(
 
     if (nextX > minX && nextX < maxX && nextZ > minZ && nextZ < maxZ) {
       collided = true;
-      const penLeft = Math.abs(nextX - minX);
-      const penRight = Math.abs(maxX - nextX);
-      const penTop = Math.abs(nextZ - minZ);
-      const penBottom = Math.abs(maxZ - nextZ);
+      const penLeft = minX >= -bound ? Math.abs(nextX - minX) : Infinity;
+      const penRight = maxX <= bound ? Math.abs(maxX - nextX) : Infinity;
+      const penTop = minZ >= -bound ? Math.abs(nextZ - minZ) : Infinity;
+      const penBottom = maxZ <= bound ? Math.abs(maxZ - nextZ) : Infinity;
       const minPen = Math.min(penLeft, penRight, penTop, penBottom);
 
-      if (minPen === penLeft) nextX = minX;
-      else if (minPen === penRight) nextX = maxX;
-      else if (minPen === penTop) nextZ = minZ;
-      else nextZ = maxZ;
+      if (Number.isFinite(minPen)) {
+        if (minPen === penLeft) nextX = minX;
+        else if (minPen === penRight) nextX = maxX;
+        else if (minPen === penTop) nextZ = minZ;
+        else nextZ = maxZ;
+      } else {
+        // Fallback: revert to previous position if box completely spans bounded region
+        nextX = Math.max(-bound, Math.min(bound, x));
+        nextZ = Math.max(-bound, Math.min(bound, z));
+      }
     }
   }
 

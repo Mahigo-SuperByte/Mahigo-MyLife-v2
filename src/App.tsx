@@ -30,6 +30,7 @@ import {
   type InteractTarget,
 } from './game/worldData';
 import { getLanguageOption, getUiStrings } from './game/i18n';
+import { detectMobileTouchDevice } from './game/device';
 import {
   formatWorldCode,
   generateFallbackPeerCode,
@@ -306,17 +307,20 @@ function MahigoWorldApp() {
     });
   }, []);
 
-  // Mobile touch detection
+  // Strict mobile/tablet touch device detection (never shown on PC browsers, even narrow windows)
   const [isTouchViewport, setIsTouchViewport] = useState(false);
   useEffect(() => {
     const check = () => {
-      const coarse = window.matchMedia?.('(pointer: coarse)').matches;
-      const narrow = window.innerWidth < 768;
-      setIsTouchViewport(Boolean(coarse || narrow));
+      setIsTouchViewport(detectMobileTouchDevice());
     };
     check();
+    const coarseMq = window.matchMedia?.('(pointer: coarse)');
+    coarseMq?.addEventListener?.('change', check);
     window.addEventListener('resize', check);
-    return () => window.removeEventListener('resize', check);
+    return () => {
+      coarseMq?.removeEventListener?.('change', check);
+      window.removeEventListener('resize', check);
+    };
   }, []);
 
   // Cloud Auth (Firebase optional) & Mahigo Server Auth (works on Render without Firebase)
@@ -1185,7 +1189,17 @@ function MahigoWorldApp() {
           />
 
           <MobileControls
-            visible={isTouchViewport && !isInsideHome}
+            visible={
+              isTouchViewport &&
+              !avatarStudioOpen &&
+              !expressionsOpen &&
+              !activeNpcId &&
+              !socialOpen &&
+              !buildingsOpen &&
+              !travelOpen &&
+              !settingsOpen &&
+              !accountOpen
+            }
             mobileInputRef={mobileInputRef}
             canInteract={Boolean(interactTarget)}
             interactLabel={interactTarget?.label}

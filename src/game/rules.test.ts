@@ -16,6 +16,7 @@ import {
   hexToBase64,
   normalizeMiiStoreData,
 } from './miiUtils';
+import { isMobileTouchDeviceSignals } from './device';
 import {
   BUILDINGS,
   CARRIED_ITEMS,
@@ -31,6 +32,7 @@ import {
   getSpawnForZone,
   getSyncedTrackForPhase,
   getZoneCircleColliders,
+  getZoneColliders,
   isNpcSleepPhase,
   resolveMovement,
 } from './worldData';
@@ -412,4 +414,72 @@ test('NPC Apartments Capsule Hotel routine switches cleanly between Night (Good 
   const s1 = getNpcDoorSpawn(1);
   assert.ok(s0.z > NPC_APARTMENT_DOOR.z);
   assert.notEqual(s0.x, s1.x);
+});
+
+test('Capsule Hotel sleeping pods inside apartment_2a are solid colliders', () => {
+  const aptBoxes = getZoneColliders('apartment_2a');
+  assert.ok(
+    aptBoxes.some((b) => b.minX <= 5.2 && b.maxX >= 6.7 && b.minZ <= 1.9 && b.maxZ >= 5.4),
+    'expected Capsule Hotel pod collider in apartment_2a',
+  );
+  // Attempting to walk from x=4.6 into the Capsule Hotel pods at z=3.6 stops outside x=5.18
+  const hitPod = resolveMovement(4.6, 3.6, 1.5, 0, 'apartment_2a', 0.45);
+  assert.equal(hitPod.collided, true);
+  assert.ok(hitPod.x <= 4.75, `expected player pushed outside Capsule Hotel, got x=${hitPod.x}`);
+});
+
+test('mobile controls detector returns true only for mobile/tablet touch devices, never PC', () => {
+  // Narrow desktop PC window
+  assert.equal(
+    isMobileTouchDeviceSignals({
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0',
+      userAgentDataMobile: false,
+      coarsePointer: false,
+      anyHoverNone: false,
+      maxTouchPoints: 0,
+    }),
+    false,
+  );
+  // Touchscreen Windows laptop with mouse/trackpad
+  assert.equal(
+    isMobileTouchDeviceSignals({
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0',
+      userAgentDataMobile: false,
+      coarsePointer: false,
+      anyHoverNone: false,
+      maxTouchPoints: 10,
+    }),
+    false,
+  );
+  // Android phone
+  assert.equal(
+    isMobileTouchDeviceSignals({
+      userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120.0.0.0 Mobile Safari/537.36',
+      userAgentDataMobile: true,
+      coarsePointer: true,
+      anyHoverNone: true,
+      maxTouchPoints: 5,
+    }),
+    true,
+  );
+  // iPhone
+  assert.equal(
+    isMobileTouchDeviceSignals({
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) Safari/604.1',
+      coarsePointer: true,
+      anyHoverNone: true,
+      maxTouchPoints: 5,
+    }),
+    true,
+  );
+  // iPadOS reporting desktop Mac UA with coarse pointer + no hover
+  assert.equal(
+    isMobileTouchDeviceSignals({
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15',
+      coarsePointer: true,
+      anyHoverNone: true,
+      maxTouchPoints: 5,
+    }),
+    true,
+  );
 });
