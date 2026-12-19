@@ -537,3 +537,51 @@ test('expanded world has Hospital, Mosque, Mandir, Shinto Temple, Church, Bengal
   }
   assert.match(getGameFontOption('baloo').sansStack, /Baloo Da 2/);
 });
+
+test('every new building has its own unique OST, clean exit spawn outside its door, and non-stacked plaza NPCs with Baker Maya', () => {
+  const commercialNewZones = [
+    'hospital',
+    'mosque',
+    'mandir',
+    'shinto',
+    'church',
+    'bengali_store',
+    'fuchkawala',
+    'chai_stall',
+    'book_bazaar',
+    'mishti_ghar',
+    'bakery',
+  ] as const;
+
+  const tracks = commercialNewZones.map((z) => getSyncedTrackForPhase('day', z));
+  assert.equal(new Set(tracks).size, commercialNewZones.length, 'each new building should have a distinct OST');
+
+  for (const b of BUILDINGS) {
+    const sp = getSpawnForZone('plaza', b.zone);
+    assert.ok(
+      Math.hypot(sp.x - b.doorX, sp.z - b.doorZ) <= 3.2,
+      `exiting ${b.id} should spawn right outside its door, got (${sp.x}, ${sp.z}) vs door (${b.doorX}, ${b.doorZ})`,
+    );
+    const resolved = resolveMovement(sp.x, sp.z, 0, 0, 'plaza');
+    assert.equal(resolved.collided, false, `exit spawn for ${b.id} should not collide`);
+  }
+
+  for (const npc of NPCS) {
+    assert.equal(npc.zone, 'plaza', `NPC ${npc.name} should belong to plaza`);
+    assert.ok(
+      Math.hypot(npc.x, npc.z) >= 4.2,
+      `NPC ${npc.name} must not sit inside/behind the central fountain (${npc.x}, ${npc.z})`,
+    );
+  }
+
+  const maya = NPCS.find((n) => n.id === 'npc-maya');
+  assert.ok(maya, 'Baker Maya exists');
+  assert.ok(Math.abs(maya.x) < 18 && Math.abs(maya.z) < 18, 'Baker Maya is in central Plaza');
+
+  for (let i = 0; i < NPCS.length; i++) {
+    for (let j = i + 1; j < NPCS.length; j++) {
+      const dist = Math.hypot(NPCS[i].x - NPCS[j].x, NPCS[i].z - NPCS[j].z);
+      assert.ok(dist >= 1.0, `NPCs ${NPCS[i].name} and ${NPCS[j].name} overlap (${dist})`);
+    }
+  }
+});

@@ -104,6 +104,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
   const sceneZoneSetterRef = useRef<((zone: WorldZone) => void) | null>(null);
   const applyDayCycleRef = useRef<((phase: DayCyclePhase, zone: WorldZone) => void) | null>(null);
   const applyCountryRef = useRef<((country: string) => void) | null>(null);
+  const liveZoneRef = useRef<WorldZone>(props.zone);
 
   // Reload local Mii head & outfit whenever avatar config changes
   useEffect(() => {
@@ -134,6 +135,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
 
   // Sync zone visibility & day/night lighting when zone or dayCycle changes
   useEffect(() => {
+    liveZoneRef.current = props.zone;
     sceneZoneSetterRef.current?.(props.zone);
     applyDayCycleRef.current?.(props.dayCycle.phase, props.zone);
   }, [props.zone, props.dayCycle.phase]);
@@ -339,8 +341,9 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     };
 
     const enterZone = (nextZone: WorldZone) => {
-      const prevZone = propsRef.current.zone;
+      const prevZone = liveZoneRef.current;
       const sp = getSpawnForZone(nextZone, prevZone);
+      liveZoneRef.current = nextZone;
       sim.x = sp.x;
       sim.y = sp.y;
       sim.z = sp.z;
@@ -350,6 +353,13 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       sim.isGrounded = true;
       triggerAction('door', 1.2);
       localRig.root.position.set(sim.x, sim.y, sim.z);
+      sceneZoneSetterRef.current?.(nextZone);
+      const dist = nextZone === 'plaza' ? 5.0 : 3.2;
+      const sinY = Math.sin(sim.yaw);
+      const cosY = Math.cos(sim.yaw);
+      camera.position.set(sim.x + sinY * dist, sim.y + 2.35, sim.z + cosY * dist);
+      _currentLook.set(sim.x - sinY * 1.5, sim.y + 1.45, sim.z - cosY * 1.5);
+      camera.lookAt(_currentLook);
       switchAudio.playDoorTransition();
       propsRef.current.onZoneChange(nextZone);
     };
@@ -365,7 +375,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       const target = findNearestInteractable(
         sim.x,
         sim.z,
-        propsRef.current.zone,
+        liveZoneRef.current,
         getLiveNpcPositions(),
         propsRef.current.dayCycle.phase,
         propsRef.current.droppedItems,
@@ -478,7 +488,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         x: Number((sim.x - Math.sin(sim.yaw) * 1.15).toFixed(2)),
         y: 0.22,
         z: Number((sim.z - Math.cos(sim.yaw) * 1.15).toFixed(2)),
-        zone: propsRef.current.zone,
+        zone: liveZoneRef.current,
       }),
       loadLocalFflResource: async (buffer: ArrayBuffer) => {
         const ok = await localFflRuntime.initWithResourceBuffer(buffer, renderer);
@@ -537,7 +547,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         const near = findNearestInteractable(
           sim.x,
           sim.z,
-          propsRef.current.zone,
+          liveZoneRef.current,
           getLiveNpcPositions(),
           propsRef.current.dayCycle.phase,
           propsRef.current.droppedItems,
@@ -660,7 +670,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     }
 
     function syncRemotePlayers(dt: number, elapsed: number) {
-      const currentZone = propsRef.current.zone;
+      const currentZone = liveZoneRef.current;
       const list = propsRef.current.remotePlayers;
       const activeIds = new Set<string>();
 
@@ -732,7 +742,8 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       const dt = Math.min(rawDt, 0.05);
       const elapsed = clock.elapsedTime;
 
-      const { screenState, pov, zone, manualExpression } = propsRef.current;
+      const { screenState, pov, manualExpression } = propsRef.current;
+      const zone = liveZoneRef.current;
 
       // Animate world ambient elements (Toon sky, flags, fountain water, globe, TV, coins)
       skyDome.material.uniforms.uTime.value = elapsed;
@@ -824,7 +835,9 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
 
           const dynamicNpcCircles =
             zone === 'plaza'
-              ? world.npcs.map((n) => ({ x: n.x, z: n.z, radius: 0.48 }))
+              ? world.npcs
+                  .filter((n) => !n.insideApartment)
+                  .map((n) => ({ x: n.x, z: n.z, radius: n.isKid ? 0.38 : 0.48 }))
               : undefined;
           const resolved = resolveMovement(sim.x, sim.z, vx, vz, zone, 0.55, dynamicNpcCircles);
           sim.x = resolved.x;
@@ -993,8 +1006,8 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         const dist = zone === 'plaza' ? 5.0 : 3.2;
         const desiredX = sim.x + sinY * dist;
         const desiredZ = sim.z + cosY * dist;
-        // Clamp camera inside interior room bounds so it never clips outside walls
-        const maxRoom = zone === 'plaza' ? 60 : 6.2;
+        // Clamp camera inside room bounds or generous expanded town bounds
+        const maxRoom = zone === 'plaza' ? 95 : 6.2;
         _camGoal.set(
           THREE.MathUtils.clamp(desiredX, -maxRoom, maxRoom),
           sim.y + 2.35 - sim.pitch * 1.6,

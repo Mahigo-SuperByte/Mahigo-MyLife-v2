@@ -508,12 +508,23 @@ export const OST_TRACKS: OstTrackInfo[] = [
   { id: 'shwapno_mart', title: 'Shwapno Market Jingle', bpm: 116, mood: 'Fresh Mart Melody' },
   { id: 'artisan_runway', title: 'Artisan Fashion Chic', bpm: 122, mood: 'Sleek Runway Groove' },
   { id: 'tilottoma_spa', title: 'Tilottoma Sanctuary', bpm: 84, mood: 'Serene Marble Bell' },
+  { id: 'hospital_care', title: 'Healing Ward Serenity', bpm: 78, mood: 'Warm Rhodes & Chimes' },
+  { id: 'mosque_peace', title: 'Baitul Noor Serenity', bpm: 74, mood: 'Peaceful Hijaz Arpeggio' },
+  { id: 'mandir_devotion', title: 'Mandir Evening Bells', bpm: 88, mood: 'Santoor Pluck & Bells' },
+  { id: 'shinto_shrine', title: 'Aozora Shrine Koto', bpm: 82, mood: 'Japanese Koto & Flute' },
+  { id: 'church_hymn', title: 'Chapel Pipe Organ', bpm: 76, mood: 'Warm Organ & Celesta' },
+  { id: 'bangabazar_folk', title: 'Bangabazar Festive Adda', bpm: 126, mood: 'Upbeat Bengali Bazaar' },
+  { id: 'fuchka_street', title: 'Dhaka Fuchka Beat', bpm: 128, mood: 'Snappy Street Food Pop' },
+  { id: 'chai_adda', title: 'Tong Dokan Sunset', bpm: 94, mood: 'Cozy Acoustic Tea Chill' },
+  { id: 'book_library', title: 'Banglabazar Reading Room', bpm: 80, mood: 'Gentle Music Box Piano' },
+  { id: 'mishti_fest', title: 'Mishti Ghar Celebration', bpm: 114, mood: 'Sweet Marimba & Chimes' },
+  { id: 'bakery_waltz', title: 'Bakery Morning Waltz', bpm: 108, mood: 'Pastries & Warm Synth' },
 ];
 
 /**
  * Syncs background OST track to the current world Day/Night phase and Zone:
  * - Inside Home/Apartments: Cozy Home Lounge ('home')
- * - Inside any commercial building: unique branded OST for that building!
+ * - Inside every commercial store & landmark: unique dedicated OST for that building!
  * - Plaza at Night / Midnight: Night Market Lanterns ('market')
  * - Plaza at Day / Dawn / Sunrise / Sunset: Mahigo Plaza Breeze ('plaza')
  */
@@ -542,30 +553,41 @@ export function getSyncedTrackForPhase(phase: DayCyclePhase, zone: WorldZone): O
     case 'kfc':
       return 'kfc_crispy';
     case 'muji':
-    case 'book_bazaar':
-    case 'shinto':
       return 'muji_minimal';
     case 'bigc':
-    case 'bengali_store':
       return 'bigc_super';
     case 'krungsri':
-    case 'hospital':
       return 'krungsri_lounge';
     case 'cafe_amazon':
-    case 'chai_stall':
-    case 'bakery':
       return 'cafe_amazon';
     case 'shwapno':
-    case 'fuchkawala':
-    case 'mishti_ghar':
       return 'shwapno_mart';
     case 'artisan':
       return 'artisan_runway';
     case 'tilottoma':
-    case 'mosque':
-    case 'mandir':
-    case 'church':
       return 'tilottoma_spa';
+    case 'hospital':
+      return 'hospital_care';
+    case 'mosque':
+      return 'mosque_peace';
+    case 'mandir':
+      return 'mandir_devotion';
+    case 'shinto':
+      return 'shinto_shrine';
+    case 'church':
+      return 'church_hymn';
+    case 'bengali_store':
+      return 'bangabazar_folk';
+    case 'fuchkawala':
+      return 'fuchka_street';
+    case 'chai_stall':
+      return 'chai_adda';
+    case 'book_bazaar':
+      return 'book_library';
+    case 'mishti_ghar':
+      return 'mishti_fest';
+    case 'bakery':
+      return 'bakery_waltz';
     default:
       return phase === 'night' || phase === 'midnight' ? 'market' : 'plaza';
   }
@@ -1796,15 +1818,15 @@ export const NPCS: NpcDefinition[] = [
     role: 'Street Photographer',
     country: 'Bangladesh',
     zone: 'plaza',
-    x: 4.8,
-    z: 5.4,
+    x: 6.5,
+    z: 6.8,
     yaw: -2.2,
     miiStoreData: MII_PRESETS[2].storeData,
     shirtColor: '#ec4899',
     pantsColor: '#1e293b',
     accessoryId: 'headphones',
     defaultExpression: 16,
-    patrolCenter: [4.8, 5.4],
+    patrolCenter: [6.5, 6.8],
     patrolRadius: 1.2,
     greeting: 'Say cheese! The sunlight on the Mahigo MyLife flag looks amazing right now.',
   },
@@ -1934,17 +1956,17 @@ export const NPCS: NpcDefinition[] = [
     patrolRadius: 1.5,
     greeting: 'Hey friend! Press R to swap to Empty Hands or Acoustic Guitar and jam around Mahigo Plaza!',
   },
-  // ── New Landmark, Street & Stall NPCs ──
+  // ── New Landmark, Street & Stall NPCs (all positioned cleanly in Plaza/Avenues with collision!) ──
   {
     id: 'npc-farah',
     name: 'Dr. Farah',
     role: 'Chief Physician · Mahigo Hospital',
     country: 'Bangladesh',
     buildingId: 'hospital',
-    zone: 'hospital',
-    x: 0,
-    z: -2.0,
-    yaw: 0,
+    zone: 'plaza',
+    x: -48.0,
+    z: -20.8,
+    yaw: Math.PI / 2,
     miiStoreData: MII_PRESETS[2].storeData,
     shirtColor: '#f8fafc',
     pantsColor: '#0284c7',
@@ -1957,10 +1979,10 @@ export const NPCS: NpcDefinition[] = [
     role: 'Caretaker · Baitul Noor Mosque',
     country: 'Bangladesh',
     buildingId: 'mosque',
-    zone: 'mosque',
-    x: 0,
-    z: -2.0,
-    yaw: 0,
+    zone: 'plaza',
+    x: -38.6,
+    z: -48.2,
+    yaw: 0.2,
     miiStoreData: MII_PRESETS[0].storeData,
     shirtColor: '#f8fafc',
     pantsColor: '#10b981',
@@ -1973,10 +1995,10 @@ export const NPCS: NpcDefinition[] = [
     role: 'Keeper · Dhakeshwari Mandir',
     country: 'India',
     buildingId: 'mandir',
-    zone: 'mandir',
-    x: 0,
-    z: -2.0,
-    yaw: 0,
+    zone: 'plaza',
+    x: -10.8,
+    z: -48.4,
+    yaw: 0.2,
     miiStoreData: MII_PRESETS[1].storeData,
     shirtColor: '#ea580c',
     pantsColor: '#fef3c7',
@@ -1989,10 +2011,10 @@ export const NPCS: NpcDefinition[] = [
     role: 'Shrine Maiden · Aozora Shinto Temple',
     country: 'Japan',
     buildingId: 'shinto',
-    zone: 'shinto',
-    x: 0,
-    z: -2.0,
-    yaw: 0,
+    zone: 'plaza',
+    x: 18.0,
+    z: -48.2,
+    yaw: -0.2,
     miiStoreData: MII_PRESETS[2].storeData,
     shirtColor: '#dc2626',
     pantsColor: '#f8fafc',
@@ -2005,10 +2027,10 @@ export const NPCS: NpcDefinition[] = [
     role: "Pastor · St. Mary's Church",
     country: 'Sri Lanka',
     buildingId: 'church',
-    zone: 'church',
-    x: 0,
-    z: -2.0,
-    yaw: 0,
+    zone: 'plaza',
+    x: 38.6,
+    z: -48.2,
+    yaw: -0.2,
     miiStoreData: MII_PRESETS[3].storeData,
     shirtColor: '#1e293b',
     pantsColor: '#0f172a',
@@ -2021,10 +2043,10 @@ export const NPCS: NpcDefinition[] = [
     role: 'Master Merchant · Bangabazar',
     country: 'Bangladesh',
     buildingId: 'bengali_store',
-    zone: 'bengali_store',
-    x: 0,
-    z: -2.0,
-    yaw: 0,
+    zone: 'plaza',
+    x: -32.2,
+    z: 46.8,
+    yaw: Math.PI,
     miiStoreData: MII_PRESETS[1].storeData,
     shirtColor: '#e11d48',
     pantsColor: '#1e293b',
@@ -2037,9 +2059,9 @@ export const NPCS: NpcDefinition[] = [
     role: 'Street Chef · Fuchkawala Cart',
     country: 'Bangladesh',
     buildingId: 'fuchkawala',
-    zone: 'fuchkawala',
-    x: -10,
-    z: 46.2,
+    zone: 'plaza',
+    x: -7.5,
+    z: 46.4,
     yaw: Math.PI,
     miiStoreData: MII_PRESETS[0].storeData,
     shirtColor: '#ea580c',
@@ -2053,9 +2075,9 @@ export const NPCS: NpcDefinition[] = [
     role: 'Tea Master · Chai Stall',
     country: 'Bangladesh',
     buildingId: 'chai_stall',
-    zone: 'chai_stall',
-    x: 2,
-    z: 46.2,
+    zone: 'plaza',
+    x: 4.5,
+    z: 46.4,
     yaw: Math.PI,
     miiStoreData: MII_PRESETS[3].storeData,
     shirtColor: '#92400e',
@@ -2069,10 +2091,10 @@ export const NPCS: NpcDefinition[] = [
     role: 'Bookseller · Book Bazaar',
     country: 'Bangladesh',
     buildingId: 'book_bazaar',
-    zone: 'book_bazaar',
-    x: 0,
-    z: -2.0,
-    yaw: 0,
+    zone: 'plaza',
+    x: -49.0,
+    z: 7.2,
+    yaw: Math.PI / 2,
     miiStoreData: MII_PRESETS[2].storeData,
     shirtColor: '#0f766e',
     pantsColor: '#f8fafc',
@@ -2085,10 +2107,10 @@ export const NPCS: NpcDefinition[] = [
     role: 'Sweet Maker · Mishti Ghar',
     country: 'Bangladesh',
     buildingId: 'mishti_ghar',
-    zone: 'mishti_ghar',
-    x: 0,
-    z: -2.0,
-    yaw: 0,
+    zone: 'plaza',
+    x: -49.0,
+    z: 29.2,
+    yaw: Math.PI / 2,
     miiStoreData: MII_PRESETS[1].storeData,
     shirtColor: '#f59e0b',
     pantsColor: '#f8fafc',
@@ -2101,15 +2123,15 @@ export const NPCS: NpcDefinition[] = [
     role: 'Pastry Chef · Community Bakery',
     country: 'Nepal',
     buildingId: 'bakery',
-    zone: 'bakery',
-    x: 0,
-    z: -2.0,
-    yaw: 0,
+    zone: 'plaza',
+    x: 7.8,
+    z: 2.2,
+    yaw: -1.1,
     miiStoreData: MII_PRESETS[2].storeData,
     shirtColor: '#d97706',
     pantsColor: '#334155',
     defaultExpression: 1,
-    greeting: 'Fresh cupcakes straight out of the oven for everyone playing at the playground!',
+    greeting: 'Fresh croissants and cupcakes from Community Bakery! Come visit our bakeshop near the playground!',
   },
   // ── Kids Playing on the Playground & Around the Expanded World! ──
   {
@@ -2534,10 +2556,11 @@ export function findNearestInteractable(
   // Inside a building or home: check Exit Door at (0, 5.8)
   const exitDist = Math.hypot(x - 0, z - 5.6);
   if (exitDist < 2.6) {
+    const currentBld = BUILDINGS.find((item) => item.zone === zone);
     return {
       type: 'exit_building',
       fromZone: zone,
-      label: 'Exit to Mahigo Plaza',
+      label: currentBld ? `Exit Outside (${currentBld.name})` : 'Exit Outside',
     };
   }
 

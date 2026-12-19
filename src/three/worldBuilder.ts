@@ -936,17 +936,6 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
 
   plazaGroup.add(pgGroup);
 
-  // Distant rolling Toon hills around perimeter (beyond expanded streets!)
-  const hillMat = createToonMaterial(0x4ea358);
-  for (let i = 0; i < 16; i++) {
-    const angle = (i / 16) * Math.PI * 2;
-    const dist = 96 + (i % 3) * 14;
-    const hill = new THREE.Mesh(new THREE.SphereGeometry(22 + (i % 4) * 6, 16, 12), hillMat);
-    hill.scale.set(1.8, 0.45, 1.4);
-    hill.position.set(Math.cos(angle) * dist, -1.5, Math.sin(angle) * dist);
-    plazaGroup.add(hill);
-  }
-
   // 2. Central Mahigo Internationals Globe Monument & Toon Fountain
   const fountainGroup = new THREE.Group();
   const outerBasin = new THREE.Mesh(
@@ -1454,7 +1443,7 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       createToonMaterial(0x38bdf8),
     );
     exitMat.position.set(0, 0.02, 5.8);
-    const exitSignTex = makeSignTexture('EXIT TO PLAZA', 'Press E at Door', '#0f172a', '#38bdf8');
+    const exitSignTex = makeSignTexture('EXIT DOOR', 'Press E to Exit Outside', '#0f172a', '#38bdf8');
     const exitSign = new THREE.Mesh(
       new THREE.PlaneGeometry(2.4, 0.75),
       new THREE.MeshBasicMaterial({ map: exitSignTex }),
@@ -1915,7 +1904,6 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     setWorldCountry: (country: string) => {
       const theme = getCountryWorldTheme(country);
       outerLawnMat.color.set(theme.lawnColor);
-      hillMat.color.set(theme.hillColor);
       plazaFloorMat.color.set(theme.plazaTint);
       oceanSphereMat.color.set(theme.globeAccent);
       ringOrbitMat.color.set(theme.ringColor);

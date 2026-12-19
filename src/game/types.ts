@@ -259,7 +259,18 @@ export type OstTrackId =
   | 'cafe_amazon'
   | 'shwapno_mart'
   | 'artisan_runway'
-  | 'tilottoma_spa';
+  | 'tilottoma_spa'
+  | 'hospital_care'
+  | 'mosque_peace'
+  | 'mandir_devotion'
+  | 'shinto_shrine'
+  | 'church_hymn'
+  | 'bangabazar_folk'
+  | 'fuchka_street'
+  | 'chai_adda'
+  | 'book_library'
+  | 'mishti_fest'
+  | 'bakery_waltz';
 
 export interface OstTrackInfo {
   id: OstTrackId;
