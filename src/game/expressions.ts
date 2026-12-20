@@ -51,7 +51,7 @@ export const MII_EXPRESSIONS: ExpressionInfo[] = [
   // Extended Miitomo AFL Expressions (28–37)
   { index: 28, name: 'Disgusted', category: 'Extended AFL', baseIndex: 18, tintColor: '#7ed957', fx: 'shake' },
   { index: 29, name: 'Cry', category: 'Extended AFL', baseIndex: 9, fx: 'tears' },
-  { index: 30, name: 'Laugh', category: 'Extended AFL', baseIndex: 11, fx: 'bounce' },
+  { index: 30, name: 'Laugh', category: 'Extended AFL', baseIndex: 7, fx: 'bounce' },
   { index: 31, name: 'Smug', category: 'Extended AFL', baseIndex: 20 },
   { index: 32, name: 'Furious', category: 'Extended AFL', baseIndex: 8, tintColor: '#ff5252', fx: 'shake' },
   { index: 33, name: 'Sleep', category: 'Extended AFL', baseIndex: 5, fx: 'sleep_z' },

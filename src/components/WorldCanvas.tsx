@@ -19,6 +19,7 @@ import type {
 import {
   BUILDINGS,
   DAY_CYCLE_PROFILES,
+  NPCS,
   PLAYGROUND_ACTIVITIES,
   PLAYGROUND_CENTER,
   findNearestInteractable,
@@ -26,6 +27,7 @@ import {
   isBuildingClosedForSleep,
   resolveMovement,
   type InteractTarget,
+  type LiveVehicleRef,
 } from '../game/worldData';
 import { switchAudio } from '../audio/switchAudio';
 import { createCharacterRig, createFirstPersonArm, type CharacterRig } from '../three/characterRig';
@@ -38,6 +40,15 @@ export interface MobileInputState {
   moveX: number; // -1..1
   moveY: number; // -1..1
   sprint: boolean;
+}
+
+export interface LiveMapSnapshot {
+  x: number;
+  z: number;
+  yaw: number;
+  zone: WorldZone;
+  npcs: Array<{ id: string; name: string; x: number; z: number }>;
+  vehicles: LiveVehicleRef[];
 }
 
 export interface WorldCanvasHandle {
@@ -73,6 +84,8 @@ interface WorldCanvasProps {
   onTalkNpc: (npcId: string) => void;
   onOpenTravel: () => void;
   onOpenCinema: () => void;
+  onOpenVending: (machineLabel: string) => void;
+  liveMapRef?: React.MutableRefObject<LiveMapSnapshot | null>;
   onActiveExpressionChange: (exp: number) => void;
   onPointerLockChange: (locked: boolean) => void;
   onMiiSourceResolved: (source: 'ffl-wasm' | 'arian-glb' | 'procedural-fallback') => void;
@@ -328,6 +341,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       squashY: 1,
       sitting: false,
       playgroundRide: null as { activity: PlaygroundActivityId; timer: number } | null,
+      vehicleRide: null as { id: string; name: string } | null,
       activeEmote: null as 'love' | 'wink' | 'money' | 'cheeky' | null,
       emoteTimer: 0,
       activeAction: 'none' as PlayerActionType,
@@ -340,6 +354,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       lastExpression: -1,
       lastInteractKey: '',
       lastHudSync: 0,
+      lastMapSync: 0,
       lastNetSync: 0,
       draggingLook: false,
       lastPointerX: 0,
@@ -387,8 +402,30 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       }
     };
 
+    const dismountVehicle = (keepJump = false) => {
+      const ride = sim.vehicleRide;
+      if (!ride) return;
+      const tf = world.getVehicleTransform(ride.id);
+      sim.vehicleRide = null;
+      sim.sitting = false;
+      sim.y = 0;
+      sim.vy = 0;
+      sim.isGrounded = true;
+      if (tf) {
+        const sideX = Math.cos(tf.yaw);
+        const sideZ = -Math.sin(tf.yaw);
+        const resolved = resolveMovement(tf.x + sideX * 2.4, tf.z + sideZ * 2.4, 0, 0, 'plaza', 0.55);
+        sim.x = resolved.x;
+        sim.z = resolved.z;
+      }
+      if (!keepJump) {
+        localRig.root.position.set(sim.x, sim.y, sim.z);
+      }
+    };
+
     const warpToPlazaPoint = (x: number, z: number, yaw = 0) => {
       dismountPlayground();
+      dismountVehicle();
       liveZoneRef.current = 'plaza';
       sim.x = x;
       sim.y = 0;
@@ -416,6 +453,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         return;
       }
       dismountPlayground();
+      dismountVehicle();
       const prevZone = liveZoneRef.current;
       const sp = getSpawnForZone(nextZone, prevZone);
       liveZoneRef.current = nextZone;
@@ -442,6 +480,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         getLiveNpcPositions(),
         propsRef.current.dayCycle.phase,
         propsRef.current.droppedItems,
+        world.getVehicles(),
       );
       sim.lastInteractKey = immediateTarget ? `${immediateTarget.type}:${immediateTarget.label}` : '';
       propsRef.current.onInteractTargetChange(immediateTarget);
@@ -452,6 +491,13 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     const triggerInteract = () => {
       if (propsRef.current.screenState !== 'playing') return;
       sim.armSwingTimer = 0.22;
+
+      if (sim.vehicleRide) {
+        switchAudio.playUiClick();
+        dismountVehicle();
+        sim.lastInteractKey = '';
+        return;
+      }
 
       if (sim.playgroundRide && sim.playgroundRide.activity !== 'slide') {
         switchAudio.playUiClick();
@@ -467,6 +513,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         getLiveNpcPositions(),
         propsRef.current.dayCycle.phase,
         propsRef.current.droppedItems,
+        world.getVehicles(),
       );
       if (!target) return;
 
@@ -555,6 +602,30 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           document.exitPointerLock?.();
         }
         propsRef.current.onOpenTravel();
+      } else if (target.type === 'ride_vehicle') {
+        switchAudio.playInteractChime();
+        sim.vehicleRide = { id: target.vehicleId, name: target.vehicleName };
+        sim.sitting = true;
+        sim.isGrounded = true;
+        triggerAction('sit', 1.4);
+      } else if (target.type === 'sit_seat') {
+        switchAudio.playUiClick();
+        sim.sitting = !sim.sitting;
+        if (sim.sitting) {
+          sim.x = target.seatX;
+          sim.y = target.seatY;
+          sim.z = target.seatZ;
+          sim.yaw = target.seatYaw;
+          triggerAction('sit', 1.2);
+        } else {
+          sim.y = 0;
+        }
+      } else if (target.type === 'use_vending') {
+        switchAudio.playInteractChime();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock?.();
+        }
+        propsRef.current.onOpenVending(target.machineLabel);
       } else if (target.type === 'watch_cinema') {
         switchAudio.playInteractChime();
         if (document.pointerLockElement === renderer.domElement) {
@@ -690,6 +761,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           getLiveNpcPositions(),
           propsRef.current.dayCycle.phase,
           propsRef.current.droppedItems,
+          world.getVehicles(),
         );
         if (near?.type === 'pickup_item') {
           triggerAction('pickup', 1.4);
@@ -996,7 +1068,33 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           }
         }
 
-        if (!sim.playgroundRide) {
+        if (sim.vehicleRide) {
+          if (inputLen > 0.25 || jumpQueued || sim.jumpBufferTimer > 0) {
+            dismountVehicle(jumpQueued || sim.jumpBufferTimer > 0);
+          } else {
+            const tf = world.getVehicleTransform(sim.vehicleRide.id);
+            if (tf) {
+              sim.x = tf.x;
+              sim.y = tf.y;
+              sim.z = tf.z;
+              sim.yaw = tf.yaw + Math.PI;
+              sim.sitting = true;
+              sim.isGrounded = true;
+            }
+          }
+        }
+
+        if (!sim.playgroundRide && !sim.vehicleRide) {
+          const dynamicCircles =
+            zone === 'plaza'
+              ? [
+                  ...world.npcs
+                    .filter((n) => !n.insideApartment)
+                    .map((n) => ({ x: n.x, z: n.z, radius: n.isKid ? 0.38 : 0.48 })),
+                  ...world.getDynamicObjectColliders(),
+                ]
+              : undefined;
+
           if (inputLen > 0.05) {
             if (sim.sitting) {
               sim.sitting = false;
@@ -1019,13 +1117,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
             const vx = (-sinY * nf + cosY * ns) * speed * dt;
             const vz = (-cosY * nf - sinY * ns) * speed * dt;
 
-            const dynamicNpcCircles =
-              zone === 'plaza'
-                ? world.npcs
-                    .filter((n) => !n.insideApartment)
-                    .map((n) => ({ x: n.x, z: n.z, radius: n.isKid ? 0.38 : 0.48 }))
-                : undefined;
-            const resolved = resolveMovement(sim.x, sim.z, vx, vz, zone, 0.55, dynamicNpcCircles);
+            const resolved = resolveMovement(sim.x, sim.z, vx, vz, zone, 0.55, dynamicCircles);
             sim.x = resolved.x;
             sim.z = resolved.z;
 
@@ -1051,6 +1143,13 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
                   propsRef.current.onCoinCollected(15);
                 }
               }
+            }
+          } else if (zone === 'plaza' && !sim.sitting && dynamicCircles && dynamicCircles.length > 0) {
+            // Solid collision pushout even when player stands still so patrolling NPCs & Ring Road vehicles never clip through
+            const pushed = resolveMovement(sim.x, sim.z, 0, 0, zone, 0.55, dynamicCircles);
+            if (pushed.collided) {
+              sim.x = pushed.x;
+              sim.z = pushed.z;
             }
           }
 
@@ -1247,11 +1346,38 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       // Sync remote players smoothly
       syncRemotePlayers(dt, elapsed);
 
-      // Throttled HUD interaction check (~10Hz) with live patrolling NPC positions & dropped items
+      // Throttled live map snapshot (~10Hz) for Draggable World Map overlay
+      if (propsRef.current.liveMapRef && elapsed - sim.lastMapSync > 0.1) {
+        sim.lastMapSync = elapsed;
+        propsRef.current.liveMapRef.current = {
+          x: sim.x,
+          z: sim.z,
+          yaw: sim.yaw,
+          zone,
+          npcs: world.npcs
+            .filter((n) => !n.insideApartment)
+            .map((n) => ({
+              id: n.id,
+              name: NPCS.find((d) => d.id === n.id)?.name ?? n.id,
+              x: n.x,
+              z: n.z,
+            })),
+          vehicles: world.getVehicles(),
+        };
+      }
+
+      // Throttled HUD interaction check (~10Hz) with live patrolling NPC positions, dropped items & vehicles
       if (elapsed - sim.lastHudSync > 0.1) {
         sim.lastHudSync = elapsed;
         let nearest: InteractTarget | null = null;
-        if (sim.playgroundRide) {
+        if (sim.vehicleRide) {
+          nearest = {
+            type: 'ride_vehicle',
+            vehicleId: sim.vehicleRide.id,
+            vehicleName: sim.vehicleRide.name,
+            label: `Hop Off ${sim.vehicleRide.name}`,
+          };
+        } else if (sim.playgroundRide) {
           const def = PLAYGROUND_ACTIVITIES.find((a) => a.id === sim.playgroundRide!.activity);
           nearest = {
             type: 'play_playground',
@@ -1268,6 +1394,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
             getLiveNpcPositions(),
             propsRef.current.dayCycle.phase,
             propsRef.current.droppedItems,
+            world.getVehicles(),
           );
         }
         const nextKey = nearest ? `${nearest.type}:${nearest.label}` : '';

@@ -8,6 +8,7 @@ import {
 } from '../game/expressions';
 import { base64ToUint8, buildMiiGlbUrl, MII_PRESETS, pickRandomNetworkMii } from '../game/miiUtils';
 import type { MiiShaderType } from '../game/types';
+import { getToonGradientMap } from './toonMaterials';
 
 export interface MiiHeadLoadOptions {
   storeData: string;
@@ -732,6 +733,50 @@ function prepareVariantScene(sceneGroup: THREE.Group): THREE.Group {
   return sceneGroup;
 }
 
+function applyMyLifeWorldShader(sceneGroup: THREE.Group) {
+  const grad = getToonGradientMap();
+  sceneGroup.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.material) return;
+    const convert = (mat: THREE.Material): THREE.Material => {
+      if (mat instanceof THREE.MeshToonMaterial) {
+        mat.gradientMap = grad;
+        mat.needsUpdate = true;
+        return mat;
+      }
+      if (
+        !(mat instanceof THREE.MeshStandardMaterial) &&
+        !(mat instanceof THREE.MeshPhysicalMaterial) &&
+        !(mat instanceof THREE.MeshBasicMaterial)
+      ) {
+        return mat;
+      }
+      const std = mat as THREE.MeshStandardMaterial;
+      const toon = new THREE.MeshToonMaterial({
+        name: std.name,
+        color: std.color ? std.color.clone() : new THREE.Color(0xffffff),
+        map: std.map ?? null,
+        gradientMap: grad,
+        transparent: std.transparent,
+        opacity: std.opacity,
+        alphaTest: std.alphaTest,
+        depthWrite: std.depthWrite,
+        side: std.side,
+        polygonOffset: std.polygonOffset,
+        polygonOffsetFactor: std.polygonOffsetFactor,
+        polygonOffsetUnits: std.polygonOffsetUnits,
+      });
+      toon.userData = { ...(std.userData ?? {}), mylifeWorldShader: true };
+      return toon;
+    };
+    if (Array.isArray(mesh.material)) {
+      mesh.material = mesh.material.map(convert);
+    } else {
+      mesh.material = convert(mesh.material);
+    }
+  });
+}
+
 /**
  * Loads a real 3D Mii Head using:
  * 1) Local FFL.js CharModel (if AFLResHigh_2_3.dat resource is loaded)
@@ -754,8 +799,13 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
   let currentExp = 0;
   let disposed = false;
 
+  const useMyLifeWorldShader = !opts.shaderType || opts.shaderType === 'mylife';
   const prepareVariant = (sceneGroup: THREE.Group): THREE.Group => {
-    return prepareVariantScene(sceneGroup);
+    const prepped = prepareVariantScene(sceneGroup);
+    if (useMyLifeWorldShader) {
+      applyMyLifeWorldShader(prepped);
+    }
+    return prepped;
   };
 
   const applyHeadTint = (sceneGroup: THREE.Group, tintHex?: string, faceless?: boolean) => {

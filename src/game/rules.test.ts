@@ -28,8 +28,10 @@ import {
   NPC_APARTMENT_DOOR,
   PLAYGROUND_ACTIVITIES,
   PLAYGROUND_WARP_POINT,
+  PLAZA_VENDING_MACHINES,
   SAARC_COUNTRIES,
   SHOP_ITEMS,
+  VENDING_ITEMS,
   advanceEwcClockMinutes,
   findNearestInteractable,
   getBuildingClosedNotice,
@@ -37,7 +39,9 @@ import {
   getCurrentDayCyclePhase,
   getNpcDoorSpawn,
   getNpcPhaseGreeting,
+  getNpcResidenceInfo,
   getPhaseStartMinutes,
+  getPlazaSeatInteractables,
   getSpawnForZone,
   getSyncedTrackForPhase,
   getUtcDayCyclePhase,
@@ -119,7 +123,7 @@ test('supports all 46 FFL, Miitomo AFL, Extended AFL & Custom expressions (0-45)
   assert.equal(getExpressionName(16), 'Like Wink Left');
   assert.equal(getBaseExpressionIndex(28), 18); // Disgusted -> Frustrated
   assert.equal(getBaseExpressionIndex(29), 9);  // Cry -> Sorrow Open Mouth
-  assert.equal(getBaseExpressionIndex(30), 11); // Laugh -> Blink Open Mouth
+  assert.equal(getBaseExpressionIndex(30), 7); // Laugh -> Smile Open Mouth
   assert.equal(getBaseExpressionIndex(31), 20); // Smug -> Cheeky
   assert.equal(getBaseExpressionIndex(32), 8);  // Furious -> Anger Open Mouth
   assert.equal(getBaseExpressionIndex(33), 5);  // Sleep -> Blink
@@ -288,8 +292,9 @@ test('plaza movement resolves collisions and detects building door & interior ex
   assert.ok(moved.x >= 3.55);
   assert.equal(moved.collided, true);
 
-  // Plaza includes circle colliders for fountain + 8 flagpoles + 8 lanterns + 26 trees + 1 playground merry-go-round
-  assert.equal(getZoneCircleColliders('plaza').length, 44);
+  // Plaza includes circle colliders for fountain (1) + 8 SAARC + 10 ASEAN flagpoles + 8 lanterns + 26 outer trees
+  // + 16 extra trees/palms/sakura + 8 cafe patios + 12 planters + 6 trash bins + 12 avenue lamps + 16 bollards + 6 playground columns = 129
+  assert.equal(getZoneCircleColliders('plaza').length, 129);
 
   // Moving into Jasmine NPC dynamic circle collider pushes player outside
   const npcHit = resolveMovement(0, 0, 0.2, 0, 'plaza', 0.55, [{ x: 0.4, z: 0, radius: 0.48 }]);
@@ -761,5 +766,42 @@ test('Random Mii pool contains only real verified NNID and PNID entries (no brok
   }
 });
 
+test('all benches, BOTH chairs of every 2-chair cafe table, and bus stops are sittable; vending machines and vehicles are interactable', () => {
+  const seats = getPlazaSeatInteractables();
+  assert.equal(seats.filter((s) => s.seatKind === 'bench').length, 8);
+  assert.equal(seats.filter((s) => s.seatKind === 'cafe_chair').length, 16);
+  assert.equal(seats.filter((s) => s.seatKind === 'bus_stop').length, 2);
+  assert.equal(seats.length, 26);
 
+  const sampleChair = seats.find((s) => s.id === 'cafe-0-left')!;
+  const sitTarget = findNearestInteractable(sampleChair.x, sampleChair.z, 'plaza', [], 'day');
+  assert.equal(sitTarget?.type, 'sit_seat');
 
+  const vm0 = PLAZA_VENDING_MACHINES[0];
+  const vmTarget = findNearestInteractable(vm0.x, vm0.z, 'plaza', [], 'day');
+  assert.equal(vmTarget?.type, 'use_vending');
+  assert.ok(VENDING_ITEMS.length >= 6);
+  assert.ok(VENDING_ITEMS.every((i) => CARRIED_ITEMS.some((c) => c.id === i.carriedItemId)));
+
+  const busRef = [{ id: 'bus-01', name: 'Mahigo City Bus', x: 0, z: 31, yaw: 0, radius: 2.8 }];
+  const busTarget = findNearestInteractable(1.2, 31, 'plaza', [], 'day', [], busRef);
+  assert.equal(busTarget?.type, 'ride_vehicle');
+  assert.equal(busTarget?.vehicleId, 'bus-01');
+});
+
+test('NPCs live across both Family Homes and Apartments Capsule Hotel, and MyLife shader maps safely to switch GLB endpoint', () => {
+  const residences = NPCS.map((n) => getNpcResidenceInfo(n));
+  assert.ok(residences.some((r) => r.isFamilyHome), 'expected some NPCs living in Family Homes');
+  assert.ok(
+    residences.some((r) => !r.isFamilyHome && r.homeZone === 'apartment_2a'),
+    'expected some NPCs living in NPC Apartments Capsule Hotel',
+  );
+
+  const mylifeUrl = buildMiiGlbUrl({
+    storeData: MII_PRESETS[0].storeData,
+    expression: 0,
+    shaderType: 'mylife',
+    texResolution: 256,
+  });
+  assert.match(mylifeUrl, /shaderType=switch/);
+});

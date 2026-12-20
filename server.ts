@@ -461,7 +461,8 @@ async function startServer() {
     const expression = String(req.query.expression || '0');
     const type = String(req.query.type || 'face');
     const drawStageMode = String(req.query.drawStageMode || 'all');
-    const shaderType = String(req.query.shaderType || 'switch');
+    const rawShader = String(req.query.shaderType || 'switch');
+    const shaderType = rawShader === 'mylife' ? 'switch' : rawShader;
     const texResolution = String(req.query.texResolution || '512');
 
     if (!data || data.length > 1024) {

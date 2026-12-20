@@ -33,7 +33,7 @@ export type WorldZone =
 
 export type MiiImportMethod = 'pnid' | 'nnid' | 'cmoc' | 'raw' | 'preset';
 
-export type MiiShaderType = 'switch' | 'wiiu' | 'miitomo' | '3ds';
+export type MiiShaderType = 'mylife' | 'switch' | 'wiiu' | 'miitomo' | '3ds';
 
 export type DayCyclePhase = 'dawn' | 'sunrise' | 'day' | 'sunset' | 'night' | 'midnight';
 
@@ -281,9 +281,12 @@ export interface NpcDefinition {
   greeting: string;
   isKid?: boolean;
   scale?: number;
+  residentHomeId?: WorldZone;
+  residentHomeLabel?: string;
 }
 
 export type OstTrackId =
+  | 'title'
   | 'plaza'
   | 'skyline'
   | 'home'

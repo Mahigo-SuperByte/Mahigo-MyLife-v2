@@ -20,6 +20,7 @@ import {
   ArrowDownToLine,
   Clock,
   Film,
+  Map as MapIcon,
 } from 'lucide-react';
 import { getUiStrings } from '../game/i18n';
 import type {
@@ -79,6 +80,8 @@ interface GameHUDProps {
   onCycleCarriedItem: () => void;
   onDropCarriedItem: () => void;
   onOpenCinema: () => void;
+  mapOpen: boolean;
+  onToggleMap: () => void;
   onPause: () => void;
 }
 
@@ -118,6 +121,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onCycleCarriedItem,
   onDropCarriedItem,
   onOpenCinema,
+  mapOpen,
+  onToggleMap,
   onPause,
 }) => {
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -375,7 +380,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-slate-900'
                 : interactTarget.type === 'watch_cinema'
                   ? 'bg-rose-500 hover:bg-rose-400 text-white border-white'
-                  : 'bg-sky-500 hover:bg-sky-400 text-slate-950 border-white'
+                  : interactTarget.type === 'ride_vehicle'
+                    ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-white'
+                    : interactTarget.type === 'use_vending'
+                      ? 'bg-violet-500 hover:bg-violet-400 text-white border-white'
+                      : interactTarget.type === 'sit_seat'
+                        ? 'bg-amber-300 hover:bg-amber-200 text-slate-950 border-white'
+                        : 'bg-sky-500 hover:bg-sky-400 text-slate-950 border-white'
             }`}
           >
             {interactTarget.type === 'building_closed' ? '🔒 ' : '[E] '}
@@ -486,6 +497,24 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             >
               <Heart className="w-4 h-4 text-rose-400" />
               <span>{t.emote}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="hud-map-toggle-btn"
+              aria-pressed={mapOpen}
+              onClick={() => {
+                switchAudio.playUiClick();
+                onToggleMap();
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
+                mapOpen
+                  ? 'bg-emerald-500 text-slate-950 font-bold'
+                  : 'hover:bg-white/10 text-emerald-300'
+              }`}
+            >
+              <MapIcon className="w-4 h-4" />
+              <span>{mapOpen ? 'Hide Map [M]' : 'Map [M]'}</span>
             </button>
 
             <button

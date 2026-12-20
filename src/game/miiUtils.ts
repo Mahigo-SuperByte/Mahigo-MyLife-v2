@@ -254,7 +254,7 @@ export function buildMiiGlbUrl(opts: MiiGlbQueryOptions): string {
     expression: String(apiExpression),
     type: 'face',
     drawStageMode: opts.drawStageMode ?? 'all',
-    shaderType: opts.shaderType ?? 'switch',
+    shaderType: !opts.shaderType || opts.shaderType === 'mylife' ? 'switch' : opts.shaderType,
     texResolution: String(opts.texResolution ?? 512),
   });
   if (opts.useProxy) {

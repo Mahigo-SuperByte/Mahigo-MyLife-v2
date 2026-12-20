@@ -1,6 +1,18 @@
 import React from 'react';
-import { Globe, Settings, Sparkles, UserCheck, UserCircle, KeyRound } from 'lucide-react';
+import {
+  Globe,
+  Settings,
+  Sparkles,
+  UserCheck,
+  UserCircle,
+  KeyRound,
+  Music,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { getUiStrings } from '../game/i18n';
+import { OST_TRACKS } from '../game/worldData';
+import type { OstTrackId } from '../game/types';
 import { switchAudio } from '../audio/switchAudio';
 
 interface TitleScreenProps {
@@ -10,6 +22,10 @@ interface TitleScreenProps {
   language: string;
   cloudUserEmail: string | null;
   worldCode: string;
+  ostTrack: OstTrackId;
+  muted: boolean;
+  onSelectTrack: (track: OstTrackId) => void;
+  onToggleMute: () => void;
   onCountryChange: (country: string) => void;
   onOpenAvatarStudio: () => void;
   onOpenSettings: () => void;
@@ -24,6 +40,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   language,
   cloudUserEmail,
   worldCode,
+  ostTrack,
+  muted,
+  onSelectTrack,
+  onToggleMute,
   onCountryChange,
   onOpenAvatarStudio,
   onOpenSettings,
@@ -50,6 +70,48 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+          {/* Title Screen OST Player */}
+          <div
+            data-testid="title-ost-bar"
+            className="inline-flex items-center gap-1.5 bg-slate-950/90 text-white px-2.5 py-1.5 rounded-xl border border-sky-400/35 shadow-lg"
+          >
+            <Music className="w-4 h-4 text-amber-300 shrink-0" />
+            <select
+              data-testid="title-ost-select"
+              aria-label="Select Title Screen OST"
+              value={ostTrack}
+              onChange={(e) => {
+                switchAudio.unlock();
+                switchAudio.startMusic();
+                switchAudio.playUiClick();
+                onSelectTrack(e.target.value as OstTrackId);
+              }}
+              className="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer max-w-[138px]"
+            >
+              {OST_TRACKS.map((tr) => (
+                <option key={tr.id} value={tr.id} className="bg-slate-900 text-white">
+                  {tr.title}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              data-testid="title-ost-toggle-btn"
+              aria-label={muted ? 'Play Title Screen OST' : 'Mute Title Screen OST'}
+              title={muted ? 'Play OST' : 'Mute OST'}
+              onClick={() => {
+                switchAudio.unlock();
+                if (muted) {
+                  switchAudio.startMusic();
+                }
+                onToggleMute();
+              }}
+              className="p-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 transition-colors"
+            >
+              {muted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 text-sky-300" />}
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -91,39 +153,125 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       {/* Main Title Emblem & Start Card over calm lower-left negative space */}
       <div className="max-w-xl pointer-events-auto bg-slate-950/88 text-white p-6 md:p-8 rounded-2xl border border-sky-400/25 shadow-2xl">
-        {/* Custom Inline SVG Emblem Lockup */}
-        <div className="mb-5">
+        {/* Official Glossy Title Screen Game Logo Lockup */}
+        <div className="mb-5" data-testid="title-main-logo">
           <svg
-            viewBox="0 0 460 94"
-            className="w-full max-w-[380px] h-auto"
+            viewBox="0 0 490 128"
+            className="w-full max-w-[440px] h-auto drop-shadow-[0_6px_16px_rgba(14,165,233,0.45)]"
             role="img"
-            aria-label="Mahigo MyLife"
+            aria-label="Mahigo MyLife Official Logo"
           >
-            <rect x="2" y="10" width="68" height="68" rx="18" fill="#0ea5e9" />
-            <circle cx="36" cy="44" r="22" fill="none" stroke="#ffffff" strokeWidth="3.5" />
-            <ellipse cx="36" cy="44" rx="10" ry="22" fill="none" stroke="#bae6fd" strokeWidth="2.5" />
-            <line x1="14" y1="44" x2="58" y2="44" stroke="#bae6fd" strokeWidth="2.5" />
+            <defs>
+              <linearGradient id="mlGlobeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#38bdf8" />
+                <stop offset="55%" stopColor="#0284c7" />
+                <stop offset="100%" stopColor="#1d4ed8" />
+              </linearGradient>
+              <linearGradient id="mlWordGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#ffffff" />
+                <stop offset="58%" stopColor="#e0f2fe" />
+                <stop offset="100%" stopColor="#7dd3fc" />
+              </linearGradient>
+              <linearGradient id="mlGoldGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#fde047" />
+                <stop offset="50%" stopColor="#f59e0b" />
+                <stop offset="100%" stopColor="#fde047" />
+              </linearGradient>
+              <linearGradient id="mlRibbonGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#059669" />
+                <stop offset="50%" stopColor="#0ea5e9" />
+                <stop offset="100%" stopColor="#e11d48" />
+              </linearGradient>
+            </defs>
+
+            {/* Emblem Crest Badge */}
+            <g transform="translate(8, 12)">
+              <rect x="0" y="0" width="96" height="96" rx="26" fill="url(#mlGlobeGrad)" stroke="#fde047" strokeWidth="4" />
+              <ellipse cx="48" cy="48" rx="40" ry="13" fill="none" stroke="url(#mlGoldGrad)" strokeWidth="4" transform="rotate(-24 48 48)" />
+              <circle cx="48" cy="48" r="28" fill="none" stroke="#ffffff" strokeWidth="3.5" />
+              <ellipse cx="48" cy="48" rx="13" ry="28" fill="none" stroke="#bae6fd" strokeWidth="2.5" />
+              <line x1="20" y1="48" x2="76" y2="48" stroke="#bae6fd" strokeWidth="2.5" />
+              {/* Sparkling Star Crown */}
+              <polygon points="48,4 52,14 62,14 54,20 57,30 48,24 39,30 42,20 34,14 44,14" fill="#fde047" stroke="#0f172a" strokeWidth="1.2" />
+              {/* Center M Monogram */}
+              <text x="48" y="57" textAnchor="middle" fill="#fef08a" stroke="#0f172a" strokeWidth="2" paintOrder="stroke" fontFamily="Outfit, sans-serif" fontWeight="900" fontSize="28">M</text>
+            </g>
+
+            {/* Glossy 3D Extruded Wordmark */}
             <text
-              x="86"
-              y="46"
-              fill="#ffffff"
+              x="122"
+              y="55"
+              fill="#0284c7"
+              stroke="#0f172a"
+              strokeWidth="9"
+              strokeLinejoin="round"
+              paintOrder="stroke"
               fontFamily="Outfit, sans-serif"
-              fontWeight="800"
-              fontSize="36"
-              letterSpacing="-0.5"
+              fontWeight="900"
+              fontSize="44"
+              letterSpacing="-1"
             >
-              Mahigo MyLife
+              Mahigo
             </text>
             <text
-              x="88"
-              y="72"
-              fill="#7dd3fc"
-              fontFamily="Plus Jakarta Sans, sans-serif"
-              fontWeight="600"
-              fontSize="14"
-              letterSpacing="1.2"
+              x="122"
+              y="52"
+              fill="url(#mlWordGrad)"
+              fontFamily="Outfit, sans-serif"
+              fontWeight="900"
+              fontSize="44"
+              letterSpacing="-1"
             >
-              AFFILIATED TO MAHIGO INTERNATIONALS
+              Mahigo
+            </text>
+
+            <text
+              x="292"
+              y="55"
+              fill="#f59e0b"
+              stroke="#0f172a"
+              strokeWidth="9"
+              strokeLinejoin="round"
+              paintOrder="stroke"
+              fontFamily="Outfit, sans-serif"
+              fontWeight="900"
+              fontSize="44"
+              letterSpacing="-1"
+            >
+              MyLife
+            </text>
+            <text
+              x="292"
+              y="52"
+              fill="#fef08a"
+              fontFamily="Outfit, sans-serif"
+              fontWeight="900"
+              fontSize="44"
+              letterSpacing="-1"
+            >
+              MyLife
+            </text>
+
+            {/* Subtitle Ribbon */}
+            <rect x="122" y="69" width="352" height="24" rx="12" fill="url(#mlRibbonGrad)" stroke="#ffffff" strokeWidth="1.5" />
+            <text
+              x="298"
+              y="85.5"
+              textAnchor="middle"
+              fill="#ffffff"
+              fontFamily="Plus Jakarta Sans, sans-serif"
+              fontWeight="800"
+              fontSize="12"
+              letterSpacing="1.6"
+            >
+              SAARC &amp; ASEAN · VIRTUAL PLAZA
+            </text>
+
+            {/* Playful Twinkle Dots */}
+            <circle cx="468" cy="24" r="4" fill="#fde047" />
+            <circle cx="456" cy="14" r="2.5" fill="#38bdf8" />
+            <text x="298" y="114" textAnchor="middle" fill="#7dd3fc" fontFamily="Plus Jakarta Sans, sans-serif" fontWeight="700" fontSize="10.5" letterSpacing="0.8">
+              AFFILIATED TO MAHIGO INTERNATIONALS · 3D MII WORLD
             </text>
           </svg>
         </div>
@@ -239,10 +387,65 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         )}
       </div>
 
-      {/* Bottom Control Hint & Required Nintendo Non-Affiliation Disclaimer */}
-      <div className="flex flex-col items-center gap-1.5">
+      {/* Bottom Branding Row (ESRB Everyone + Mahir + SonarBangla), Control Hint & Disclaimer */}
+      <div className="flex flex-col items-center gap-2">
+        <div
+          data-testid="title-branding-bar"
+          className="pointer-events-auto flex flex-wrap items-center justify-center gap-3 bg-white/95 px-4 py-2 rounded-xl border border-slate-300 shadow-xl"
+        >
+          {/* ESRB Rating: EVERYONE (E) */}
+          <div
+            data-testid="esrb-rating-badge"
+            aria-label="ESRB Rating: Everyone"
+            className="flex items-stretch border-2 border-black bg-white text-black rounded-[2px] overflow-hidden leading-none select-none shrink-0"
+          >
+            <div className="bg-black text-white px-1.5 py-1 flex items-center justify-center text-[7px] font-black tracking-tight [writing-mode:vertical-rl] rotate-180">
+              ESRB
+            </div>
+            <div className="flex flex-col items-center justify-center px-2 py-0.5 min-w-[46px]">
+              <span className="text-[7px] font-black tracking-tight uppercase">EVERYONE</span>
+              <span className="text-2xl font-black leading-[0.9] -my-0.5 font-sans">E</span>
+              <span className="text-[5.5px] font-bold tracking-tight">Mild Fantasy</span>
+            </div>
+          </div>
+
+          <div className="h-7 w-px bg-slate-300 hidden sm:block" aria-hidden="true" />
+
+          {/* Mahir Logo (Amaranth font, bold black) */}
+          <div
+            data-testid="mahir-logo"
+            aria-label="Mahir Logo"
+            className="text-2xl sm:text-[26px] font-bold text-black tracking-tight leading-none select-none px-1"
+            style={{ fontFamily: "'Amaranth', sans-serif" }}
+          >
+            Mahir
+          </div>
+
+          <div className="h-7 w-px bg-slate-300 hidden sm:block" aria-hidden="true" />
+
+          {/* SonarBangla Logo (Green text, 'o' replaced with circular Bangladesh flag) */}
+          <div
+            data-testid="sonarbangla-logo"
+            aria-label="SonarBangla Logo"
+            className="inline-flex items-center text-xl sm:text-[22px] font-extrabold tracking-tight leading-none select-none px-1"
+            style={{ color: '#006a4e', fontFamily: "'Outfit', sans-serif" }}
+          >
+            <span>S</span>
+            <svg
+              viewBox="0 0 24 24"
+              className="w-[0.78em] h-[0.78em] mx-[0.02em] inline-block shrink-0"
+              role="img"
+              aria-label="o (Bangladesh flag)"
+            >
+              <circle cx="12" cy="12" r="11.2" fill="#006a4e" stroke="#004d38" strokeWidth="0.8" />
+              <circle cx="10.8" cy="12" r="5.3" fill="#f42a41" />
+            </svg>
+            <span>narBangla</span>
+          </div>
+        </div>
+
         <p className="text-xs font-medium text-slate-900 bg-white/90 px-4 py-1.5 rounded-lg shadow text-center">
-          WASD Move · Shift / Ctrl Run &amp; Sprint · Space Jump · V POV · Q Use · X Drop/Pickup · E Interact · Click Play Locks Cursor
+          WASD Move · Shift / Ctrl Run &amp; Sprint · Space Jump · V POV · Q Use · M Map · X Drop/Pickup · E Interact
         </p>
         <p className="text-[11px] font-semibold text-white bg-slate-950/80 px-3.5 py-1 rounded-lg border border-white/15 shadow text-center">
           This Game is Created by Nintendo of Bangladesh (SonarBangla). · {t.nintendoDisclaimer}

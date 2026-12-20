@@ -4,6 +4,7 @@ import {
   BUILDINGS,
   NPCS,
   SHOP_ITEMS,
+  getNpcResidenceInfo,
   isBuildingClosedForSleep,
 } from '../game/worldData';
 import type { BuildingDefinition, DayCyclePhase, PlayerProgress, ShopItem } from '../game/types';
@@ -90,6 +91,22 @@ export const ShopDialogueModal: React.FC<ShopDialogueModalProps> = ({
           <div>
             <div className="text-xs font-semibold text-sky-400">{npc.role}</div>
             <h2 className="font-display text-lg font-bold">{npc.name}</h2>
+            {(() => {
+              const res = getNpcResidenceInfo(npc);
+              return (
+                <div
+                  data-testid="npc-residence-badge"
+                  className={`mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                    res.isFamilyHome
+                      ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
+                      : 'bg-indigo-950/80 text-indigo-300 border-indigo-400/40'
+                  }`}
+                >
+                  <span>{res.isFamilyHome ? '🏠' : '🏢'}</span>
+                  <span>Lives in: {res.homeLabel}</span>
+                </div>
+              );
+            })()}
           </div>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-1.5 text-sm font-mono-num font-bold text-sky-300">

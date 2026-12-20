@@ -1,6 +1,7 @@
 import type {
   BuildingDefinition,
   CarriedItemDef,
+  CarriedItemId,
   DayCycleConfig,
   DayCyclePhase,
   DroppedItemState,
@@ -760,6 +761,7 @@ export function resolveWorldClockState(
 }
 
 export const OST_TRACKS: OstTrackInfo[] = [
+  { id: 'title', title: 'Mahigo MyLife Title Theme', bpm: 122, mood: 'Bright Welcome Fanfare' },
   { id: 'plaza', title: 'Mahigo Plaza Breeze', bpm: 112, mood: 'Sunny Switch Promenade' },
   { id: 'skyline', title: 'Internationals Skyline', bpm: 118, mood: 'Groovy Rhodes & Bass' },
   { id: 'home', title: 'Cozy Home Lounge', bpm: 92, mood: 'Warm Afternoon Bossa' },
@@ -2477,8 +2479,8 @@ export const NPCS: NpcDefinition[] = [
     role: 'Food Critic',
     country: 'Pakistan',
     zone: 'plaza',
-    x: -8.5,
-    z: 4.0,
+    x: -7.1,
+    z: 3.6,
     yaw: 0.9,
     miiStoreData: MII_PRESETS[0].storeData,
     shirtColor: '#059669',
@@ -2531,8 +2533,8 @@ export const NPCS: NpcDefinition[] = [
     role: 'Island Traveler',
     country: 'Maldives',
     zone: 'plaza',
-    x: 12.5,
-    z: -5.2,
+    x: 11.4,
+    z: -4.2,
     yaw: -1.6,
     miiStoreData: MII_PRESETS[2].storeData,
     shirtColor: '#06b6d4',
@@ -3077,6 +3079,207 @@ export interface CircleCollider {
   radius: number;
 }
 
+export interface PlazaFlagPoleDef {
+  country: string;
+  x: number;
+  z: number;
+  group: 'SAARC' | 'ASEAN';
+}
+
+export interface PlazaBenchDef {
+  x: number;
+  z: number;
+  yaw: number;
+  color: string;
+}
+
+export interface CafePatioSetDef {
+  x: number;
+  z: number;
+  stripeA: string;
+  stripeB: string;
+}
+
+export interface FlowerPlanterDef {
+  x: number;
+  z: number;
+  flowerColors: string[];
+  radius: number;
+}
+
+export interface VendingMachineDef {
+  x: number;
+  z: number;
+  yaw: number;
+  bodyColor: string;
+  label: string;
+}
+
+export interface BusStopDef {
+  x: number;
+  z: number;
+  yaw: number;
+  routeLabel: string;
+}
+
+export interface ExtraTreeDef {
+  x: number;
+  z: number;
+  scale: number;
+  kind: 'broadleaf' | 'palm' | 'sakura';
+}
+
+export const SAARC_FLAG_POLES: PlazaFlagPoleDef[] = [
+  'Bangladesh',
+  'Pakistan',
+  'India',
+  'Afghanistan',
+  'Sri Lanka',
+  'Nepal',
+  'Bhutan',
+  'Maldives',
+].map((country, i) => {
+  const angle = (i / 8) * Math.PI * 2 + 0.35;
+  return {
+    country,
+    x: Number((Math.cos(angle) * 9.8).toFixed(3)),
+    z: Number((Math.sin(angle) * 9.8).toFixed(3)),
+    group: 'SAARC',
+  };
+});
+
+// All 10 ASEAN member nations displayed symmetrically along the grand East & West promenade arcs
+// leaving the South spawn corridor (0, 14) and North Flight Kiosk (0, -8.8) wide open.
+const ASEAN_EAST_ORDER = ['Thailand', 'Indonesia', 'Malaysia', 'Singapore', 'Philippines'];
+const ASEAN_WEST_ORDER = ['Vietnam', 'Cambodia', 'Laos', 'Myanmar', 'Brunei'];
+const ASEAN_ARC_ANGLES = [-0.82, -0.41, 0.0, 0.41, 0.82];
+export const ASEAN_FLAG_POLES: PlazaFlagPoleDef[] = [
+  ...ASEAN_EAST_ORDER.map((country, i) => {
+    const a = ASEAN_ARC_ANGLES[i];
+    return {
+      country,
+      x: Number((Math.cos(a) * 14.2).toFixed(3)),
+      z: Number((Math.sin(a) * 14.2).toFixed(3)),
+      group: 'ASEAN' as const,
+    };
+  }),
+  ...ASEAN_WEST_ORDER.map((country, i) => {
+    const a = Math.PI - ASEAN_ARC_ANGLES[i];
+    return {
+      country,
+      x: Number((Math.cos(a) * 14.2).toFixed(3)),
+      z: Number((Math.sin(a) * 14.2).toFixed(3)),
+      group: 'ASEAN' as const,
+    };
+  }),
+];
+
+export const PLAZA_BENCHES: PlazaBenchDef[] = [
+  { x: -5.8, z: 18.8, yaw: Math.PI, color: '#b45309' },
+  { x: 5.8, z: 18.8, yaw: Math.PI, color: '#b45309' },
+  { x: -16.8, z: 2.0, yaw: Math.PI / 2, color: '#92400e' },
+  { x: 16.8, z: 2.0, yaw: -Math.PI / 2, color: '#92400e' },
+  { x: -8.6, z: -18.2, yaw: 0, color: '#b45309' },
+  { x: 8.6, z: -18.2, yaw: 0, color: '#b45309' },
+  { x: 23.2, z: 43.2, yaw: Math.PI, color: '#0369a1' },
+  { x: -23.2, z: 43.2, yaw: Math.PI, color: '#0369a1' },
+];
+
+export const CAFE_PATIO_SETS: CafePatioSetDef[] = [
+  { x: -6.8, z: 21.8, stripeA: '#15803d', stripeB: '#fef9c3' }, // Cafe Amazon left
+  { x: 6.8, z: 21.8, stripeA: '#15803d', stripeB: '#fef9c3' }, // Cafe Amazon right
+  { x: -21.8, z: 20.0, stripeA: '#dc2626', stripeB: '#ffffff' }, // KFC
+  { x: 21.8, z: 20.0, stripeA: '#a8a29e', stripeB: '#fef3c7' }, // Muji
+  { x: 21.8, z: 32.0, stripeA: '#be123c', stripeB: '#fde047' }, // Star Cineplex left
+  { x: 36.2, z: 32.0, stripeA: '#be123c', stripeB: '#fde047' }, // Star Cineplex right
+  { x: -15.4, z: 46.2, stripeA: '#ea580c', stripeB: '#fef08a' }, // Fuchkawala
+  { x: 7.4, z: 46.2, stripeA: '#0f766e', stripeB: '#fde68a' }, // Chai Stall
+];
+
+export const FLOWER_PLANTERS: FlowerPlanterDef[] = [
+  { x: -4.8, z: 12.2, flowerColors: ['#f43f5e', '#facc15', '#fb7185'], radius: 0.78 },
+  { x: 4.8, z: 12.2, flowerColors: ['#38bdf8', '#facc15', '#f472b6'], radius: 0.78 },
+  { x: -9.8, z: 16.5, flowerColors: ['#fb923c', '#fde047', '#ec4899'], radius: 0.72 },
+  { x: 9.8, z: 16.5, flowerColors: ['#a78bfa', '#f9a8d4', '#38bdf8'], radius: 0.72 },
+  { x: -16.8, z: -7.2, flowerColors: ['#f43f5e', '#fde047', '#4ade80'], radius: 0.75 },
+  { x: 16.8, z: -7.2, flowerColors: ['#f472b6', '#ffffff', '#60a5fa'], radius: 0.75 },
+  { x: -32.2, z: 14.5, flowerColors: ['#fb923c', '#facc15', '#f43f5e'], radius: 0.8 },
+  { x: 32.2, z: 14.5, flowerColors: ['#38bdf8', '#a78bfa', '#f472b6'], radius: 0.8 },
+  { x: -32.2, z: -15.5, flowerColors: ['#f472b6', '#fde68a', '#fb7185'], radius: 0.8 },
+  { x: 32.2, z: -15.5, flowerColors: ['#facc15', '#fb923c', '#34d399'], radius: 0.8 },
+  { x: -29.0, z: 33.0, flowerColors: ['#f43f5e', '#a78bfa', '#fde047'], radius: 0.82 },
+  { x: 19.5, z: 43.2, flowerColors: ['#38bdf8', '#facc15', '#f472b6'], radius: 0.8 },
+];
+
+export const PLAZA_VENDING_MACHINES: VendingMachineDef[] = [
+  { x: 21.6, z: 24.5, yaw: Math.PI, bodyColor: '#0284c7', label: 'COLD DRINKS' },
+  { x: -21.6, z: 24.5, yaw: Math.PI, bodyColor: '#dc2626', label: 'SODA & SNACKS' },
+  { x: 36.8, z: 23.2, yaw: 0, bodyColor: '#7c3aed', label: 'CINE DRINKS' },
+  { x: 44.5, z: 47.0, yaw: -Math.PI / 2, bodyColor: '#059669', label: 'PARK JUICE' },
+];
+
+export const PLAZA_TRASH_BINS: Array<{ x: number; z: number }> = [
+  { x: -9.4, z: 18.2 },
+  { x: 9.4, z: 18.2 },
+  { x: -21.2, z: 17.8 },
+  { x: 21.2, z: 17.8 },
+  { x: 24.2, z: 31.8 },
+  { x: -12.6, z: 46.2 },
+];
+
+export const PLAZA_BUS_STOPS: BusStopDef[] = [
+  { x: -34.2, z: 26.0, yaw: Math.PI / 2, routeLabel: 'ROUTE 01 · SAARC & ASEAN LOOP' },
+  { x: 34.2, z: -26.0, yaw: -Math.PI / 2, routeLabel: 'ROUTE 02 · PLAZA EXPRESS' },
+];
+
+// Tall twin-globe boulevard lampposts lining the outer Ring Road corners & avenues
+export const AVENUE_LAMP_POSTS: Array<{ x: number; z: number; yaw: number }> = [
+  { x: -35.8, z: -34.2, yaw: 0 },
+  { x: 35.8, z: -34.2, yaw: 0 },
+  { x: -35.8, z: 34.2, yaw: 0 },
+  { x: 35.8, z: 34.2, yaw: 0 },
+  { x: -16.0, z: -34.2, yaw: 0 },
+  { x: 16.0, z: -34.2, yaw: 0 },
+  { x: -16.0, z: 34.2, yaw: 0 },
+  { x: 16.0, z: 34.2, yaw: 0 },
+  { x: -35.8, z: -14.0, yaw: Math.PI / 2 },
+  { x: -35.8, z: 14.0, yaw: Math.PI / 2 },
+  { x: 35.8, z: -14.0, yaw: Math.PI / 2 },
+  { x: 35.8, z: 14.0, yaw: Math.PI / 2 },
+];
+
+// Striped curbside safety bollards framing all 4 zebra crosswalk corners
+export const PLAZA_BOLLARDS: Array<{ x: number; z: number }> = [
+  { x: -3.8, z: -34.6 }, { x: 3.8, z: -34.6 },
+  { x: -3.8, z: -36.5 }, { x: 3.8, z: -36.5 },
+  { x: -3.8, z: 34.6 }, { x: 3.8, z: 34.6 },
+  { x: -3.8, z: 36.5 }, { x: 3.8, z: 36.5 },
+  { x: -36.6, z: -3.8 }, { x: -36.6, z: 3.8 },
+  { x: -38.5, z: -3.8 }, { x: -38.5, z: 3.8 },
+  { x: 36.6, z: -3.8 }, { x: 36.6, z: 3.8 },
+  { x: 38.5, z: -3.8 }, { x: 38.5, z: 3.8 },
+];
+
+// Inner avenue & park greenery (broadleaf trees, tropical ASEAN palms, and cherry blossom sakura!)
+export const EXTRA_TREES: ExtraTreeDef[] = [
+  { x: -32.0, z: -26.0, scale: 1.08, kind: 'sakura' },
+  { x: -24.5, z: -31.5, scale: 1.0, kind: 'broadleaf' },
+  { x: 24.5, z: -31.5, scale: 1.05, kind: 'sakura' },
+  { x: 32.0, z: -20.5, scale: 1.0, kind: 'palm' },
+  { x: -31.5, z: -13.0, scale: 0.96, kind: 'palm' },
+  { x: -32.5, z: 8.5, scale: 1.0, kind: 'broadleaf' },
+  { x: 32.5, z: 8.5, scale: 0.98, kind: 'palm' },
+  { x: -24.5, z: 31.5, scale: 1.1, kind: 'sakura' },
+  { x: -9.5, z: 31.5, scale: 0.92, kind: 'palm' },
+  { x: 9.5, z: 31.5, scale: 0.92, kind: 'palm' },
+  { x: 47.0, z: 34.0, scale: 1.12, kind: 'broadleaf' },
+  { x: 47.5, z: 56.0, scale: 1.05, kind: 'palm' },
+  { x: -48.5, z: 42.5, scale: 1.08, kind: 'broadleaf' },
+  { x: -24.0, z: -46.5, scale: 1.0, kind: 'sakura' },
+  { x: 24.0, z: -46.5, scale: 1.0, kind: 'sakura' },
+  { x: 0, z: -60.5, scale: 1.25, kind: 'broadleaf' },
+];
+
 export function getZoneColliders(zone: WorldZone): AABB[] {
   if (zone === 'plaza') {
     const boxes: AABB[] = BUILDINGS.map((b) => {
@@ -3092,8 +3295,61 @@ export function getZoneColliders(zone: WorldZone): AABB[] {
     });
     // Central fountain collider
     boxes.push({ minX: -3.6, maxX: 3.6, minZ: -3.6, maxZ: 3.6 });
-    // SAARC & World Flight Departure Kiosk collider at (0, -8.8)
+    // SAARC & ASEAN Flight Departure Kiosk collider at (0, -8.8)
     boxes.push({ minX: -1.9, maxX: 1.9, minZ: -9.55, maxZ: -8.05 });
+
+    // Park benches (rotated appropriately)
+    for (const bench of PLAZA_BENCHES) {
+      const rotated = Math.abs(Math.sin(bench.yaw)) > 0.5;
+      const hw = rotated ? 0.48 : 1.05;
+      const hd = rotated ? 1.05 : 0.48;
+      boxes.push({
+        minX: bench.x - hw,
+        maxX: bench.x + hw,
+        minZ: bench.z - hd,
+        maxZ: bench.z + hd,
+      });
+    }
+
+    // Vending machines
+    for (const vm of PLAZA_VENDING_MACHINES) {
+      const rotated = Math.abs(Math.sin(vm.yaw)) > 0.5;
+      const hw = rotated ? 0.48 : 0.62;
+      const hd = rotated ? 0.62 : 0.48;
+      boxes.push({
+        minX: vm.x - hw,
+        maxX: vm.x + hw,
+        minZ: vm.z - hd,
+        maxZ: vm.z + hd,
+      });
+    }
+
+    // Bus stop shelters
+    for (const bs of PLAZA_BUS_STOPS) {
+      const rotated = Math.abs(Math.sin(bs.yaw)) > 0.5;
+      const hw = rotated ? 0.9 : 2.1;
+      const hd = rotated ? 2.1 : 0.9;
+      boxes.push({
+        minX: bs.x - hw,
+        maxX: bs.x + hw,
+        minZ: bs.z - hd,
+        maxZ: bs.z + hd,
+      });
+    }
+
+    // Playground solid structures: slide tower, sandbox frame walls
+    boxes.push({
+      minX: PLAYGROUND_CENTER.x + 3.4,
+      maxX: PLAYGROUND_CENTER.x + 5.6,
+      minZ: PLAYGROUND_CENTER.z - 4.6,
+      maxZ: PLAYGROUND_CENTER.z - 2.4,
+    });
+    boxes.push({
+      minX: PLAYGROUND_CENTER.x - 8.8,
+      maxX: PLAYGROUND_CENTER.x - 4.2,
+      minZ: PLAYGROUND_CENTER.z - 6.5,
+      maxZ: PLAYGROUND_CENTER.z - 6.0,
+    });
     return boxes;
   }
 
@@ -3132,11 +3388,14 @@ export function getZoneCircleColliders(zone: WorldZone): CircleCollider[] {
       { x: 0, z: 0, radius: 3.85 },
     ];
     // 8 SAARC Flagpoles
-    for (let i = 0; i < 8; i++) {
-      const angle = (i / 8) * Math.PI * 2 + 0.35;
-      circles.push({ x: Math.cos(angle) * 9.8, z: Math.sin(angle) * 9.8, radius: 0.28 });
+    for (const fp of SAARC_FLAG_POLES) {
+      circles.push({ x: fp.x, z: fp.z, radius: 0.28 });
     }
-    // 8 Street Lantern posts
+    // 10 ASEAN Flagpoles
+    for (const fp of ASEAN_FLAG_POLES) {
+      circles.push({ x: fp.x, z: fp.z, radius: 0.28 });
+    }
+    // 8 Inner Plaza Street Lantern posts
     for (let i = 0; i < 8; i++) {
       const angle = (i / 8) * Math.PI * 2 + 0.15;
       circles.push({ x: Math.cos(angle) * 20, z: Math.sin(angle) * 20, radius: 0.32 });
@@ -3148,8 +3407,37 @@ export function getZoneCircleColliders(zone: WorldZone): CircleCollider[] {
       const s = 0.88 + ((i * 37) % 30) / 100;
       circles.push({ x: Math.cos(angle) * rad, z: Math.sin(angle) * rad, radius: 0.42 * s });
     }
-    // Playground merry-go-round center column collider
+    // Extra avenue & park trees/palms/sakura trunks
+    for (const t of EXTRA_TREES) {
+      circles.push({ x: t.x, z: t.z, radius: 0.36 * t.scale });
+    }
+    // Cafe patio umbrella tables
+    for (const p of CAFE_PATIO_SETS) {
+      circles.push({ x: p.x, z: p.z, radius: 0.78 });
+    }
+    // Flower planters
+    for (const pl of FLOWER_PLANTERS) {
+      circles.push({ x: pl.x, z: pl.z, radius: pl.radius });
+    }
+    // Recycling / trash bins
+    for (const bin of PLAZA_TRASH_BINS) {
+      circles.push({ x: bin.x, z: bin.z, radius: 0.34 });
+    }
+    // Boulevard twin lampposts
+    for (const lp of AVENUE_LAMP_POSTS) {
+      circles.push({ x: lp.x, z: lp.z, radius: 0.28 });
+    }
+    // Striped crosswalk safety bollards
+    for (const b of PLAZA_BOLLARDS) {
+      circles.push({ x: b.x, z: b.z, radius: 0.2 });
+    }
+    // Playground solid columns (merry-go-round hub, seesaw fulcrum, swing frame posts, sign posts)
     circles.push({ x: PLAYGROUND_CENTER.x - 6, z: PLAYGROUND_CENTER.z + 2, radius: 0.55 });
+    circles.push({ x: PLAYGROUND_CENTER.x - 0.5, z: PLAYGROUND_CENTER.z - 2.5, radius: 0.48 });
+    circles.push({ x: PLAYGROUND_CENTER.x + 1.8, z: PLAYGROUND_CENTER.z + 3.8, radius: 0.28 });
+    circles.push({ x: PLAYGROUND_CENTER.x + 6.6, z: PLAYGROUND_CENTER.z + 3.8, radius: 0.28 });
+    circles.push({ x: PLAYGROUND_CENTER.x - 1.8, z: PLAYGROUND_CENTER.z - 8.2, radius: 0.22 });
+    circles.push({ x: PLAYGROUND_CENTER.x + 1.8, z: PLAYGROUND_CENTER.z - 8.2, radius: 0.22 });
     return circles;
   }
 
@@ -3241,6 +3529,134 @@ export function resolveMovement(
   return { x: nextX, z: nextZ, collided };
 }
 
+export interface VendingItemDef {
+  id: string;
+  name: string;
+  price: number;
+  icon: string;
+  carriedItemId: CarriedItemId;
+  description: string;
+}
+
+export const VENDING_ITEMS: VendingItemDef[] = [
+  { id: 'vm_fanta', name: 'Chilled Fanta Orange', price: 12, icon: '🥤', carriedItemId: 'fanta_soda', description: 'Ice-cold fizzy orange soda from the machine.' },
+  { id: 'vm_boba', name: 'Blue Bubble Tea', price: 16, icon: '🧋', carriedItemId: 'bubble_tea', description: 'Sweet cold boba milk tea with tapioca pearls.' },
+  { id: 'vm_matcha', name: 'Iced Matcha Latte', price: 18, icon: '🍵', carriedItemId: 'iced_matcha', description: 'Refreshing chilled Kyoto-style matcha latte.' },
+  { id: 'vm_lassi', name: 'Mango Lassi', price: 15, icon: '🥭', carriedItemId: 'mango_lassi', description: 'Creamy Dhaka mango yogurt drink.' },
+  { id: 'vm_mochi', name: 'Matcha Mochi Box', price: 20, icon: '🍡', carriedItemId: 'matcha_mochi', description: 'Soft sweet Japanese rice cakes.' },
+  { id: 'vm_croissant', name: 'Butter Croissant', price: 14, icon: '🥐', carriedItemId: 'croissant_plate', description: 'Flaky golden bakery snack.' },
+];
+
+export interface PlazaSeatDef {
+  id: string;
+  seatKind: 'bench' | 'cafe_chair' | 'bus_stop';
+  label: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
+export function getPlazaSeatInteractables(): PlazaSeatDef[] {
+  const seats: PlazaSeatDef[] = [];
+  PLAZA_BENCHES.forEach((b, i) => {
+    seats.push({
+      id: `bench-${i}`,
+      seatKind: 'bench',
+      label: 'Sit on Park Bench',
+      x: b.x,
+      y: 0.34,
+      z: b.z,
+      yaw: b.yaw,
+    });
+  });
+  CAFE_PATIO_SETS.forEach((c, i) => {
+    // BOTH chairs of every 2-chair cafe table + umbrella are individually sittable!
+    seats.push({
+      id: `cafe-${i}-left`,
+      seatKind: 'cafe_chair',
+      label: 'Sit at Cafe Table (Left Chair)',
+      x: Number((c.x - 0.95).toFixed(2)),
+      y: 0.3,
+      z: c.z,
+      yaw: Math.PI / 2,
+    });
+    seats.push({
+      id: `cafe-${i}-right`,
+      seatKind: 'cafe_chair',
+      label: 'Sit at Cafe Table (Right Chair)',
+      x: Number((c.x + 0.95).toFixed(2)),
+      y: 0.3,
+      z: c.z,
+      yaw: -Math.PI / 2,
+    });
+  });
+  PLAZA_BUS_STOPS.forEach((bs, i) => {
+    const forwardX = Math.sin(bs.yaw);
+    const forwardZ = Math.cos(bs.yaw);
+    seats.push({
+      id: `bus-stop-${i}`,
+      seatKind: 'bus_stop',
+      label: `Sit at Bus Stop (${i === 0 ? 'Route 01' : 'Route 02'})`,
+      x: Number((bs.x - forwardX * 0.2).toFixed(2)),
+      y: 0.34,
+      z: Number((bs.z - forwardZ * 0.2).toFixed(2)),
+      yaw: bs.yaw,
+    });
+  });
+  return seats;
+}
+
+export interface LiveVehicleRef {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  yaw: number;
+  radius: number;
+}
+
+export function getNpcResidenceInfo(npc: NpcDefinition): {
+  homeZone: WorldZone;
+  homeLabel: string;
+  doorX: number;
+  doorZ: number;
+  isFamilyHome: boolean;
+} {
+  if (npc.residentHomeId) {
+    const b = BUILDINGS.find((bld) => bld.zone === npc.residentHomeId);
+    if (b) {
+      return {
+        homeZone: b.zone,
+        homeLabel: npc.residentHomeLabel ?? b.name,
+        doorX: b.doorX,
+        doorZ: b.doorZ,
+        isFamilyHome: b.zone.startsWith('home'),
+      };
+    }
+  }
+  // Deterministically assign some NPCs to Family Homes and others to Apartments Capsule Hotel!
+  const hash = npc.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const residentialChoices: Array<{ zone: WorldZone; label: string; isFamily: boolean }> = [
+    { zone: 'home', label: 'Mahigo Family Home', isFamily: true },
+    { zone: 'home_maple', label: 'Maple Family Home', isFamily: true },
+    { zone: 'home_bluebell', label: 'Bluebell Family Home', isFamily: true },
+    { zone: 'home_rose', label: 'Rose Family Home', isFamily: true },
+    { zone: 'apartment_2a', label: 'NPC Apartments · Capsule Hotel', isFamily: false },
+    { zone: 'apartment_2a', label: 'NPC Apartments · Capsule Hotel', isFamily: false },
+    { zone: 'apartment_2a', label: 'NPC Apartments · Capsule Hotel', isFamily: false },
+  ];
+  const pick = residentialChoices[hash % residentialChoices.length];
+  const b = BUILDINGS.find((bld) => bld.zone === pick.zone);
+  return {
+    homeZone: pick.zone,
+    homeLabel: pick.label,
+    doorX: b ? b.doorX : NPC_APARTMENT_DOOR.x,
+    doorZ: b ? b.doorZ : NPC_APARTMENT_DOOR.z,
+    isFamilyHome: pick.isFamily,
+  };
+}
+
 export type InteractTarget =
   | { type: 'enter_building'; building: BuildingDefinition; label: string }
   | { type: 'building_closed'; building: BuildingDefinition; label: string }
@@ -3248,6 +3664,17 @@ export type InteractTarget =
   | { type: 'talk_npc'; npc: NpcDefinition; label: string }
   | { type: 'toggle_lamp'; label: string }
   | { type: 'sit_sofa'; label: string }
+  | {
+      type: 'sit_seat';
+      label: string;
+      seatX: number;
+      seatY: number;
+      seatZ: number;
+      seatYaw: number;
+      seatKind: 'bench' | 'cafe_chair' | 'bus_stop';
+    }
+  | { type: 'use_vending'; machineIndex: number; machineLabel: string; label: string }
+  | { type: 'ride_vehicle'; vehicleId: string; vehicleName: string; label: string }
   | { type: 'bed_sleep'; label: string }
   | { type: 'bed_sit'; label: string }
   | { type: 'pickup_item'; dropped: DroppedItemState; label: string }
@@ -3268,6 +3695,7 @@ export function findNearestInteractable(
   liveNpcPositions?: Array<{ id: string; x: number; z: number }>,
   dayPhase?: DayCyclePhase,
   droppedItems?: DroppedItemState[],
+  liveVehicles?: LiveVehicleRef[],
 ): InteractTarget | null {
   // Check dropped items on ground in current zone first
   if (droppedItems && droppedItems.length > 0) {
@@ -3295,7 +3723,54 @@ export function findNearestInteractable(
     let bestDist = 3.2;
     let best: InteractTarget | null = null;
 
-    // Check SAARC & World International Flight Terminal
+    // 1. Live moving vehicles (Mini City Bus, CNG Auto, Tuk-Tuk)
+    if (liveVehicles && liveVehicles.length > 0) {
+      for (const v of liveVehicles) {
+        const d = Math.hypot(x - v.x, z - v.z);
+        if (d < v.radius + 2.4 && d < bestDist + 1.0) {
+          bestDist = Math.min(bestDist, d);
+          best = {
+            type: 'ride_vehicle',
+            vehicleId: v.id,
+            vehicleName: v.name,
+            label: `Ride ${v.name}`,
+          };
+        }
+      }
+    }
+
+    // 2. Vending Machines
+    PLAZA_VENDING_MACHINES.forEach((vm, idx) => {
+      const d = Math.hypot(x - vm.x, z - vm.z);
+      if (d < 2.6 && d < bestDist) {
+        bestDist = d;
+        best = {
+          type: 'use_vending',
+          machineIndex: idx,
+          machineLabel: vm.label,
+          label: `Use Vending Machine (${vm.label})`,
+        };
+      }
+    });
+
+    // 3. Plaza Seats (Park Benches, BOTH Cafe Table Chairs, Bus Stop Benches)
+    for (const seat of getPlazaSeatInteractables()) {
+      const d = Math.hypot(x - seat.x, z - seat.z);
+      if (d < 2.15 && d < bestDist) {
+        bestDist = d;
+        best = {
+          type: 'sit_seat',
+          label: seat.label,
+          seatX: seat.x,
+          seatY: seat.y,
+          seatZ: seat.z,
+          seatYaw: seat.yaw,
+          seatKind: seat.seatKind,
+        };
+      }
+    }
+
+    // 4. SAARC & ASEAN International Flight Terminal
     const travelDist = Math.hypot(x - 0, z - (-8.8));
     if (travelDist < 3.2 && travelDist < bestDist) {
       bestDist = travelDist;
@@ -3305,7 +3780,7 @@ export function findNearestInteractable(
       };
     }
 
-    // Check Kids Playground interactive rides & activities
+    // 5. Kids Playground interactive rides & activities
     for (const act of PLAYGROUND_ACTIVITIES) {
       const d = Math.hypot(x - act.x, z - act.z);
       if (d < act.radius && d < bestDist) {

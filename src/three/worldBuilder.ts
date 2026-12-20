@@ -1,18 +1,34 @@
 import * as THREE from 'three';
 import {
+  ASEAN_FLAG_POLES,
+  AVENUE_LAMP_POSTS,
   BUILDINGS,
+  CAFE_PATIO_SETS,
+  EXTRA_TREES,
+  FLOWER_PLANTERS,
   NPCS,
   NPC_APARTMENT_DOOR,
   PLAYGROUND_CENTER,
+  PLAZA_BENCHES,
+  PLAZA_BOLLARDS,
+  PLAZA_BUS_STOPS,
+  PLAZA_TRASH_BINS,
+  PLAZA_VENDING_MACHINES,
+  SAARC_FLAG_POLES,
   buildingHasAssignedNpc,
   getCountryWorldTheme,
   getNpcDoorSpawn,
   getNpcPhaseGreeting,
+  getNpcResidenceInfo,
   isBuildingClosedForSleep,
   isHomeLikeZone,
   isNpcSleepPhase,
+  resolveMovement,
+  type CircleCollider,
+  type LiveVehicleRef,
 } from '../game/worldData';
 import type { BuildingDefinition, DayCyclePhase, WorldZone } from '../game/types';
+import { MII_PRESETS } from '../game/miiUtils';
 import {
   createHardwoodTexture,
   createPlazaTileTexture,
@@ -49,6 +65,9 @@ export interface WorldNpcActor {
   patrolRadius?: number;
   patrolPhase: number;
   isKid?: boolean;
+  sleepDoorX: number;
+  sleepDoorZ: number;
+  homeLabel: string;
 }
 
 export interface BuiltWorldResult {
@@ -66,6 +85,9 @@ export interface BuiltWorldResult {
   setWorldCountry: (country: string) => void;
   animateWorld: (elapsed: number, dt: number) => void;
   getSwingSeatTransform: (index?: number) => { x: number; y: number; z: number; angle: number };
+  getDynamicObjectColliders: () => CircleCollider[];
+  getVehicles: () => LiveVehicleRef[];
+  getVehicleTransform: (vehicleId: string) => { x: number; y: number; z: number; yaw: number; name: string } | null;
   dispose: () => void;
 }
 
@@ -885,6 +907,164 @@ export function makeSaarcFlagTexture(country: string): THREE.CanvasTexture {
       ctx.fill();
       break;
     }
+    // ── All 10 ASEAN Member Country Flags ──
+    case 'Thailand': {
+      ctx.fillStyle = '#a51931';
+      ctx.fillRect(0, 0, 256, 28);
+      ctx.fillRect(0, 142, 256, 28);
+      ctx.fillStyle = '#f4f5f8';
+      ctx.fillRect(0, 28, 256, 28);
+      ctx.fillRect(0, 114, 256, 28);
+      ctx.fillStyle = '#2d2a4a';
+      ctx.fillRect(0, 56, 256, 58);
+      break;
+    }
+    case 'Indonesia': {
+      ctx.fillStyle = '#ce1126';
+      ctx.fillRect(0, 0, 256, 85);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 85, 256, 85);
+      break;
+    }
+    case 'Malaysia': {
+      for (let s = 0; s < 14; s++) {
+        ctx.fillStyle = s % 2 === 0 ? '#cc0001' : '#ffffff';
+        ctx.fillRect(0, s * (170 / 14), 256, 170 / 14 + 1);
+      }
+      ctx.fillStyle = '#010066';
+      ctx.fillRect(0, 0, 128, 97);
+      ctx.fillStyle = '#ffcc00';
+      ctx.beginPath();
+      ctx.arc(54, 48, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#010066';
+      ctx.beginPath();
+      ctx.arc(62, 48, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffcc00';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.fillText('✶', 74, 58);
+      break;
+    }
+    case 'Singapore': {
+      ctx.fillStyle = '#ef3340';
+      ctx.fillRect(0, 0, 256, 85);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 85, 256, 85);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(58, 42, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ef3340';
+      ctx.beginPath();
+      ctx.arc(68, 42, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('★', 64, 34);
+      ctx.fillText('★', 78, 34);
+      ctx.fillText('★', 58, 48);
+      ctx.fillText('★', 82, 48);
+      ctx.fillText('★', 70, 56);
+      break;
+    }
+    case 'Philippines': {
+      ctx.fillStyle = '#0038a8';
+      ctx.fillRect(0, 0, 256, 85);
+      ctx.fillStyle = '#ce1126';
+      ctx.fillRect(0, 85, 256, 85);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(106, 85);
+      ctx.lineTo(0, 170);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fcd116';
+      ctx.beginPath();
+      ctx.arc(38, 85, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('★', 8, 28);
+      ctx.fillText('★', 8, 152);
+      ctx.fillText('★', 76, 90);
+      break;
+    }
+    case 'Vietnam': {
+      ctx.fillStyle = '#da251d';
+      ctx.fillRect(0, 0, 256, 170);
+      ctx.fillStyle = '#ffff00';
+      ctx.font = 'bold 92px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★', 128, 90);
+      break;
+    }
+    case 'Cambodia': {
+      ctx.fillStyle = '#032ea1';
+      ctx.fillRect(0, 0, 256, 42);
+      ctx.fillRect(0, 128, 256, 42);
+      ctx.fillStyle = '#e00025';
+      ctx.fillRect(0, 42, 256, 86);
+      // Stylized Angkor Wat silhouette
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(88, 98, 80, 18);
+      ctx.fillRect(102, 82, 14, 18);
+      ctx.fillRect(121, 68, 14, 32);
+      ctx.fillRect(140, 82, 14, 18);
+      break;
+    }
+    case 'Laos': {
+      ctx.fillStyle = '#ce1126';
+      ctx.fillRect(0, 0, 256, 42);
+      ctx.fillRect(0, 128, 256, 42);
+      ctx.fillStyle = '#002868';
+      ctx.fillRect(0, 42, 256, 86);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(128, 85, 32, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'Myanmar': {
+      ctx.fillStyle = '#fecb00';
+      ctx.fillRect(0, 0, 256, 57);
+      ctx.fillStyle = '#34b233';
+      ctx.fillRect(0, 57, 256, 56);
+      ctx.fillStyle = '#ea2839';
+      ctx.fillRect(0, 113, 256, 57);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 88px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★', 128, 90);
+      break;
+    }
+    case 'Brunei': {
+      ctx.fillStyle = '#f7e017';
+      ctx.fillRect(0, 0, 256, 170);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(0, 24);
+      ctx.lineTo(256, 110);
+      ctx.lineTo(256, 142);
+      ctx.lineTo(0, 56);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#111827';
+      ctx.beginPath();
+      ctx.moveTo(0, 56);
+      ctx.lineTo(256, 142);
+      ctx.lineTo(256, 168);
+      ctx.lineTo(0, 82);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#cf1126';
+      ctx.beginPath();
+      ctx.arc(128, 85, 22, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
     default: {
       ctx.fillStyle = '#0284c7';
       ctx.fillRect(0, 0, 256, 170);
@@ -900,6 +1080,8 @@ export function makeSaarcFlagTexture(country: string): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+export const makeAseanFlagTexture = makeSaarcFlagTexture;
 
 export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResult {
   const plazaGroup = new THREE.Group();
@@ -1160,35 +1342,53 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
   plazaGroup.add(grandPole, finial, officialFlag);
   animatedFlags.push({ mesh: officialFlag, baseZ: 0, speed: 2.8 });
 
-  // 4b. All 8 SAARC Member Country Flagpoles around fountain promenade
-  const saarcMembers = [
-    'Bangladesh',
-    'Pakistan',
-    'India',
-    'Afghanistan',
-    'Sri Lanka',
-    'Nepal',
-    'Bhutan',
-    'Maldives',
-  ];
+  // 4b. All 8 SAARC Member Country Flagpoles around inner fountain promenade
   const poleMat = createToonMaterial(0xcbd5e1);
-  saarcMembers.forEach((country, i) => {
-    const angle = (i / saarcMembers.length) * Math.PI * 2 + 0.35;
-    const fx = Math.cos(angle) * 9.8;
-    const fz = Math.sin(angle) * 9.8;
+  const plinthMat = createToonMaterial(0x475569);
+  const aseanPoleMat = createToonMaterial(0xf8fafc);
+  const aseanGoldMat = createToonMaterial(0xfbbf24, { emissive: 0xd97706, emissiveIntensity: 0.25 });
+
+  SAARC_FLAG_POLES.forEach((fp, i) => {
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.26, 8), plinthMat);
+    plinth.position.set(fp.x, 0.13, fp.z);
+    plinth.castShadow = true;
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 5.2, 8), poleMat);
-    pole.position.set(fx, 2.6, fz);
+    pole.position.set(fp.x, 2.6, fp.z);
     pole.castShadow = true;
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), aseanGoldMat);
+    cap.position.set(fp.x, 5.24, fp.z);
 
     const flagGeo = new THREE.PlaneGeometry(1.4, 0.9, 8, 4);
     flagGeo.translate(0.7, 0, 0);
     const flag = new THREE.Mesh(
       flagGeo,
-      new THREE.MeshBasicMaterial({ map: makeSaarcFlagTexture(country), side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ map: makeSaarcFlagTexture(fp.country), side: THREE.DoubleSide }),
     );
-    flag.position.set(fx + 0.05, 4.7, fz);
-    plazaGroup.add(pole, flag);
-    animatedFlags.push({ mesh: flag, baseZ: fz, speed: 2.4 + (i % 3) * 0.3 });
+    flag.position.set(fp.x + 0.05, 4.7, fp.z);
+    plazaGroup.add(plinth, pole, cap, flag);
+    animatedFlags.push({ mesh: flag, baseZ: fp.z, speed: 2.4 + (i % 3) * 0.3 });
+  });
+
+  // 4b-2. All 10 ASEAN Member Country Flagpoles along grand East & West promenade arcs
+  ASEAN_FLAG_POLES.forEach((fp, i) => {
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.3, 8), createToonMaterial(0x1e3a8a));
+    plinth.position.set(fp.x, 0.15, fp.z);
+    plinth.castShadow = true;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 5.6, 8), aseanPoleMat);
+    pole.position.set(fp.x, 2.8, fp.z);
+    pole.castShadow = true;
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), aseanGoldMat);
+    cap.position.set(fp.x, 5.64, fp.z);
+
+    const flagGeo = new THREE.PlaneGeometry(1.5, 0.96, 8, 4);
+    flagGeo.translate(0.75, 0, 0);
+    const flag = new THREE.Mesh(
+      flagGeo,
+      new THREE.MeshBasicMaterial({ map: makeAseanFlagTexture(fp.country), side: THREE.DoubleSide }),
+    );
+    flag.position.set(fp.x + 0.06, 5.05, fp.z);
+    plazaGroup.add(plinth, pole, cap, flag);
+    animatedFlags.push({ mesh: flag, baseZ: fp.z, speed: 2.2 + (i % 4) * 0.25 });
   });
 
   // 4c. SAARC & World International Flight Departure Terminal Kiosk
@@ -1350,10 +1550,11 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     }
     rig.setNametag(npcDef.name, npcDef.role);
     rig.setExpression(npcDef.defaultExpression ?? 1);
+    const residence = getNpcResidenceInfo(npcDef);
     void rig
       .setHeadFromOptions({
         storeData: npcDef.miiStoreData,
-        shaderType: 'switch',
+        shaderType: 'mylife',
         texResolution: 256,
       })
       .then(() => {
@@ -1379,6 +1580,9 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       patrolRadius: npcDef.patrolRadius,
       patrolPhase: idx * 1.4,
       isKid: npcDef.isKid,
+      sleepDoorX: residence.doorX,
+      sleepDoorZ: residence.doorZ,
+      homeLabel: residence.homeLabel,
     });
   });
 
@@ -1494,6 +1698,515 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     plazaGroup.add(jet);
     waterJets.push({ mesh: jet, angle, phase: (i / 12) * Math.PI * 2 });
   }
+
+  // 7c. Real-Life Lively City & Plaza Decorations (all aligned with worldData.ts colliders!)
+  const ironMat = createToonMaterial(0x1e293b);
+  const darkSoilMat = createToonMaterial(0x451a03);
+  const bushGreenMat = createToonMaterial(0x16a34a);
+  const festiveBulbMats: THREE.MeshBasicMaterial[] = [];
+
+  // 1) Park Benches (slatted wood seat + backrest + cast-iron legs & armrests)
+  PLAZA_BENCHES.forEach((b) => {
+    const bg = new THREE.Group();
+    bg.position.set(b.x, 0, b.z);
+    bg.rotation.y = b.yaw;
+    const woodMat = createToonMaterial(b.color);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.1, 0.56), woodMat);
+    seat.position.set(0, 0.48, 0);
+    seat.castShadow = true;
+    seat.receiveShadow = true;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 0.09), woodMat);
+    back.position.set(0, 0.84, -0.26);
+    back.rotation.x = -0.14;
+    back.castShadow = true;
+    for (const sx of [-0.78, 0.78]) {
+      const legF = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.46, 0.1), ironMat);
+      legF.position.set(sx, 0.23, 0.2);
+      const legB = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.78, 0.1), ironMat);
+      legB.position.set(sx, 0.39, -0.22);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.52), ironMat);
+      arm.position.set(sx, 0.67, 0);
+      bg.add(legF, legB, arm);
+    }
+    bg.add(seat, back);
+    plazaGroup.add(bg);
+  });
+
+  // 2) Outdoor Cafe Patio Bistro Tables with Striped Umbrellas & Chairs
+  CAFE_PATIO_SETS.forEach((c) => {
+    const cg = new THREE.Group();
+    cg.position.set(c.x, 0, c.z);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.08, 12), ironMat);
+    base.position.y = 0.04;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.74, 8), ironMat);
+    stem.position.y = 0.41;
+    const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.07, 16), createToonMaterial(0xfefce8));
+    tableTop.position.y = 0.78;
+    tableTop.castShadow = true;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.9, 8), ironMat);
+    pole.position.y = 1.7;
+    // Striped umbrella canopy (8 alternating wedges)
+    for (let w = 0; w < 8; w++) {
+      const wedge = new THREE.Mesh(
+        new THREE.ConeGeometry(1.55, 0.68, 3, 1, false, (w / 8) * Math.PI * 2, Math.PI / 4 + 0.02),
+        createToonMaterial(w % 2 === 0 ? c.stripeA : c.stripeB),
+      );
+      wedge.position.y = 2.68;
+      wedge.rotation.y = (w / 8) * Math.PI * 2;
+      wedge.castShadow = true;
+      cg.add(wedge);
+    }
+    // 2 cute cafe chairs
+    for (const side of [-0.95, 0.95]) {
+      const chSeat = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 10), createToonMaterial(c.stripeA));
+      chSeat.position.set(side, 0.44, 0);
+      const chLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.44, 6), ironMat);
+      chLeg.position.set(side, 0.22, 0);
+      const chBack = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.4), createToonMaterial(c.stripeA));
+      chBack.position.set(side * 1.24, 0.68, 0);
+      cg.add(chSeat, chLeg, chBack);
+    }
+    // Tiny coffee cup accent on table
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.12, 8), createToonMaterial(0xffffff));
+    cup.position.set(0.18, 0.87, 0.1);
+    cg.add(base, stem, tableTop, pole, cup);
+    plazaGroup.add(cg);
+  });
+
+  // 3) Lush Octagonal Flower Planters with Blooming Multi-Color Flowers
+  const planterTerracottaMat = createToonMaterial(0xc2410c);
+  FLOWER_PLANTERS.forEach((pl, idx) => {
+    const pg = new THREE.Group();
+    pg.position.set(pl.x, 0, pl.z);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(pl.radius, pl.radius * 0.84, 0.56, 8), planterTerracottaMat);
+    pot.position.y = 0.28;
+    pot.castShadow = true;
+    pot.receiveShadow = true;
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(pl.radius * 1.07, pl.radius * 1.07, 0.12, 8), createToonMaterial(0xea580c));
+    rim.position.y = 0.56;
+    const soil = new THREE.Mesh(new THREE.CylinderGeometry(pl.radius * 0.88, pl.radius * 0.88, 0.06, 8), darkSoilMat);
+    soil.position.y = 0.58;
+    const foliage = new THREE.Mesh(new THREE.SphereGeometry(pl.radius * 0.72, 10, 8), bushGreenMat);
+    foliage.scale.set(1, 0.58, 1);
+    foliage.position.y = 0.72;
+    pg.add(pot, rim, soil, foliage);
+    for (let f = 0; f < 7; f++) {
+      const ang = (f / 7) * Math.PI * 2 + idx * 0.4;
+      const dist = f === 0 ? 0 : pl.radius * 0.46;
+      const flower = new THREE.Mesh(
+        new THREE.SphereGeometry(0.13, 8, 6),
+        createToonMaterial(pl.flowerColors[f % pl.flowerColors.length]),
+      );
+      flower.position.set(Math.cos(ang) * dist, f === 0 ? 1.12 : 0.94 + (f % 2) * 0.08, Math.sin(ang) * dist);
+      pg.add(flower);
+    }
+    plazaGroup.add(pg);
+  });
+
+  // 4) Glowing Vending Machines (Japanese/Asian Plaza style)
+  PLAZA_VENDING_MACHINES.forEach((vm) => {
+    const vg = new THREE.Group();
+    vg.position.set(vm.x, 0, vm.z);
+    vg.rotation.y = vm.yaw;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.16, 2.05, 0.84), createToonMaterial(vm.bodyColor));
+    body.position.y = 1.025;
+    body.castShadow = true;
+    const windowPanel = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 1.05), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+    windowPanel.position.set(0, 1.32, 0.43);
+    const slotColors = [0xef4444, 0x3b82f6, 0x22c55e, 0xfacc15, 0xa855f7, 0xf97316];
+    for (let r = 0; r < 3; r++) {
+      for (let col = 0; col < 4; col++) {
+        const can = new THREE.Mesh(
+          new THREE.BoxGeometry(0.15, 0.2, 0.03),
+          new THREE.MeshBasicMaterial({ color: slotColors[(r * 4 + col) % slotColors.length] }),
+        );
+        can.position.set(-0.33 + col * 0.22, 1.02 + r * 0.3, 0.44);
+        vg.add(can);
+      }
+    }
+    const chute = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.36, 0.08), createToonMaterial(0x0f172a));
+    chute.position.set(0, 0.38, 0.42);
+    const header = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.18, 0.08), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+    header.position.set(0, 1.92, 0.43);
+    vg.add(body, windowPanel, chute, header);
+    plazaGroup.add(vg);
+  });
+
+  // 5) Dual Recycling / Trash Stations
+  PLAZA_TRASH_BINS.forEach((tb) => {
+    const tg = new THREE.Group();
+    tg.position.set(tb.x, 0, tb.z);
+    const binA = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.72, 10), createToonMaterial(0x0284c7));
+    binA.position.set(-0.14, 0.36, 0);
+    binA.castShadow = true;
+    const binB = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.72, 10), createToonMaterial(0x16a34a));
+    binB.position.set(0.14, 0.36, 0);
+    binB.castShadow = true;
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.09, 0.38), ironMat);
+    lid.position.y = 0.75;
+    tg.add(binA, binB, lid);
+    plazaGroup.add(tg);
+  });
+
+  // 6) City Bus Stop Shelters along the Ring Road
+  PLAZA_BUS_STOPS.forEach((bs) => {
+    const bg = new THREE.Group();
+    bg.position.set(bs.x, 0, bs.z);
+    bg.rotation.y = bs.yaw;
+    const backWall = new THREE.Mesh(
+      new THREE.BoxGeometry(3.8, 2.3, 0.12),
+      new THREE.MeshToonMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.55 }),
+    );
+    backWall.position.set(0, 1.25, -0.65);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.18, 1.8), createToonMaterial(0x0284c7));
+    roof.position.set(0, 2.55, 0);
+    roof.castShadow = true;
+    for (const sx of [-1.85, 1.85]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.5, 8), ironMat);
+      p.position.set(sx, 1.25, -0.65);
+      bg.add(p);
+    }
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 0.45), createToonMaterial(0xfbbf24));
+    bench.position.set(0, 0.48, -0.2);
+    const signTex = makeSignTexture('BUS STOP', bs.routeLabel, '#0f172a', '#38bdf8');
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.65, 0.1), new THREE.MeshBasicMaterial({ map: signTex }));
+    sign.position.set(0, 2.95, 0.55);
+    bg.add(backWall, roof, bench, sign);
+    plazaGroup.add(bg);
+  });
+
+  // 7) Tall Twin-Globe Boulevard Lampposts with Hanging SAARC/ASEAN Banners
+  const bannerColors = ['#0284c7', '#f43f5e', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4'];
+  AVENUE_LAMP_POSTS.forEach((lp, i) => {
+    const lg = new THREE.Group();
+    lg.position.set(lp.x, 0, lp.z);
+    lg.rotation.y = lp.yaw;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.15, 5.2, 8), ironMat);
+    post.position.y = 2.6;
+    post.castShadow = true;
+    const cross = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.08), ironMat);
+    cross.position.y = 4.95;
+    for (const side of [-0.78, 0.78]) {
+      const globe = new THREE.Mesh(lanternGlobeGeo, lanternGlobeMat);
+      globe.position.set(side, 5.2, 0);
+      lanternGlobes.push(globe);
+      lg.add(globe);
+    }
+    const banner = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 1.15, 0.04),
+      createToonMaterial(bannerColors[i % bannerColors.length]),
+    );
+    banner.position.set(0.32, 3.6, 0);
+    lg.add(post, cross, banner);
+    plazaGroup.add(lg);
+  });
+
+  // 8) Striped Curbside Safety Bollards flanking all 4 crosswalks
+  PLAZA_BOLLARDS.forEach((b) => {
+    const bg = new THREE.Group();
+    bg.position.set(b.x, 0, b.z);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.85, 8), createToonMaterial(0x1e293b));
+    body.position.y = 0.425;
+    body.castShadow = true;
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.118, 0.18, 8), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+    stripe.position.y = 0.65;
+    bg.add(body, stripe);
+    plazaGroup.add(bg);
+  });
+
+  // 9) Extra Inner Avenue & Park Greenery (Broadleaf, Tropical ASEAN Palms & Sakura Blossoms!)
+  EXTRA_TREES.forEach((t) => {
+    const tg = new THREE.Group();
+    tg.position.set(t.x, 0, t.z);
+    tg.scale.setScalar(t.scale);
+    if (t.kind === 'palm') {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, 4.4, 8), createToonMaterial(0x92400e));
+      trunk.position.y = 2.2;
+      trunk.rotation.z = 0.08;
+      trunk.castShadow = true;
+      tg.add(trunk);
+      const frondMat = createToonMaterial(0x16a34a);
+      for (let f = 0; f < 6; f++) {
+        const ang = (f / 6) * Math.PI * 2;
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.62, 2.35, 5), frondMat);
+        frond.position.set(Math.cos(ang) * 0.95 + 0.18, 4.35, Math.sin(ang) * 0.95);
+        frond.rotation.z = -Math.PI / 2.35;
+        frond.rotation.y = -ang;
+        frond.castShadow = true;
+        tg.add(frond);
+      }
+      const coconut = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), createToonMaterial(0x78350f));
+      coconut.position.set(0.16, 4.15, 0.15);
+      tg.add(coconut);
+    } else if (t.kind === 'sakura') {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 2.6, 8), createToonMaterial(0x5c2d16));
+      trunk.position.y = 1.3;
+      trunk.castShadow = true;
+      const crownA = new THREE.Mesh(new THREE.SphereGeometry(1.75, 12, 10), createToonMaterial(0xfbcfe8));
+      crownA.position.set(0, 3.65, 0);
+      crownA.castShadow = true;
+      const crownB = new THREE.Mesh(new THREE.SphereGeometry(1.25, 10, 8), createToonMaterial(0xf9a8d4));
+      crownB.position.set(0.85, 3.25, 0.45);
+      const crownC = new THREE.Mesh(new THREE.SphereGeometry(1.15, 10, 8), createToonMaterial(0xfce7f3));
+      crownC.position.set(-0.75, 3.35, -0.4);
+      tg.add(trunk, crownA, crownB, crownC);
+    } else {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.36, 2.4, 8), createToonMaterial(0x78350f));
+      trunk.position.y = 1.2;
+      trunk.castShadow = true;
+      const c1 = new THREE.Mesh(new THREE.SphereGeometry(1.65, 12, 10), createToonMaterial(0x22c55e));
+      c1.position.set(0, 3.45, 0);
+      c1.castShadow = true;
+      const c2 = new THREE.Mesh(new THREE.SphereGeometry(1.15, 10, 8), createToonMaterial(0x16a34a));
+      c2.position.set(0.75, 3.05, 0.35);
+      const c3 = new THREE.Mesh(new THREE.SphereGeometry(1.05, 10, 8), createToonMaterial(0x4ade80));
+      c3.position.set(-0.68, 3.1, -0.35);
+      tg.add(trunk, c1, c2, c3);
+    }
+    plazaGroup.add(tg);
+  });
+
+  // 10) Overhead Festive String Lights & SAARC/ASEAN Bunting Garlands (catenary arcs between plaza lanterns)
+  const buntingColors = [0xf43f5e, 0xfacc15, 0x38bdf8, 0x22c55e, 0xa855f7, 0xf97316];
+  const wireMat = new THREE.MeshBasicMaterial({ color: 0x334155 });
+  const bulbGeo = new THREE.SphereGeometry(0.11, 8, 6);
+  for (let i = 0; i < lanternCount; i++) {
+    const a1 = (i / lanternCount) * Math.PI * 2 + 0.15;
+    const a2 = ((i + 1) / lanternCount) * Math.PI * 2 + 0.15;
+    const p1 = new THREE.Vector3(Math.cos(a1) * 20, 3.9, Math.sin(a1) * 20);
+    const p2 = new THREE.Vector3(Math.cos(a2) * 20, 3.9, Math.sin(a2) * 20);
+    const segs = 10;
+    for (let s = 1; s < segs; s++) {
+      const t = s / segs;
+      const pos = new THREE.Vector3().lerpVectors(p1, p2, t);
+      pos.y -= Math.sin(t * Math.PI) * 0.95;
+      const bulbMat = new THREE.MeshBasicMaterial({
+        color: s % 2 === 0 ? 0xfef08a : buntingColors[(i + s) % buntingColors.length],
+        transparent: true,
+        opacity: 0.9,
+      });
+      const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+      bulb.position.copy(pos);
+      festiveBulbMats.push(bulbMat);
+      plazaGroup.add(bulb);
+      // Pennant flag triangle under alternating bulbs
+      if (s % 2 === 1) {
+        const pennant = new THREE.Mesh(
+          new THREE.ConeGeometry(0.18, 0.34, 3),
+          createToonMaterial(buntingColors[(i * 2 + s) % buntingColors.length]),
+        );
+        pennant.rotation.x = Math.PI;
+        pennant.position.set(pos.x, pos.y - 0.22, pos.z);
+        plazaGroup.add(pennant);
+      }
+    }
+    const wireLen = p1.distanceTo(p2);
+    const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, wireLen, 4), wireMat);
+    wire.position.copy(p1).lerp(p2, 0.5);
+    wire.position.y -= 0.45;
+    wire.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(p2, p1).normalize());
+    plazaGroup.add(wire);
+  }
+
+  // 11) Animated Golden Butterflies & Night Fireflies hovering around flower planters
+  const butterflies: Array<{ mesh: THREE.Group; baseX: number; baseZ: number; phase: number; mat: THREE.MeshBasicMaterial }> = [];
+  const bfColors = [0xfef08a, 0x38bdf8, 0xf472b6, 0x4ade80];
+  FLOWER_PLANTERS.forEach((pl, i) => {
+    const bg = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: bfColors[i % bfColors.length], side: THREE.DoubleSide });
+    const wL = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.12), mat);
+    wL.position.x = -0.08;
+    const wR = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.12), mat);
+    wR.position.x = 0.08;
+    bg.add(wL, wR);
+    bg.position.set(pl.x, 1.45, pl.z);
+    plazaGroup.add(bg);
+    butterflies.push({ mesh: bg, baseX: pl.x, baseZ: pl.z, phase: i * 1.15, mat });
+  });
+
+  // 12) Live Animated Ring Road Vehicles (Dhaka CNG Auto, Bangkok Tuk-Tuk, Mahigo City Bus)
+  interface RingVehicle {
+    id: string;
+    name: string;
+    group: THREE.Group;
+    wheels: THREE.Mesh[];
+    progress: number; // 0..1 around rectangular loop x=±41, z=±39
+    speed: number;
+    radius: number;
+    seatHeight: number;
+    x: number;
+    z: number;
+    yaw: number;
+  }
+  const makeWheel = (r = 0.36) => {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.22, 12), createToonMaterial(0x0f172a));
+    w.rotation.z = Math.PI / 2;
+    return w;
+  };
+  const vehicleRiderRigs: CharacterRig[] = [];
+  const makeRiderAvatar = (shirtColor: string, presetIdx: number, scale = 0.82) => {
+    const preset = MII_PRESETS[presetIdx % MII_PRESETS.length];
+    const rig = createCharacterRig({
+      shirtColor,
+      pantsColor: preset.pantsColor || '#1e293b',
+      accessoryId: 'none',
+    });
+    rig.root.scale.setScalar(scale);
+    // CharacterRig face/shoes/hands point along +Z locally, so yaw 0 faces forward (+Z)!
+    rig.root.rotation.y = 0;
+    rig.setExpression(1); // Smile
+    rig.animate({ dt: 0, elapsed: 0, speed: 0, isJumping: false, isSitting: true, squashY: 1 });
+    void rig
+      .setHeadFromOptions({
+        storeData: preset.storeData,
+        shaderType: 'mylife',
+        texResolution: 256,
+      })
+      .then(() => {
+        rig.setExpression(1);
+      });
+    vehicleRiderRigs.push(rig);
+    return rig.root;
+  };
+  const buildVehicle = (kind: 'cng' | 'tuktuk' | 'bus') => {
+    const g = new THREE.Group();
+    const wheels: THREE.Mesh[] = [];
+    if (kind === 'bus') {
+      // Open-window bus shell so seated FFL.js Nintendo Mii heads are clearly visible from outside!
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.92, 4.8), createToonMaterial(0x0284c7));
+      chassis.position.y = 0.82;
+      chassis.castShadow = true;
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.28, 4.84), createToonMaterial(0xfacc15));
+      stripe.position.y = 0.72;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.16, 4.82), createToonMaterial(0x0369a1));
+      roof.position.y = 2.26;
+      roof.castShadow = true;
+      const routeBar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.2, 0.08), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      routeBar.position.set(0, 2.15, 2.41);
+      const seatBench = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.25, 3.6), createToonMaterial(0x334155));
+      seatBench.position.set(0, 1.0, -0.15);
+
+      const busPillarMat = createToonMaterial(0x0369a1);
+      for (const px of [-1.0, 1.0]) {
+        for (const pz of [-2.32, -0.75, 0.85, 2.32]) {
+          const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.98, 0.12), busPillarMat);
+          pillar.position.set(px, 1.73, pz);
+          g.add(pillar);
+        }
+      }
+      const glassMat = new THREE.MeshToonMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+      });
+      const sideGlassL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.86, 4.45), glassMat);
+      sideGlassL.position.set(-1.04, 1.73, 0);
+      const sideGlassR = sideGlassL.clone();
+      sideGlassR.position.x = 1.04;
+      const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.86, 0.03), glassMat);
+      frontGlass.position.set(0, 1.73, 2.36);
+      const rearGlass = frontGlass.clone();
+      rearGlass.position.z = -2.36;
+
+      const headL = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      headL.position.set(-0.68, 0.78, 2.42);
+      const headR = headL.clone();
+      headR.position.x = 0.68;
+      const frontGrille = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.28, 0.08), createToonMaterial(0x0f172a));
+      frontGrille.position.set(0, 0.62, 2.42);
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.08), tailMat);
+      tailL.position.set(-0.72, 0.78, -2.42);
+      const tailR = tailL.clone();
+      tailR.position.x = 0.72;
+
+      // Visible seated FFL.js Nintendo Mii driver & passengers inside open-window bus!
+      const p1 = makeRiderAvatar('#f43f5e', 0, 0.84);
+      p1.position.set(-0.46, 0.68, 1.35);
+      const p2 = makeRiderAvatar('#22c55e', 1, 0.84);
+      p2.position.set(0.46, 0.68, 0.05);
+      const p3 = makeRiderAvatar('#f59e0b', 2, 0.84);
+      p3.position.set(-0.46, 0.68, -1.2);
+
+      g.add(chassis, stripe, roof, routeBar, seatBench, headL, headR, frontGrille, tailL, tailR, p1, p2, p3, sideGlassL, sideGlassR, frontGlass, rearGlass);
+      [[-1.02, 0.38, 1.5], [1.02, 0.38, 1.5], [-1.02, 0.38, -1.5], [1.02, 0.38, -1.5]].forEach(([wx, wy, wz]) => {
+        const w = makeWheel(0.42);
+        w.position.set(wx, wy, wz);
+        wheels.push(w);
+        g.add(w);
+      });
+    } else {
+      const bodyColor = kind === 'cng' ? 0x16a34a : 0x2563eb;
+      const roofColor = kind === 'cng' ? 0x065f46 : 0xfacc15;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.75, 2.2), createToonMaterial(bodyColor));
+      body.position.y = 0.68;
+      body.castShadow = true;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.16, 2.0), createToonMaterial(roofColor));
+      roof.position.y = 1.98;
+      for (const px of [-0.58, 0.58]) {
+        for (const pz of [-0.85, 0.85]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.21, 6), ironMat);
+          post.position.set(px, 1.38, pz);
+          g.add(post);
+        }
+      }
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      head.position.set(0, 0.68, 1.12);
+      const windshield = new THREE.Mesh(
+        new THREE.BoxGeometry(1.12, 0.56, 0.04),
+        new THREE.MeshToonMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.34, depthWrite: false }),
+      );
+      windshield.position.set(0, 1.38, 0.9);
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.06), tailMat);
+      tailL.position.set(-0.46, 0.68, -1.12);
+      const tailR = tailL.clone();
+      tailR.position.x = 0.46;
+      // Visible seated FFL.js Nintendo Mii rider inside open canopy
+      const rider = makeRiderAvatar(kind === 'cng' ? '#f97316' : '#ec4899', kind === 'cng' ? 3 : 4, 0.78);
+      rider.position.set(0, 0.48, -0.22);
+      g.add(body, roof, head, windshield, tailL, tailR, rider);
+      [[0, 0.3, 0.95], [-0.72, 0.3, -0.7], [0.72, 0.3, -0.7]].forEach(([wx, wy, wz]) => {
+        const w = makeWheel(0.32);
+        w.position.set(wx, wy, wz);
+        wheels.push(w);
+        g.add(w);
+      });
+    }
+    plazaGroup.add(g);
+    return { group: g, wheels };
+  };
+  const ringVehicles: RingVehicle[] = [
+    { id: 'bus-01', name: 'Mahigo City Bus', ...buildVehicle('bus'), progress: 0.08, speed: 0.018, radius: 1.9, seatHeight: 1.45, x: 0, z: -39, yaw: Math.PI / 2 },
+    { id: 'cng-01', name: 'Dhaka CNG Auto', ...buildVehicle('cng'), progress: 0.42, speed: 0.025, radius: 1.25, seatHeight: 0.95, x: 41, z: 0, yaw: 0 },
+    { id: 'tuktuk-01', name: 'Bangkok Tuk-Tuk', ...buildVehicle('tuktuk'), progress: 0.74, speed: 0.023, radius: 1.25, seatHeight: 0.95, x: -41, z: 0, yaw: Math.PI },
+  ];
+  const sampleRingLoop = (u: number): { x: number; z: number; yaw: number } => {
+    const p = ((u % 1) + 1) % 1;
+    if (p < 0.25) {
+      const t = p / 0.25;
+      return { x: -41 + t * 82, z: -39, yaw: Math.PI / 2 };
+    }
+    if (p < 0.5) {
+      const t = (p - 0.25) / 0.25;
+      return { x: 41, z: -39 + t * 78, yaw: 0 };
+    }
+    if (p < 0.75) {
+      const t = (p - 0.5) / 0.25;
+      return { x: 41 - t * 82, z: 39, yaw: -Math.PI / 2 };
+    }
+    const t = (p - 0.75) / 0.25;
+    return { x: -41, z: 39 - t * 78, yaw: Math.PI };
+  };
+  ringVehicles.forEach((v) => {
+    const s = sampleRingLoop(v.progress);
+    v.x = s.x;
+    v.z = s.z;
+    v.yaw = s.yaw;
+    v.group.position.set(s.x, 0.04, s.z);
+    v.group.rotation.y = s.yaw;
+  });
 
   // 8. Functional 3D Interior Scene (Home, Apartments, Shops)
   const hardwoodTex = createHardwoodTexture(renderer);
@@ -2229,6 +2942,69 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         j.mesh.position.set(Math.cos(j.angle) * r, 0.72 + Math.sin(arc * Math.PI) * 1.45, Math.sin(j.angle) * r);
       }
 
+      // Animated golden butterflies / night fireflies fluttering above flower planters
+      for (const bf of butterflies) {
+        const bx = bf.baseX + Math.cos(elapsed * 1.6 + bf.phase) * 0.82;
+        const bz = bf.baseZ + Math.sin(elapsed * 2.1 + bf.phase) * 0.82;
+        const by = 1.38 + Math.sin(elapsed * 3.2 + bf.phase) * 0.24;
+        bf.mesh.position.set(bx, by, bz);
+        bf.mesh.rotation.y = elapsed * 2.0 + bf.phase;
+        const flap = Math.sin(elapsed * 16 + bf.phase) * 0.65;
+        bf.mesh.children[0].rotation.y = flap;
+        bf.mesh.children[1].rotation.y = -flap;
+      }
+
+      // Animate Ring Road vehicles (Bus, CNG Auto, Tuk-Tuk) with forward-facing tangent yaw,
+      // wheel rotation, and SOLID vehicle-to-vehicle collision / convoy braking (zero ghosting!)
+      const LOOP_LEN = 320;
+      for (const v of ringVehicles) {
+        let effectiveSpeed = v.speed;
+        for (const other of ringVehicles) {
+          if (other.id === v.id) continue;
+          const forwardArc = ((other.progress - v.progress + 1) % 1) * LOOP_LEN;
+          const safeGap = v.radius + other.radius + 3.2;
+          const slowGap = safeGap + 5.0;
+          if (forwardArc > 0 && forwardArc < safeGap) {
+            effectiveSpeed = 0;
+            break;
+          }
+          if (forwardArc > 0 && forwardArc < slowGap) {
+            const blend = (forwardArc - safeGap) / (slowGap - safeGap);
+            effectiveSpeed = Math.min(effectiveSpeed, Math.min(other.speed, v.speed * Math.max(0.15, blend)));
+          }
+        }
+        const nextProgress = (v.progress + effectiveSpeed * dt) % 1;
+        const candidate = sampleRingLoop(nextProgress);
+        const wouldCollide = ringVehicles.some(
+          (other) =>
+            other.id !== v.id &&
+            Math.hypot(candidate.x - other.x, candidate.z - other.z) < v.radius + other.radius + 1.8,
+        );
+        if (!wouldCollide) {
+          v.progress = nextProgress;
+          const ahead = sampleRingLoop((v.progress + 0.004) % 1);
+          const dx = ahead.x - candidate.x;
+          const dz = ahead.z - candidate.z;
+          const heading = Math.hypot(dx, dz) > 1e-4 ? Math.atan2(dx, dz) : candidate.yaw;
+          v.x = candidate.x;
+          v.z = candidate.z;
+          v.yaw = heading;
+          v.group.position.set(candidate.x, 0.04, candidate.z);
+          v.group.rotation.y = heading;
+          for (const w of v.wheels) {
+            w.rotation.x += dt * (effectiveSpeed / 0.022) * 7.5;
+          }
+        }
+      }
+      for (const riderRig of vehicleRiderRigs) {
+        riderRig.animate({ dt, elapsed, speed: 0, isJumping: false, isSitting: true, squashY: 1 });
+      }
+
+      // Gentle festive string light twinkle
+      festiveBulbMats.forEach((m, i) => {
+        m.opacity = 0.78 + Math.sin(elapsed * 3.1 + i * 0.9) * 0.22;
+      });
+
       // Gentle float animation for Capsule Hotel sleeping Zzz sprites inside NPC Apartments
       capsuleZSprites.forEach((sp, i) => {
         if (!sp.visible) return;
@@ -2258,8 +3034,8 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
             npc.speed = 0;
             return;
           }
-          const dx = NPC_APARTMENT_DOOR.x - npc.x;
-          const dz = NPC_APARTMENT_DOOR.z - npc.z;
+          const dx = npc.sleepDoorX - npc.x;
+          const dz = npc.sleepDoorZ - npc.z;
           const dist = Math.hypot(dx, dz);
           if (dist < 1.25) {
             npc.routineState = 'sleeping';
@@ -2322,13 +3098,21 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
           const [cx, cz] = npc.patrolCenter;
           const angularSpeed = npc.isKid ? 0.95 + (idx % 4) * 0.14 : 0.36 + (idx % 5) * 0.08;
           const angle = elapsed * angularSpeed + npc.patrolPhase;
-          const nextX = cx + Math.cos(angle) * npc.patrolRadius;
-          const nextZ = cz + Math.sin(angle) * npc.patrolRadius;
-          const vx = nextX - npc.x;
-          const vz = nextZ - npc.z;
+          const rawX = cx + Math.cos(angle) * npc.patrolRadius;
+          const rawZ = cz + Math.sin(angle) * npc.patrolRadius;
+          const resolvedNpc = resolveMovement(
+            npc.x,
+            npc.z,
+            rawX - npc.x,
+            rawZ - npc.z,
+            'plaza',
+            npc.isKid ? 0.38 : 0.48,
+          );
+          const vx = resolvedNpc.x - npc.x;
+          const vz = resolvedNpc.z - npc.z;
           const dist = Math.hypot(vx, vz);
-          npc.x = nextX;
-          npc.z = nextZ;
+          npc.x = resolvedNpc.x;
+          npc.z = resolvedNpc.z;
           npc.speed = dt > 0.0001 ? Math.min(npc.isKid ? 4.2 : 2.6, dist / dt) : 0;
           if (dist > 0.0005) {
             npc.yaw = Math.atan2(vx, vz);
@@ -2353,8 +3137,25 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       seat.getWorldPosition(pos);
       return { x: pos.x, y: pos.y, z: pos.z, angle: pivot.rotation.x };
     },
+    getDynamicObjectColliders: () =>
+      ringVehicles.map((v) => ({ x: v.x, z: v.z, radius: v.radius })),
+    getVehicles: () =>
+      ringVehicles.map((v) => ({
+        id: v.id,
+        name: v.name,
+        x: v.x,
+        z: v.z,
+        yaw: v.yaw,
+        radius: v.radius,
+      })),
+    getVehicleTransform: (vehicleId: string) => {
+      const v = ringVehicles.find((item) => item.id === vehicleId);
+      if (!v) return null;
+      return { x: v.x, y: v.seatHeight, z: v.z, yaw: v.yaw, name: v.name };
+    },
     dispose: () => {
       for (const n of npcs) n.rig.dispose();
+      for (const r of vehicleRiderRigs) r.dispose();
       disposeObject3D(plazaGroup);
       disposeObject3D(interiorGroup);
     },

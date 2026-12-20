@@ -36,6 +36,7 @@ import {
   isNpcSleepPhase,
   resolveWorldClockState,
   type InteractTarget,
+  type VendingItemDef,
 } from './game/worldData';
 import { getLanguageOption, getUiStrings } from './game/i18n';
 import { applyGameFont } from './game/fonts';
@@ -86,8 +87,11 @@ import { BuildingsDirectoryModal } from './components/BuildingsDirectoryModal';
 import { TravelModal } from './components/TravelModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AccountWorldModal } from './components/AccountWorldModal';
+import { WorldMapOverlay } from './components/WorldMapOverlay';
+import { VendingMachineModal } from './components/VendingMachineModal';
 import {
   WorldCanvas,
+  type LiveMapSnapshot,
   type MobileInputState,
   type WorldCanvasHandle,
 } from './components/WorldCanvas';
@@ -140,7 +144,7 @@ function loadSavedAvatar(): PlayerAvatarConfig {
     miiName: defaultPreset.miiName,
     miiStoreData: defaultPreset.storeData,
     miiSourceId: defaultPreset.sourceLabel,
-    shaderType: 'switch',
+    shaderType: 'mylife',
     texResolution: 512,
     shirtColor: defaultPreset.shirtColor,
     pantsColor: defaultPreset.pantsColor,
@@ -231,6 +235,7 @@ function MahigoWorldApp() {
   const [headSource, setHeadSource] = useState<'ffl-wasm' | 'arian-glb' | 'procedural-fallback'>('arian-glb');
 
   const [ostTrack, setOstTrack] = useState<OstTrackId>(() => {
+    if (!autostart) return 'title';
     const initial = getUtcDayCyclePhase(new Date(), avatar.country);
     return getSyncedTrackForPhase(initial.phase, 'plaza');
   });
@@ -272,6 +277,9 @@ function MahigoWorldApp() {
   const [buildingsOpen, setBuildingsOpen] = useState(false);
   const [travelOpen, setTravelOpen] = useState(false);
   const [cinemaOpen, setCinemaOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [vendingOpen, setVendingOpen] = useState(false);
+  const [vendingLabel, setVendingLabel] = useState('Mahigo Vending Machine');
   const cinemaPrevMutedRef = useRef<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -425,6 +433,7 @@ function MahigoWorldApp() {
   });
 
   const worldHandleRef = useRef<WorldCanvasHandle | null>(null);
+  const liveMapRef = useRef<LiveMapSnapshot | null>(null);
   const mobileInputRef = useRef<MobileInputState>({ moveX: 0, moveY: 0, sprint: false });
   const mpClientRef = useRef<MultiplayerClient | null>(null);
 
@@ -509,23 +518,30 @@ function MahigoWorldApp() {
       setSocialOpen(false);
       setBuildingsOpen(false);
       setTravelOpen(false);
+      setVendingOpen(false);
+      setMapOpen(false);
       setSettingsOpen(false);
       setAccountOpen(false);
     }
   }, [isInsideHome]);
 
-  // Music Sync: Night/Midnight -> Night Market Lanterns, Day/Dawn/Sunrise/Sunset -> Mahigo Plaza Breeze, Home -> Cozy Home Lounge
+  // Music Sync: Dedicated Title Screen OST on 'title', Night/Midnight -> Night Market Lanterns, Day/Dawn/Sunrise/Sunset -> Mahigo Plaza Breeze, Home -> Cozy Home Lounge
   useEffect(() => {
     if (!musicSynced) return;
+    if (screenState === 'title') {
+      setOstTrack('title');
+      switchAudio.setTrack('title');
+      return;
+    }
     const synced = getSyncedTrackForPhase(dayCycle.phase, zone);
     setOstTrack(synced);
     switchAudio.setTrack(synced);
-  }, [dayCycle.phase, zone, musicSynced]);
+  }, [screenState, dayCycle.phase, zone, musicSynced]);
 
-  // Re-enable Music Sync whenever the player changes zone or world day phase
+  // Re-enable Music Sync whenever the player changes zone or leaves/returns to Title Screen
   useEffect(() => {
     setMusicSynced(true);
-  }, [zone]);
+  }, [zone, screenState]);
 
   // Announce Good Night / Good Morning via toast & lazypy.ro TTS when NPCs walk to/from the Capsule Hotel
   const prevSleepPhaseRef = useRef<boolean | null>(null);
@@ -561,14 +577,31 @@ function MahigoWorldApp() {
     return () => window.clearInterval(id);
   }, [screenState, isInsideHome]);
 
-  // Start/pause Switch OST based on screenState
+  // Start/pause Switch OST based on screenState (plays on both Title Screen & Playing!)
   useEffect(() => {
-    if (screenState === 'playing') {
+    if (screenState === 'playing' || screenState === 'title') {
       switchAudio.startMusic();
     } else {
       switchAudio.pauseMusic();
     }
   }, [screenState]);
+
+  // Unlock browser Web Audio autoplay on first interaction while on the Title Screen
+  useEffect(() => {
+    if (screenState !== 'title') return;
+    const unlockOnce = () => {
+      switchAudio.unlock();
+      if (!muted) {
+        switchAudio.startMusic();
+      }
+    };
+    window.addEventListener('pointerdown', unlockOnce, { once: true });
+    window.addEventListener('keydown', unlockOnce, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
+    };
+  }, [screenState, muted]);
 
   // Firebase Auth & Cloud Firestore Sync
   useEffect(() => {
@@ -785,6 +818,8 @@ function MahigoWorldApp() {
           socialOpen ||
           buildingsOpen ||
           travelOpen ||
+          vendingOpen ||
+          cinemaOpen ||
           settingsOpen ||
           accountOpen
         ) {
@@ -794,6 +829,8 @@ function MahigoWorldApp() {
           setSocialOpen(false);
           setBuildingsOpen(false);
           setTravelOpen(false);
+          setVendingOpen(false);
+          setCinemaOpen(false);
           setSettingsOpen(false);
           setAccountOpen(false);
           return;
@@ -805,6 +842,12 @@ function MahigoWorldApp() {
       }
 
       if (screenState === 'playing') {
+        if (e.code === 'KeyM' && !e.repeat && !isInsideHome) {
+          e.preventDefault();
+          switchAudio.playUiClick();
+          setMapOpen((prev) => !prev);
+          return;
+        }
         const matched = MII_EXPRESSIONS.find((exp) => exp.hotkey === e.key);
         if (matched) {
           setManualExpression((prev) => {
@@ -821,12 +864,15 @@ function MahigoWorldApp() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     screenState,
+    isInsideHome,
     avatarStudioOpen,
     expressionsOpen,
     activeNpcId,
     socialOpen,
     buildingsOpen,
     travelOpen,
+    vendingOpen,
+    cinemaOpen,
     settingsOpen,
     accountOpen,
     handleStartWorld,
@@ -864,6 +910,35 @@ function MahigoWorldApp() {
     }
     return outcome;
   }, [showToast]);
+
+  const handlePurchaseVendingItem = useCallback(
+    (item: VendingItemDef) => {
+      if (progress.azureCoins < item.price) {
+        switchAudio.playUiBack();
+        showToast(`Need ${item.price} MhAC for ${item.name}`);
+        return;
+      }
+      const matchedDef = CARRIED_ITEMS.find((ci) => ci.id === item.carriedItemId);
+      setProgress((prev) => {
+        if (prev.azureCoins < item.price) return prev;
+        const nextInv =
+          matchedDef?.shopItemId && !prev.inventory.includes(matchedDef.shopItemId)
+            ? [...prev.inventory, matchedDef.shopItemId]
+            : prev.inventory;
+        return {
+          ...prev,
+          azureCoins: prev.azureCoins - item.price,
+          inventory: nextInv,
+        };
+      });
+      setAvatar((prev) => ({ ...prev, carriedItemId: item.carriedItemId }));
+      switchAudio.playPurchaseFanfare();
+      worldHandleRef.current?.triggerAction('purchase', 1.8);
+      setVendingOpen(false);
+      showToast(`Bought ${item.icon} ${item.name}! Press [Q] to use it!`);
+    },
+    [progress.azureCoins, showToast],
+  );
 
   const unlockedCarriedItems = useMemo(
     () =>
@@ -1184,6 +1259,11 @@ function MahigoWorldApp() {
         }}
         onOpenTravel={() => setTravelOpen(true)}
         onOpenCinema={() => setCinemaOpen(true)}
+        onOpenVending={(label) => {
+          setVendingLabel(label);
+          setVendingOpen(true);
+        }}
+        liveMapRef={liveMapRef}
         onActiveExpressionChange={setActiveExpression}
         onPointerLockChange={setPointerLocked}
         onMiiSourceResolved={setHeadSource}
@@ -1221,6 +1301,18 @@ function MahigoWorldApp() {
           language={settings.language}
           cloudUserEmail={activeAccountEmail}
           worldCode={worldCode}
+          ostTrack={ostTrack}
+          muted={muted}
+          onSelectTrack={(track) => {
+            setMusicSynced(false);
+            setOstTrack(track);
+            switchAudio.setTrack(track);
+          }}
+          onToggleMute={() => {
+            const next = !muted;
+            setMuted(next);
+            switchAudio.setMuted(next);
+          }}
           onCountryChange={(country) => setAvatar((prev) => ({ ...prev, country }))}
           onOpenAvatarStudio={() => setAvatarStudioOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
@@ -1275,7 +1367,19 @@ function MahigoWorldApp() {
             onCycleCarriedItem={handleCycleCarriedItem}
             onDropCarriedItem={handleDropCarriedItem}
             onOpenCinema={() => setCinemaOpen(true)}
+            mapOpen={mapOpen}
+            onToggleMap={() => setMapOpen((prev) => !prev)}
             onPause={() => setScreenState('paused')}
+          />
+
+          <WorldMapOverlay
+            open={mapOpen && !isInsideHome}
+            liveMapRef={liveMapRef}
+            onWarpToPoint={(x, z) => {
+              worldHandleRef.current?.warpToPlazaPoint(x, z);
+              showToast('Jumped to selected plaza location!');
+            }}
+            onClose={() => setMapOpen(false)}
           />
 
           <MobileControls
@@ -1288,6 +1392,7 @@ function MahigoWorldApp() {
               !buildingsOpen &&
               !travelOpen &&
               !cinemaOpen &&
+              !vendingOpen &&
               !settingsOpen &&
               !accountOpen
             }
@@ -1453,6 +1558,14 @@ function MahigoWorldApp() {
         onSitInSeat={() => worldHandleRef.current?.sitInCinemaSeat()}
         onStandUp={() => worldHandleRef.current?.standUpFromCinemaSeat()}
         onClose={() => setCinemaOpen(false)}
+      />
+
+      <VendingMachineModal
+        open={vendingOpen && !isInsideHome}
+        machineLabel={vendingLabel}
+        azureCoins={progress.azureCoins}
+        onBuyItem={handlePurchaseVendingItem}
+        onClose={() => setVendingOpen(false)}
       />
 
       <SocialChatDrawer
