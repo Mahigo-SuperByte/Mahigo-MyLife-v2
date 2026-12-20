@@ -149,20 +149,27 @@ function parseCookies(req: express.Request): Record<string, string> {
   return out;
 }
 
-function setSessionCookie(res: express.Response, token: string): void {
-  // Always emit HttpOnly; Secure; SameSite=None; Partitioned so cookies persist
-  // reliably across AI Studio preview iframes, Render HTTPS, and Chromium localhost.
-  res.setHeader(
-    'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=${SESSION_MAX_AGE_SECONDS}`,
-  );
+function isHttpsRequest(req: express.Request): boolean {
+  if (req.secure) return true;
+  const proto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  return proto === 'https';
 }
 
-function clearSessionCookie(res: express.Response): void {
-  res.setHeader(
-    'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=0`,
-  );
+function setSessionCookie(req: express.Request, res: express.Response, token: string): void {
+  const attrs = isHttpsRequest(req)
+    ? `HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=${SESSION_MAX_AGE_SECONDS}`
+    : `HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_MAX_AGE_SECONDS}`;
+  res.setHeader('Set-Cookie', `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; ${attrs}`);
+}
+
+function clearSessionCookie(req: express.Request, res: express.Response): void {
+  const attrs = isHttpsRequest(req)
+    ? 'HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=0'
+    : 'HttpOnly; SameSite=Lax; Path=/; Max-Age=0';
+  res.setHeader('Set-Cookie', `${SESSION_COOKIE_NAME}=; ${attrs}`);
 }
 
 function extractBearerToken(req: express.Request): string | null {
@@ -231,7 +238,7 @@ async function startServer() {
         displayName: typeof body.displayName === 'string' ? body.displayName : undefined,
         worldCode: typeof body.worldCode === 'string' ? body.worldCode : undefined,
       });
-      setSessionCookie(res, result.token);
+      setSessionCookie(req, res, result.token);
       res.status(201).json(result);
     } catch (err) {
       if (err instanceof ServerAuthError) {
@@ -250,7 +257,7 @@ async function startServer() {
         email: String(body.email || ''),
         password: String(body.password || ''),
       });
-      setSessionCookie(res, result.token);
+      setSessionCookie(req, res, result.token);
       res.json(result);
     } catch (err) {
       if (err instanceof ServerAuthError) {
@@ -265,7 +272,7 @@ async function startServer() {
     const { token, fromCookie } = extractSessionToken(req);
     const user = authStore.getUserByToken(token);
     if (!user) {
-      if (fromCookie) clearSessionCookie(res);
+      if (fromCookie) clearSessionCookie(req, res);
       res.status(401).json({ code: 'unauthorized', error: 'Session expired or invalid.' });
       return;
     }
@@ -280,7 +287,7 @@ async function startServer() {
     }
     const updated = authStore.updateProfileByToken(token, req.body);
     if (!updated) {
-      if (fromCookie) clearSessionCookie(res);
+      if (fromCookie) clearSessionCookie(req, res);
       res.status(401).json({ code: 'unauthorized', error: 'Sign in required to save profile.' });
       return;
     }
@@ -294,7 +301,7 @@ async function startServer() {
       return;
     }
     if (token) authStore.revokeToken(token);
-    clearSessionCookie(res);
+    clearSessionCookie(req, res);
     res.json({ ok: true });
   });
 

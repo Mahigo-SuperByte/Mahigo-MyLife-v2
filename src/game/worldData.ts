@@ -3616,13 +3616,41 @@ export interface LiveVehicleRef {
   radius: number;
 }
 
-export function getNpcResidenceInfo(npc: NpcDefinition): {
+export const FAMILY_HOME_ZONES: readonly WorldZone[] = [
+  'home',
+  'home_maple',
+  'home_bluebell',
+  'home_rose',
+] as const;
+
+export function isEmployeeLivingInsideBuilding(npc: NpcDefinition): boolean {
+  return Boolean(npc.buildingId && npc.buildingId !== 'cinema');
+}
+
+export interface NpcResidenceInfo {
   homeZone: WorldZone;
   homeLabel: string;
   doorX: number;
   doorZ: number;
   isFamilyHome: boolean;
-} {
+  isBuildingResident: boolean;
+}
+
+export function getNpcResidenceInfo(npc: NpcDefinition): NpcResidenceInfo {
+  // Employees live inside any Selling/Buying/Service Building (except Star Cineplex)
+  if (isEmployeeLivingInsideBuilding(npc)) {
+    const workBld = BUILDINGS.find((bld) => bld.id === npc.buildingId || bld.zone === npc.buildingId);
+    if (workBld) {
+      return {
+        homeZone: workBld.zone,
+        homeLabel: workBld.name,
+        doorX: workBld.doorX,
+        doorZ: workBld.doorZ,
+        isFamilyHome: false,
+        isBuildingResident: true,
+      };
+    }
+  }
   if (npc.residentHomeId) {
     const b = BUILDINGS.find((bld) => bld.zone === npc.residentHomeId);
     if (b) {
@@ -3632,18 +3660,17 @@ export function getNpcResidenceInfo(npc: NpcDefinition): {
         doorX: b.doorX,
         doorZ: b.doorZ,
         isFamilyHome: b.zone.startsWith('home'),
+        isBuildingResident: false,
       };
     }
   }
-  // Deterministically assign some NPCs to Family Homes and others to Apartments Capsule Hotel!
+  // Random citizens (plus Star Cineplex staff) sleep in Family Homes or NPC Apartments Capsule Hotel
   const hash = npc.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const residentialChoices: Array<{ zone: WorldZone; label: string; isFamily: boolean }> = [
     { zone: 'home', label: 'Mahigo Family Home', isFamily: true },
-    { zone: 'home_maple', label: 'Maple Family Home', isFamily: true },
-    { zone: 'home_bluebell', label: 'Bluebell Family Home', isFamily: true },
-    { zone: 'home_rose', label: 'Rose Family Home', isFamily: true },
-    { zone: 'apartment_2a', label: 'NPC Apartments · Capsule Hotel', isFamily: false },
-    { zone: 'apartment_2a', label: 'NPC Apartments · Capsule Hotel', isFamily: false },
+    { zone: 'home_maple', label: 'Maple Cottage (Family Home)', isFamily: true },
+    { zone: 'home_bluebell', label: 'Bluebell Villa (Family Home)', isFamily: true },
+    { zone: 'home_rose', label: 'Rose Terrace (Family Home)', isFamily: true },
     { zone: 'apartment_2a', label: 'NPC Apartments · Capsule Hotel', isFamily: false },
   ];
   const pick = residentialChoices[hash % residentialChoices.length];
@@ -3654,6 +3681,43 @@ export function getNpcResidenceInfo(npc: NpcDefinition): {
     doorX: b ? b.doorX : NPC_APARTMENT_DOOR.x,
     doorZ: b ? b.doorZ : NPC_APARTMENT_DOOR.z,
     isFamilyHome: pick.isFamily,
+    isBuildingResident: false,
+  };
+}
+
+export function pickNightResidenceForNpc(
+  npc: NpcDefinition,
+  randomFn: () => number = Math.random,
+): NpcResidenceInfo {
+  const base = getNpcResidenceInfo(npc);
+  if (base.isBuildingResident) {
+    return base;
+  }
+  // At night, any random people (except Star Cineplex employee if staying in apartment, or even random citizens)
+  // can go to a Family Home to sleep!
+  const roll = randomFn();
+  if (roll < 0.8) {
+    const familyOptions = BUILDINGS.filter((b) => FAMILY_HOME_ZONES.includes(b.zone));
+    const chosen = familyOptions[Math.floor(randomFn() * familyOptions.length)] || familyOptions[0];
+    if (chosen) {
+      return {
+        homeZone: chosen.zone,
+        homeLabel: chosen.id === 'home' ? 'Mahigo Family Home' : `${chosen.name} (Family Home)`,
+        doorX: chosen.doorX,
+        doorZ: chosen.doorZ,
+        isFamilyHome: true,
+        isBuildingResident: false,
+      };
+    }
+  }
+  const apt = BUILDINGS.find((b) => b.zone === 'apartment_2a');
+  return {
+    homeZone: 'apartment_2a',
+    homeLabel: 'NPC Apartments · Capsule Hotel',
+    doorX: apt ? apt.doorX : NPC_APARTMENT_DOOR.x,
+    doorZ: apt ? apt.doorZ : NPC_APARTMENT_DOOR.z,
+    isFamilyHome: false,
+    isBuildingResident: false,
   };
 }
 
@@ -3978,3 +4042,19 @@ export function getNpcDoorSpawn(index: number): { x: number; z: number } {
     z: NPC_APARTMENT_DOOR.z + 1.0 + rowOffset,
   };
 }
+
+export function getBuildingFrontSpawn(zone: WorldZone, index: number): { x: number; z: number } {
+  if (zone === 'apartment_2a') return getNpcDoorSpawn(index);
+  const b = BUILDINGS.find((item) => item.zone === zone || item.id === zone);
+  if (!b) return getNpcDoorSpawn(index);
+  const outX = Math.sin(b.facingYaw);
+  const outZ = Math.cos(b.facingYaw);
+  const latX = Math.cos(b.facingYaw);
+  const latZ = -Math.sin(b.facingYaw);
+  const fan = ((index % 3) - 1) * 0.65;
+  return {
+    x: Number((b.doorX + outX * 1.2 + latX * fan).toFixed(2)),
+    z: Number((b.doorZ + outZ * 1.2 + latZ * fan).toFixed(2)),
+  };
+}
+

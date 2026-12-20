@@ -16,13 +16,14 @@ import {
   PLAZA_VENDING_MACHINES,
   SAARC_FLAG_POLES,
   buildingHasAssignedNpc,
+  getBuildingFrontSpawn,
   getCountryWorldTheme,
-  getNpcDoorSpawn,
   getNpcPhaseGreeting,
   getNpcResidenceInfo,
   isBuildingClosedForSleep,
   isHomeLikeZone,
   isNpcSleepPhase,
+  pickNightResidenceForNpc,
   resolveMovement,
   type CircleCollider,
   type LiveVehicleRef,
@@ -65,9 +66,12 @@ export interface WorldNpcActor {
   patrolRadius?: number;
   patrolPhase: number;
   isKid?: boolean;
+  buildingId?: string;
+  sleepZone: WorldZone;
   sleepDoorX: number;
   sleepDoorZ: number;
   homeLabel: string;
+  isBuildingResident: boolean;
 }
 
 export interface BuiltWorldResult {
@@ -1580,9 +1584,12 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       patrolRadius: npcDef.patrolRadius,
       patrolPhase: idx * 1.4,
       isKid: npcDef.isKid,
+      buildingId: npcDef.buildingId,
+      sleepZone: residence.homeZone,
       sleepDoorX: residence.doorX,
       sleepDoorZ: residence.doorZ,
       homeLabel: residence.homeLabel,
+      isBuildingResident: residence.isBuildingResident,
     });
   });
 
@@ -2217,6 +2224,7 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
   let capsuleCurtains: THREE.Mesh[] = [];
   let capsuleGlowMats: THREE.MeshToonMaterial[] = [];
   let capsuleZSprites: THREE.Sprite[] = [];
+  let interiorNpcRigs: CharacterRig[] = [];
 
   const updateCapsulePodVisuals = (sleeping: boolean) => {
     capsuleCurtains.forEach((curtain) => {
@@ -2254,6 +2262,10 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
   };
 
   const rebuildInterior = (zone: WorldZone) => {
+    for (const rig of interiorNpcRigs) {
+      rig.dispose();
+    }
+    interiorNpcRigs = [];
     while (interiorGroup.children.length > 0) {
       const ch = interiorGroup.children[0];
       interiorGroup.remove(ch);
@@ -2457,6 +2469,45 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
 
         interiorGroup.add(podGroup);
         updateCapsulePodVisuals(Boolean(currentSleepPhase));
+      }
+
+      // At Night/Midnight, show random people resting/sleeping inside Family Homes!
+      if (zone.startsWith('home') && currentSleepPhase) {
+        const sleepersFromState = npcs.filter((n) => !n.buildingId && n.sleepZone === zone);
+        const fallbackSleepers =
+          sleepersFromState.length > 0
+            ? sleepersFromState.map((s) => NPCS.find((d) => d.id === s.id)!).filter(Boolean)
+            : NPCS.filter((d) => !d.buildingId && getNpcResidenceInfo(d).homeZone === zone).slice(0, 3);
+        const homeSpots: Array<{ x: number; z: number; yaw: number }> = [
+          { x: 2.3, z: -3.2, yaw: 0.4 },
+          { x: -1.8, z: -2.2, yaw: -0.3 },
+          { x: 0.4, z: -4.2, yaw: 0.1 },
+        ];
+        fallbackSleepers.slice(0, 3).forEach((guestDef, gi) => {
+          const spot = homeSpots[gi];
+          const guestRig = createCharacterRig({
+            shirtColor: guestDef.shirtColor,
+            pantsColor: guestDef.pantsColor,
+            accessoryId: guestDef.accessoryId ?? 'none',
+          });
+          guestRig.root.position.set(spot.x, 0, spot.z);
+          guestRig.root.rotation.y = spot.yaw;
+          if (guestDef.scale && guestDef.scale !== 1) {
+            guestRig.root.scale.setScalar(guestDef.scale);
+          }
+          guestRig.setNametag(guestDef.name, 'Sleeping in Family Home');
+          guestRig.setSpeechBubble('Zzz... Good night! 🏠🌙');
+          guestRig.setExpression(33);
+          void guestRig
+            .setHeadFromOptions({
+              storeData: guestDef.miiStoreData,
+              shaderType: 'mylife',
+              texResolution: 256,
+            })
+            .then(() => guestRig.setExpression(33));
+          interiorGroup.add(guestRig.root);
+          interiorNpcRigs.push(guestRig);
+        });
       }
     } else {
       // Branded commercial shop interior
@@ -2765,6 +2816,71 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
           interiorGroup.add(prop);
         }
 
+        // Employees live inside any Selling/Buying/Service Building (except Star Cineplex, handled in branch above)
+        const residentEmployees = NPCS.filter((n) => n.buildingId === zone);
+        if (residentEmployees.length > 0) {
+          // Cozy Employee Living Quarters corner inside the building
+          const bedFrame = new THREE.Mesh(
+            new THREE.BoxGeometry(2.4, 0.48, 2.8),
+            createToonMaterial(0x78350f),
+          );
+          bedFrame.position.set(4.8, 0.24, -4.4);
+          const mattress = new THREE.Mesh(
+            new THREE.BoxGeometry(2.15, 0.28, 2.55),
+            createToonMaterial(0xf8fafc),
+          );
+          mattress.position.set(4.8, 0.58, -4.4);
+          const blanket = new THREE.Mesh(
+            new THREE.BoxGeometry(2.2, 0.3, 1.65),
+            createToonMaterial(st.accent),
+          );
+          blanket.position.set(4.8, 0.6, -3.95);
+          const pillow = new THREE.Mesh(
+            new THREE.BoxGeometry(1.15, 0.18, 0.55),
+            createToonMaterial(0xe0f2fe),
+          );
+          pillow.position.set(4.8, 0.78, -5.35);
+          const stand = new THREE.Mesh(
+            new THREE.BoxGeometry(0.85, 0.65, 0.85),
+            createToonMaterial(0x475569),
+          );
+          stand.position.set(3.05, 0.325, -5.3);
+          const qSignTex = makeSignTexture(
+            'EMPLOYEE QUARTERS',
+            `Lives inside ${st.title}`,
+            '#0f172a',
+            `#${st.accent.toString(16).padStart(6, '0')}`,
+          );
+          const qSign = new THREE.Mesh(
+            new THREE.PlaneGeometry(2.8, 0.78),
+            new THREE.MeshBasicMaterial({ map: qSignTex }),
+          );
+          qSign.position.set(4.7, 2.35, -6.72);
+          interiorGroup.add(bedFrame, mattress, blanket, pillow, stand, qSign);
+
+          residentEmployees.forEach((emp, ei) => {
+            const empRig = createCharacterRig({
+              shirtColor: emp.shirtColor,
+              pantsColor: emp.pantsColor,
+              accessoryId: emp.accessoryId ?? 'none',
+            });
+            empRig.root.position.set(1.2 + ei * 1.4, 0, -2.0);
+            empRig.root.rotation.y = 0.25;
+            empRig.setNametag(emp.name, `Lives inside ${st.title}`);
+            empRig.setSpeechBubble(`Welcome! I live right inside ${st.title}!`);
+            empRig.setExpression(emp.defaultExpression ?? 1);
+            void empRig
+              .setHeadFromOptions({
+                storeData: emp.miiStoreData,
+                shaderType: 'mylife',
+                texResolution: 256,
+              })
+              .then(() => empRig.setExpression(emp.defaultExpression ?? 1));
+            interiorGroup.add(empRig.root);
+            interiorNpcRigs.push(empRig);
+          });
+        }
+
         roomLampLight = new THREE.PointLight(0xffffff, 2.4, 16);
         roomLampLight.position.set(0, 4.8, 0);
         interiorGroup.add(roomLampLight);
@@ -2822,6 +2938,15 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         // Initial load: align NPCs cleanly with current real-world Day/Night state
         currentSleepPhase = nextSleeping;
         npcs.forEach((npc) => {
+          const def = NPCS.find((item) => item.id === npc.id);
+          if (def && nextSleeping) {
+            const picked = pickNightResidenceForNpc(def);
+            npc.sleepZone = picked.homeZone;
+            npc.sleepDoorX = picked.doorX;
+            npc.sleepDoorZ = picked.doorZ;
+            npc.homeLabel = picked.homeLabel;
+            npc.isBuildingResident = picked.isBuildingResident;
+          }
           if (nextSleeping) {
             npc.routineState = 'sleeping';
             npc.insideApartment = true;
@@ -2845,20 +2970,35 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       } else if (currentSleepPhase !== nextSleeping) {
         currentSleepPhase = nextSleeping;
         if (nextSleeping) {
-          // Day -> Night: Everyone says "Good Night!" and walks to NPC Apartments to sleep in Capsule Hotel
+          // Day -> Night: Employees return inside their Selling/Buying Building (except Star Cineplex);
+          // Random citizens head to Family Homes (or Capsule Hotel) to sleep!
           npcs.forEach((npc, idx) => {
+            const def = NPCS.find((item) => item.id === npc.id);
+            if (def) {
+              const picked = pickNightResidenceForNpc(def);
+              npc.sleepZone = picked.homeZone;
+              npc.sleepDoorX = picked.doorX;
+              npc.sleepDoorZ = picked.doorZ;
+              npc.homeLabel = picked.homeLabel;
+              npc.isBuildingResident = picked.isBuildingResident;
+            }
             npc.routineState = 'going_to_sleep';
             npc.insideApartment = false;
             npc.delayTimer = (idx % 6) * 0.18;
             npc.bubbleTimer = 6.2 + (idx % 4) * 0.5;
             npc.rig.setExpression(greeting.expression); // Sleepy expression
-            npc.rig.setSpeechBubble(greeting.bubble);
+            const customBubble = npc.isBuildingResident
+              ? `Locking up & sleeping inside ${npc.homeLabel}! 🏪🌙`
+              : npc.sleepZone.startsWith('home')
+                ? `Going to ${npc.homeLabel} to sleep! 🏠🌙`
+                : greeting.bubble;
+            npc.rig.setSpeechBubble(customBubble);
             npc.rig.root.visible = true;
           });
         } else {
-          // Night -> Day: Everyone says "Good Morning!" and walks outside from NPC Apartments!
+          // Night -> Day: Everyone wakes up at their actual home or shop door!
           npcs.forEach((npc, idx) => {
-            const doorSpawn = getNpcDoorSpawn(idx);
+            const doorSpawn = getBuildingFrontSpawn(npc.sleepZone, idx);
             npc.x = doorSpawn.x;
             npc.z = doorSpawn.z;
             npc.yaw = 0;
@@ -2998,6 +3138,9 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       }
       for (const riderRig of vehicleRiderRigs) {
         riderRig.animate({ dt, elapsed, speed: 0, isJumping: false, isSitting: true, squashY: 1 });
+      }
+      for (const intRig of interiorNpcRigs) {
+        intRig.animate({ dt, elapsed, speed: 0, isJumping: false, isSitting: false, squashY: 1 });
       }
 
       // Gentle festive string light twinkle
@@ -3156,6 +3299,7 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     dispose: () => {
       for (const n of npcs) n.rig.dispose();
       for (const r of vehicleRiderRigs) r.dispose();
+      for (const r of interiorNpcRigs) r.dispose();
       disposeObject3D(plazaGroup);
       disposeObject3D(interiorGroup);
     },

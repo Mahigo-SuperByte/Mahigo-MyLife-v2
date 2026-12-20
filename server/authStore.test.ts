@@ -54,12 +54,26 @@ test('ServerAuthStore registers, rejects duplicate email, hashes passwords, auth
     assert.equal(updated?.worldCode, 'WLDmahigo-updated99');
     assert.equal(updated?.progress?.azureCoins, 500);
 
+    // Simulate server restart / reload by creating a fresh ServerAuthStore from same disk folder
+    const reloadedStore = new ServerAuthStore(tmpDir);
+    const persistedSessionUser = reloadedStore.getUserByToken(loggedIn.token);
+    assert.equal(persistedSessionUser?.uid, reg.user.uid);
+    assert.equal(persistedSessionUser?.worldCode, 'WLDmahigo-updated99');
+    assert.equal(persistedSessionUser?.progress?.azureCoins, 500);
+
+    const reloginAfterRestart = await reloadedStore.login({
+      email: '  Player@Mahigo.Test ',
+      password: 'strongpassword123',
+    });
+    assert.equal(reloginAfterRestart.user.uid, reg.user.uid);
+
     // Invalid token denied
-    assert.equal(store.getUserByToken('bogus-token-value-123456789'), null);
+    assert.equal(reloadedStore.getUserByToken('bogus-token-value-123456789'), null);
 
     // Revoking token signs out
-    store.revokeToken(loggedIn.token);
-    assert.equal(store.getUserByToken(loggedIn.token), null);
+    reloadedStore.revokeToken(reloginAfterRestart.token);
+    reloadedStore.revokeToken(loggedIn.token);
+    assert.equal(reloadedStore.getUserByToken(loggedIn.token), null);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

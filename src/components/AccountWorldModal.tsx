@@ -38,7 +38,14 @@ export const AccountWorldModal: React.FC<AccountWorldModalProps> = ({
   onJoinWorldCode,
   onClose,
 }) => {
-  const [providerTab, setProviderTab] = useState<'server' | 'firebase'>('server');
+  const [providerTab, setProviderTab] = useState<'server' | 'firebase'>(() => {
+    try {
+      const saved = localStorage.getItem('mahigo_auth_provider_pref');
+      return saved === 'firebase' ? 'firebase' : 'server';
+    } catch {
+      return 'server';
+    }
+  });
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -51,10 +58,21 @@ export const AccountWorldModal: React.FC<AccountWorldModalProps> = ({
 
   if (!open) return null;
 
+  const selectProviderTab = (tab: 'server' | 'firebase') => {
+    setProviderTab(tab);
+    setError(null);
+    try {
+      localStorage.setItem('mahigo_auth_provider_pref', tab);
+    } catch {
+      // ignore storage failure
+    }
+  };
+
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!email.trim() || password.length < 6) {
+    const cleanEmail = email.trim();
+    if (!cleanEmail || password.length < 6) {
       setError('Enter a valid email and a password of at least 6 characters.');
       return;
     }
@@ -62,15 +80,15 @@ export const AccountWorldModal: React.FC<AccountWorldModalProps> = ({
     try {
       if (providerTab === 'server') {
         if (mode === 'signup') {
-          await onSignUpServer(email, password, displayName || email.split('@')[0]);
+          await onSignUpServer(cleanEmail, password, displayName.trim() || cleanEmail.split('@')[0]);
         } else {
-          await onSignInServer(email, password);
+          await onSignInServer(cleanEmail, password);
         }
       } else {
         if (mode === 'signup') {
-          await onSignUpEmail(email, password, displayName || email.split('@')[0]);
+          await onSignUpEmail(cleanEmail, password, displayName.trim() || cleanEmail.split('@')[0]);
         } else {
-          await onSignInEmail(email, password);
+          await onSignInEmail(cleanEmail, password);
         }
       }
       switchAudio.playInteractChime();
@@ -175,10 +193,7 @@ export const AccountWorldModal: React.FC<AccountWorldModalProps> = ({
                 <button
                   type="button"
                   data-testid="auth-provider-server"
-                  onClick={() => {
-                    setProviderTab('server');
-                    setError(null);
-                  }}
+                  onClick={() => selectProviderTab('server')}
                   className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[11px] font-bold ${
                     providerTab === 'server' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600'
                   }`}
@@ -189,10 +204,7 @@ export const AccountWorldModal: React.FC<AccountWorldModalProps> = ({
                 <button
                   type="button"
                   data-testid="auth-provider-firebase"
-                  onClick={() => {
-                    setProviderTab('firebase');
-                    setError(null);
-                  }}
+                  onClick={() => selectProviderTab('firebase')}
                   className={`py-1.5 rounded-lg text-[11px] font-bold ${
                     providerTab === 'firebase' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-600'
                   }`}
@@ -256,6 +268,8 @@ export const AccountWorldModal: React.FC<AccountWorldModalProps> = ({
                 {mode === 'signup' && (
                   <input
                     type="text"
+                    name="displayName"
+                    autoComplete="nickname"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="Display Name (e.g. Mahir)"
@@ -264,6 +278,8 @@ export const AccountWorldModal: React.FC<AccountWorldModalProps> = ({
                 )}
                 <input
                   type="email"
+                  name="email"
+                  autoComplete="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -272,6 +288,8 @@ export const AccountWorldModal: React.FC<AccountWorldModalProps> = ({
                 />
                 <input
                   type="password"
+                  name="password"
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                   required
                   minLength={6}
                   value={password}

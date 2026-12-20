@@ -23,6 +23,7 @@ import {
   ASEAN_COUNTRIES,
   BUILDINGS,
   CARRIED_ITEMS,
+  FAMILY_HOME_ZONES,
   MAHIGO_INTERNATIONALS_COUNTRIES,
   NPCS,
   NPC_APARTMENT_DOOR,
@@ -48,7 +49,9 @@ import {
   getZoneCircleColliders,
   getZoneColliders,
   isBuildingClosedForSleep,
+  isEmployeeLivingInsideBuilding,
   isNpcSleepPhase,
+  pickNightResidenceForNpc,
   resolveMovement,
   resolveWorldClockState,
 } from './worldData';
@@ -789,13 +792,35 @@ test('all benches, BOTH chairs of every 2-chair cafe table, and bus stops are si
   assert.equal(busTarget?.vehicleId, 'bus-01');
 });
 
-test('NPCs live across both Family Homes and Apartments Capsule Hotel, and MyLife shader maps safely to switch GLB endpoint', () => {
+test('Employees live inside Selling/Buying Buildings except Star Cineplex, and Random People sleep in Family Homes at night', () => {
   const residences = NPCS.map((n) => getNpcResidenceInfo(n));
-  assert.ok(residences.some((r) => r.isFamilyHome), 'expected some NPCs living in Family Homes');
+  assert.ok(residences.some((r) => r.isFamilyHome), 'expected random people living in Family Homes');
   assert.ok(
     residences.some((r) => !r.isFamilyHome && r.homeZone === 'apartment_2a'),
-    'expected some NPCs living in NPC Apartments Capsule Hotel',
+    'expected Apartments Capsule Hotel residents (including Star Cineplex staff)',
   );
+
+  // Every assigned employee except Star Cineplex lives inside their own building
+  for (const npc of NPCS) {
+    const res = getNpcResidenceInfo(npc);
+    if (npc.buildingId && npc.buildingId !== 'cinema') {
+      assert.equal(isEmployeeLivingInsideBuilding(npc), true, `${npc.name} is building resident`);
+      assert.equal(res.isBuildingResident, true, `${npc.name} lives inside ${npc.buildingId}`);
+      assert.equal(res.homeZone, npc.buildingId);
+      const nightRes = pickNightResidenceForNpc(npc, () => 0.25);
+      assert.equal(nightRes.homeZone, npc.buildingId, `${npc.name} sleeps inside own building at night`);
+      assert.equal(nightRes.isBuildingResident, true);
+    } else if (npc.buildingId === 'cinema') {
+      assert.equal(isEmployeeLivingInsideBuilding(npc), false, 'Star Cineplex employee is excluded');
+      assert.equal(res.isBuildingResident, false, 'Star Cineplex has no employee living inside');
+    }
+  }
+
+  // Random non-building citizens can go to Family Homes at night to sleep
+  const randomCitizen = NPCS.find((n) => !n.buildingId)!;
+  const nightFamily = pickNightResidenceForNpc(randomCitizen, () => 0.15);
+  assert.equal(nightFamily.isFamilyHome, true);
+  assert.ok(FAMILY_HOME_ZONES.includes(nightFamily.homeZone));
 
   const mylifeUrl = buildMiiGlbUrl({
     storeData: MII_PRESETS[0].storeData,

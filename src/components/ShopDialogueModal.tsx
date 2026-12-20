@@ -97,13 +97,19 @@ export const ShopDialogueModal: React.FC<ShopDialogueModalProps> = ({
                 <div
                   data-testid="npc-residence-badge"
                   className={`mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
-                    res.isFamilyHome
-                      ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
-                      : 'bg-indigo-950/80 text-indigo-300 border-indigo-400/40'
+                    res.isBuildingResident
+                      ? 'bg-amber-950/80 text-amber-300 border-amber-400/40'
+                      : res.isFamilyHome
+                        ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
+                        : 'bg-indigo-950/80 text-indigo-300 border-indigo-400/40'
                   }`}
                 >
-                  <span>{res.isFamilyHome ? '🏠' : '🏢'}</span>
-                  <span>Lives in: {res.homeLabel}</span>
+                  <span>{res.isBuildingResident ? '🏪' : res.isFamilyHome ? '🏠' : '🏢'}</span>
+                  <span>
+                    {res.isBuildingResident
+                      ? `Lives inside: ${res.homeLabel}`
+                      : `Lives in: ${res.homeLabel}`}
+                  </span>
                 </div>
               );
             })()}

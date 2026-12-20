@@ -62,7 +62,6 @@ export interface PublicServerUser {
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const SECRET_PEPPER = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
 function deriveScrypt(password: string, saltHex: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -74,7 +73,11 @@ function deriveScrypt(password: string, saltHex: string): Promise<Buffer> {
 }
 
 function hashToken(token: string): string {
-  return crypto.createHmac('sha256', SECRET_PEPPER).update(token).digest('hex');
+  const secret = process.env.SESSION_SECRET;
+  if (secret) {
+    return crypto.createHmac('sha256', secret).update(token).digest('hex');
+  }
+  return crypto.createHash('sha256').update(token).digest('hex');
 }
 
 function normalizeEmail(raw: string): string {
@@ -210,13 +213,23 @@ export class ServerAuthStore {
   }
 
   private persist(): void {
+    const serialized = JSON.stringify(this.data, null, 2);
     try {
       fs.mkdirSync(this.dataDir, { recursive: true });
       const tmpPath = `${this.filePath}.tmp`;
-      fs.writeFileSync(tmpPath, JSON.stringify(this.data, null, 2), 'utf8');
-      fs.renameSync(tmpPath, this.filePath);
-    } catch {
-      // Keep running in memory if disk is read-only
+      fs.writeFileSync(tmpPath, serialized, 'utf8');
+      try {
+        fs.renameSync(tmpPath, this.filePath);
+      } catch {
+        fs.writeFileSync(this.filePath, serialized, 'utf8');
+        try {
+          if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+        } catch {
+          // ignore cleanup failure
+        }
+      }
+    } catch (err) {
+      console.error('ServerAuthStore persist failed:', err);
     }
   }
 
