@@ -6,7 +6,7 @@ import {
   getBaseExpressionIndex,
   getExpressionInfo,
 } from '../game/expressions';
-import { base64ToUint8, buildMiiGlbUrl } from '../game/miiUtils';
+import { base64ToUint8, buildMiiGlbUrl, MII_PRESETS, pickRandomNetworkMii } from '../game/miiUtils';
 import type { MiiShaderType } from '../game/types';
 
 export interface MiiHeadLoadOptions {
@@ -461,6 +461,21 @@ export function createProceduralFallbackHead(): LoadedMiiHeadInstance {
         ctx.stroke();
         return;
       }
+      if (idx === 34) {
+        // Dizzy (Spiral swirl eyes — never blank or faceless!)
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        for (let a = 0; a < Math.PI * 3.2; a += 0.16) {
+          const r = 2.4 + a * 2.6;
+          const sx = cx + Math.cos(a) * r;
+          const sy = 116 + Math.sin(a) * r;
+          if (a === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+        return;
+      }
       if (idx === 27) {
         // Stunned (Tiny dot eye)
         ctx.fillStyle = '#1e293b';
@@ -469,8 +484,8 @@ export function createProceduralFallbackHead(): LoadedMiiHeadInstance {
         ctx.fill();
         return;
       }
-      if (idx === 26) {
-        // Blank (No eyes)
+      if (idx === 26 || idx === 38 || idx === 45) {
+        // Blank / Faceless (No eyes)
         return;
       }
       if (closed) {
@@ -572,6 +587,13 @@ export function createProceduralFallbackHead(): LoadedMiiHeadInstance {
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(138, 178, 10, 0, Math.PI);
+      ctx.stroke();
+    } else if (idx === 34) {
+      // Dizzy (Wavy wobbly stunned mouth)
+      ctx.beginPath();
+      ctx.moveTo(104, 185);
+      ctx.bezierCurveTo(114, 177, 122, 193, 128, 185);
+      ctx.bezierCurveTo(134, 177, 142, 193, 152, 185);
       ctx.stroke();
     } else if (idx === 27) {
       // Stunned (tiny 'o' mouth)
@@ -768,7 +790,36 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
   };
 
   try {
-    const baseScene = prepareVariant(await fetchMiiGlbWithFallback(opts, 0));
+    let resolvedOpts = opts;
+    let baseScene: THREE.Group;
+    try {
+      baseScene = prepareVariant(await fetchMiiGlbWithFallback(resolvedOpts, 0));
+    } catch {
+      // No procedural fallback Mii: retry with a real random NNID / Pretendo Network ID Mii!
+      const candidatePool = [
+        pickRandomNetworkMii('any'),
+        ...MII_PRESETS.map((p) => ({
+          id: p.id,
+          network: (p.sourceLabel.toLowerCase().includes('pretendo') ? 'pnid' : 'nnid') as 'nnid' | 'pnid',
+          miiName: p.miiName,
+          storeData: p.storeData,
+        })),
+      ];
+      let loaded: THREE.Group | null = null;
+      for (const cand of candidatePool.slice(0, 4)) {
+        try {
+          resolvedOpts = { ...opts, storeData: cand.storeData };
+          loaded = prepareVariant(await fetchMiiGlbWithFallback(resolvedOpts, 0));
+          break;
+        } catch {
+          // continue trying next real NNID/PNID Mii
+        }
+      }
+      if (!loaded) {
+        throw new Error('All real NNID/PNID Mii GLB requests failed');
+      }
+      baseScene = loaded;
+    }
     if (disposed) {
       disposeObject3D(baseScene);
       throw new Error('Disposed before load completed');
@@ -783,7 +834,7 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
       if (disposed || variantCache.has(safe) || pendingFetches.has(safe)) {
         return pendingFetches.get(safe);
       }
-      const p = fetchMiiGlbWithFallback(opts, safe)
+      const p = fetchMiiGlbWithFallback(resolvedOpts, safe)
         .then((sceneGroup) => {
           if (disposed) {
             disposeObject3D(sceneGroup);

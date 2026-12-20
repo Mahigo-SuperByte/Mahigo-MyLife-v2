@@ -123,7 +123,7 @@ const EN_STRINGS: UiStrings = {
   expressions: 'Expressions (0–45)',
   emote: 'Emote [F]',
   buildings: 'Buildings & Shops',
-  travel: 'SAARC Travel',
+  travel: 'SAARC & ASEAN',
   chatCloud: 'Chat & Cloud',
   drop: 'Drop',
   resume: 'Resume World',

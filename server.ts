@@ -21,7 +21,9 @@ interface CloudPlayerRecord {
   shirtColor: string;
   pantsColor: string;
   outfitId: string;
+  outfitStyle?: string;
   accessoryId: string;
+  carriedItemId?: string;
   x: number;
   y: number;
   z: number;
@@ -399,6 +401,60 @@ async function startServer() {
     }
   });
 
+  // Random real NNID / Pretendo Network ID Mii endpoint (no fake fallback)
+  const RANDOM_NETWORK_MIIS: Array<{ id: string; network: 'nnid' | 'pnid'; miiName: string }> = [
+    { id: 'mahir7532', network: 'pnid', miiName: 'Mahir' },
+    { id: 'Pretendo', network: 'pnid', miiName: 'Pretendo' },
+    { id: 'JasmineChlora', network: 'nnid', miiName: 'Jasmine' },
+    { id: 'ArianKordi', network: 'nnid', miiName: 'Arian' },
+    { id: 'Mario', network: 'nnid', miiName: 'Mario' },
+    { id: 'Luigi', network: 'nnid', miiName: 'Luigi' },
+    { id: 'SatoruIwata', network: 'nnid', miiName: 'Iwata' },
+    { id: 'Reggie', network: 'nnid', miiName: 'Reggie' },
+    { id: 'Miyamoto', network: 'nnid', miiName: 'Miyamoto' },
+    { id: 'Akira', network: 'nnid', miiName: 'Akira' },
+    { id: 'Yuki', network: 'nnid', miiName: 'Yuki' },
+    { id: 'Sakura', network: 'nnid', miiName: 'Sakura' },
+  ];
+
+  app.get('/api/mii/random', async (req, res) => {
+    const netParam = String(req.query.network || 'any').toLowerCase();
+    const pool =
+      netParam === 'nnid' || netParam === 'pnid'
+        ? RANDOM_NETWORK_MIIS.filter((m) => m.network === netParam)
+        : RANDOM_NETWORK_MIIS;
+    const picked = pool[Math.floor(Math.random() * pool.length)] || RANDOM_NETWORK_MIIS[0];
+    const url =
+      picked.network === 'pnid'
+        ? `${ARIAN_BASE}/mii_data/${encodeURIComponent(picked.id)}?api_id=1`
+        : `${ARIAN_BASE}/mii_data/${encodeURIComponent(picked.id)}`;
+    try {
+      const upstream = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!upstream.ok) {
+        res.status(upstream.status).json({ error: `Upstream lookup returned ${upstream.status}` });
+        return;
+      }
+      const data = (await upstream.json()) as { data?: string };
+      if (!data?.data) {
+        res.status(502).json({ error: 'Upstream returned empty Mii StoreData' });
+        return;
+      }
+      res.json({
+        id: picked.id,
+        network: picked.network,
+        miiName: picked.miiName,
+        storeData: data.data,
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to fetch random network Mii',
+      });
+    }
+  });
+
   // Mii 3D GLB Proxy with in-memory LRU cache
   app.get('/api/mii/glb', async (req, res) => {
     const data = String(req.query.data || '');
@@ -482,7 +538,9 @@ async function startServer() {
       shirtColor: String(body.shirtColor || existing?.shirtColor || '#0ea5e9').slice(0, 12),
       pantsColor: String(body.pantsColor || existing?.pantsColor || '#1e293b').slice(0, 12),
       outfitId: String(body.outfitId || existing?.outfitId || 'default').slice(0, 40),
+      outfitStyle: body.outfitStyle ? String(body.outfitStyle).slice(0, 32) : existing?.outfitStyle,
       accessoryId: String(body.accessoryId || existing?.accessoryId || 'none').slice(0, 40),
+      carriedItemId: body.carriedItemId ? String(body.carriedItemId).slice(0, 40) : existing?.carriedItemId,
       x: Number.isFinite(body.x) ? Number(body.x) : existing?.x ?? 0,
       y: Number.isFinite(body.y) ? Number(body.y) : existing?.y ?? 0,
       z: Number.isFinite(body.z) ? Number(body.z) : existing?.z ?? 14,
@@ -582,7 +640,9 @@ async function startServer() {
         target.isJumping = Boolean(msg.isJumping);
         if (typeof msg.shirtColor === 'string') target.shirtColor = msg.shirtColor.slice(0, 12);
         if (typeof msg.pantsColor === 'string') target.pantsColor = msg.pantsColor.slice(0, 12);
+        if (typeof msg.outfitStyle === 'string') target.outfitStyle = msg.outfitStyle.slice(0, 32);
         if (typeof msg.accessoryId === 'string') target.accessoryId = msg.accessoryId.slice(0, 40);
+        if (typeof msg.carriedItemId === 'string') target.carriedItemId = msg.carriedItemId.slice(0, 40);
         if (typeof msg.miiStoreData === 'string') target.miiStoreData = msg.miiStoreData.slice(0, 512);
         if (typeof msg.miiName === 'string') target.miiName = msg.miiName.slice(0, 32);
         if (typeof msg.displayName === 'string') target.displayName = msg.displayName.slice(0, 40);
@@ -591,6 +651,10 @@ async function startServer() {
         target.online = true;
         target.updatedAt = Date.now();
         broadcast({ type: 'player:state', player: target }, ws);
+      } else if (type === 'pvp:hit' && msg.hit && typeof msg.hit === 'object') {
+        broadcast({ type: 'pvp:hit', hit: msg.hit }, ws);
+      } else if (type === 'pvp:attack' && msg.attack && typeof msg.attack === 'object') {
+        broadcast({ type: 'pvp:attack', attack: msg.attack }, ws);
       } else if (type === 'chat' && msg.message && typeof msg.message === 'object') {
         const m = msg.message as Partial<CloudChatRecord>;
         const text = String(m.text || '').trim().slice(0, 240);

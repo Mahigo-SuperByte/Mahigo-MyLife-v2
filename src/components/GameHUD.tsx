@@ -19,6 +19,7 @@ import {
   Settings,
   ArrowDownToLine,
   Clock,
+  Film,
 } from 'lucide-react';
 import { getUiStrings } from '../game/i18n';
 import type {
@@ -77,6 +78,7 @@ interface GameHUDProps {
   onUseCarriedItem: () => void;
   onCycleCarriedItem: () => void;
   onDropCarriedItem: () => void;
+  onOpenCinema: () => void;
   onPause: () => void;
 }
 
@@ -115,6 +117,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onUseCarriedItem,
   onCycleCarriedItem,
   onDropCarriedItem,
+  onOpenCinema,
   onPause,
 }) => {
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -136,42 +139,53 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-4">
-      {/* Top Perimeter Row */}
-      <div className="flex items-start justify-between gap-2.5">
+      {/* Top Perimeter Row — strictly fits viewport so Pause is NEVER pushed out */}
+      <div className="w-full max-w-full flex items-start justify-between gap-2 flex-nowrap overflow-hidden">
         {/* Top-Left Identity & Azure Coins */}
-        <div className="pointer-events-auto bg-slate-950/85 text-white px-3.5 py-2 rounded-2xl border border-white/15 shadow-lg flex items-center gap-3 shrink-0">
+        <div className="pointer-events-auto bg-slate-950/85 text-white px-2.5 sm:px-3 py-1.5 rounded-2xl border border-white/15 shadow-lg flex items-center gap-2 sm:gap-2.5 min-w-0 shrink">
           <button
             type="button"
-            title="Travel between SAARC & World Countries"
+            title="Travel across Mahigo Internationals (SAARC & ASEAN) & World"
             onClick={() => {
               switchAudio.playUiClick();
               onOpenTravel();
             }}
-            className="flex items-center gap-1.5 px-2 py-1 -ml-1 rounded-lg bg-sky-900/60 hover:bg-sky-800 text-sky-200 text-xs font-semibold border border-sky-400/30 transition-transform active:scale-95 whitespace-nowrap"
+            className="flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-lg bg-sky-900/60 hover:bg-sky-800 text-sky-200 text-xs font-semibold border border-sky-400/30 transition-transform active:scale-95 whitespace-nowrap shrink-0"
           >
-            <span className="text-base">{countryMeta.flag}</span>
-            <span className="hidden sm:inline">{avatar.country}</span>
-            <Plane className="w-3 h-3 text-sky-300 ml-0.5" />
+            <span className="text-base leading-none">{countryMeta.flag}</span>
+            <span className="hidden xl:inline">{avatar.country}</span>
+            <Plane className="w-3 h-3 text-sky-300" />
           </button>
 
-          <div className="min-w-0">
+          {/* FIXED WIDTH identity box + smooth right fade-out mask (NO truncate ellipsis!) */}
+          <div
+            data-testid="hud-identity-box"
+            className="w-[128px] sm:w-[152px] shrink-0 overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,black_66%,transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,black_66%,transparent_100%)]"
+            title={`${avatar.miiName} · #${activeExpression} ${getExpressionName(activeExpression)}`}
+          >
             <div className="text-[11px] font-semibold text-sky-300 leading-tight whitespace-nowrap">
               {zoneTitle}
             </div>
-            <div className="font-display text-sm font-bold leading-tight whitespace-nowrap truncate max-w-[165px]">
+            <div
+              data-testid="hud-identity-expression"
+              className="font-display text-sm font-bold leading-tight whitespace-nowrap"
+            >
               {avatar.miiName} · #{activeExpression} {getExpressionName(activeExpression)}
             </div>
           </div>
 
-          <div className="h-7 w-px bg-white/15 shrink-0" />
-          <div className="flex items-center gap-1.5 font-mono-num text-base font-bold text-sky-300 shrink-0">
-            <Coins className="w-4 h-4 text-amber-400" />
+          <div
+            className="flex items-center gap-1 font-mono-num text-sm sm:text-base font-bold text-sky-300 shrink-0 whitespace-nowrap"
+            title="Mahigo Azure Coins (MhAC / Mahir Azure Coins)"
+          >
+            <Coins className="w-4 h-4 text-amber-400 shrink-0" />
             <span data-testid="azure-coins-value">{Math.round(progress.azureCoins)}</span>
+            <span className="text-[11px] sm:text-xs text-amber-300 font-extrabold tracking-wide">MhAC</span>
           </div>
         </div>
 
         {/* Top-Right Camera POV, Day/Night Cycle, OST & Controls */}
-        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+        <div className="pointer-events-auto flex flex-nowrap items-center justify-end gap-1 sm:gap-1.5 shrink-0 min-w-0">
           {/* World Time Display & EWC Phase Cycler */}
           <button
             type="button"
@@ -181,13 +195,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               switchAudio.playUiClick();
               onCycleDayPhase();
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 text-white text-xs font-semibold border border-white/15 shadow-lg whitespace-nowrap transition-transform active:scale-95"
+            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-slate-950/85 hover:bg-slate-900 text-white text-xs font-semibold border border-white/15 shadow-lg whitespace-nowrap shrink-0 transition-transform active:scale-95"
           >
-            <span className="text-sm">{dayProfile.icon}</span>
-            <span className="hidden sm:inline font-bold">{dayProfile.label}</span>
+            <span className="text-sm leading-none">{dayProfile.icon}</span>
+            <span className="hidden xl:inline font-bold">{dayProfile.label}</span>
             <span className="text-[11px] text-sky-300 font-mono-num">{dayCycle.timeLabel}</span>
             <span
-              className={`text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded border ${
+              className={`hidden sm:inline text-[10px] uppercase font-bold tracking-wider px-1 py-0.5 rounded border ${
                 dayCycle.clockMode === 'utc'
                   ? 'text-emerald-400 bg-emerald-950/80 border-emerald-500/30'
                   : 'text-amber-300 bg-amber-950/80 border-amber-500/30'
@@ -212,14 +226,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               switchAudio.playUiClick();
               onToggleTimeSyncClock();
             }}
-            className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold border shadow-lg whitespace-nowrap transition-colors active:scale-95 ${
+            className={`hidden md:inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs font-bold border shadow-lg whitespace-nowrap shrink-0 transition-colors active:scale-95 ${
               timeSyncClock
                 ? 'bg-emerald-700/90 hover:bg-emerald-600 text-white border-emerald-400/40'
                 : 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-200'
             }`}
           >
-            <Clock className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Time Sync:</span>
+            <Clock className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden xl:inline">Sync:</span>
             <span>{timeSyncClock ? (dayCycle.utcOffsetLabel ?? 'UTC') : 'EWC'}</span>
           </button>
 
@@ -230,30 +244,33 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               switchAudio.playUiClick();
               onTogglePov();
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 text-white text-xs font-semibold border border-white/15 shadow-lg whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-slate-950/85 hover:bg-slate-900 text-white text-xs font-semibold border border-white/15 shadow-lg whitespace-nowrap shrink-0"
           >
-            <Camera className="w-4 h-4 text-sky-400" />
-            <span>{pov.toUpperCase()} POV [V]</span>
+            <Camera className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <span>{pov.toUpperCase()}</span>
+            <span className="hidden lg:inline">POV [V]</span>
           </button>
 
           <button
             type="button"
+            title={pointerLocked ? 'Cursor Locked (Esc)' : 'Lock Cursor'}
+            aria-label={pointerLocked ? 'Cursor Locked (Esc)' : 'Lock Cursor'}
             onClick={() => {
               switchAudio.playUiClick();
               onLockCursor();
             }}
-            className={`hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border shadow-lg whitespace-nowrap ${
+            className={`hidden lg:inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs font-semibold border shadow-lg whitespace-nowrap shrink-0 ${
               pointerLocked
                 ? 'bg-emerald-600 border-emerald-400 text-white'
                 : 'bg-slate-950/85 hover:bg-slate-900 border-white/15 text-white'
             }`}
           >
-            <Crosshair className="w-4 h-4 text-sky-400" />
-            <span>{pointerLocked ? 'Cursor Locked (Esc)' : 'Lock Cursor'}</span>
+            <Crosshair className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <span className="hidden xl:inline">{pointerLocked ? 'Locked (Esc)' : 'Lock'}</span>
           </button>
 
-          <div className="hidden sm:flex items-center gap-1.5 bg-slate-950/85 text-white px-2.5 py-1.5 rounded-xl border border-white/15 shadow-lg">
-            <Music className="w-3.5 h-3.5 text-sky-400" />
+          <div className="hidden lg:flex items-center gap-1 bg-slate-950/85 text-white px-2 py-1.5 rounded-xl border border-white/15 shadow-lg shrink-0">
+            <Music className="w-3.5 h-3.5 text-sky-400 shrink-0" />
             <select
               aria-label="Select Background OST Track"
               value={ostTrack}
@@ -261,7 +278,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 switchAudio.playUiClick();
                 onSelectTrack(e.target.value as OstTrackId);
               }}
-              className="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer"
+              className="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer w-[92px] xl:w-[126px]"
             >
               {OST_TRACKS.map((t) => (
                 <option key={t.id} value={t.id} className="bg-slate-900 text-white">
@@ -270,7 +287,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               ))}
             </select>
             {musicSynced && (
-              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-300 bg-sky-950/90 px-1.5 py-0.5 rounded border border-sky-400/30">
+              <span className="hidden 2xl:inline text-[10px] font-bold uppercase tracking-wider text-sky-300 bg-sky-950/90 px-1 py-0.5 rounded border border-sky-400/30">
                 Sync
               </span>
             )}
@@ -280,7 +297,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             type="button"
             aria-label={muted ? 'Unmute Audio' : 'Mute Audio'}
             onClick={onToggleMute}
-            className="p-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 text-white border border-white/15 shadow-lg"
+            className="p-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 text-white border border-white/15 shadow-lg shrink-0"
           >
             {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-sky-400" />}
           </button>
@@ -293,19 +310,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               switchAudio.playUiClick();
               onOpenSettings();
             }}
-            className="p-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 text-white border border-white/15 shadow-lg"
+            className="p-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 text-white border border-white/15 shadow-lg shrink-0"
           >
             <Settings className="w-4 h-4 text-sky-300" />
           </button>
 
           <button
             type="button"
+            data-testid="hud-pause-btn"
             aria-label="Pause Menu"
+            title="Pause Menu"
             onClick={() => {
               switchAudio.playUiClick();
               onPause();
             }}
-            className="p-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 text-white border border-white/15 shadow-lg"
+            className="p-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 text-white border border-white/15 shadow-lg shrink-0"
           >
             <Pause className="w-4 h-4" />
           </button>
@@ -331,6 +350,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
         )}
 
+        {zone === 'cinema' && (
+          <button
+            type="button"
+            data-testid="open-cinema-btn"
+            onClick={() => {
+              switchAudio.playUiClick();
+              onOpenCinema();
+            }}
+            className="pointer-events-auto inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-display font-bold text-sm shadow-xl border border-rose-300/60 transition-transform active:scale-95"
+          >
+            <Film className="w-4 h-4" />
+            <span>Open Star Cineplex Screen & Snacks</span>
+          </button>
+        )}
+
         {interactTarget && (
           <button
             type="button"
@@ -339,7 +373,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             className={`pointer-events-auto px-5 py-2.5 rounded-xl font-display font-bold text-sm shadow-xl border-2 transition-transform active:scale-95 ${
               interactTarget.type === 'building_closed'
                 ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-slate-900'
-                : 'bg-sky-500 hover:bg-sky-400 text-slate-950 border-white'
+                : interactTarget.type === 'watch_cinema'
+                  ? 'bg-rose-500 hover:bg-rose-400 text-white border-white'
+                  : 'bg-sky-500 hover:bg-sky-400 text-slate-950 border-white'
             }`}
           >
             {interactTarget.type === 'building_closed' ? '🔒 ' : '[E] '}

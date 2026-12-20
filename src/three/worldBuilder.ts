@@ -65,6 +65,7 @@ export interface BuiltWorldResult {
   setWorldDayPhase: (phase: DayCyclePhase) => void;
   setWorldCountry: (country: string) => void;
   animateWorld: (elapsed: number, dt: number) => void;
+  getSwingSeatTransform: (index?: number) => { x: number; y: number; z: number; angle: number };
   dispose: () => void;
 }
 
@@ -132,6 +133,7 @@ function buildMultiPartBuilding(def: BuildingDefinition): {
     book_bazaar: 0xecfeff,
     mishti_ghar: 0xfef9c3,
     bakery: 0xfffbeb,
+    cinema: 0x1e1b4b,
   };
   const roofColors: Record<string, number> = {
     home: 0xd97706,
@@ -158,6 +160,7 @@ function buildMultiPartBuilding(def: BuildingDefinition): {
     book_bazaar: 0x0f766e,
     mishti_ghar: 0xd97706,
     bakery: 0xb45309,
+    cinema: 0xe11d48,
   };
 
   // 1. Stone foundation plinth
@@ -502,6 +505,82 @@ function buildMultiPartBuilding(def: BuildingDefinition): {
     const kettle = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.55, 10), createToonMaterial(0xe2e8f0));
     kettle.position.set(0.8, 1.6, d / 2 + 0.6);
     group.add(awning, kettle);
+  } else if (def.id === 'cinema') {
+    // Star Cineplex grand marquee canopy, glowing chase bulbs, poster lightboxes, star crown & velvet red carpet!
+    const marquee = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.8, 0.85, 2.5),
+      createToonMaterial(0xbe123c, { emissive: 0x9f1239, emissiveIntensity: 0.35 }),
+    );
+    marquee.position.set(0, 3.65, d / 2 + 1.1);
+    const marqueeTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 1.0, 0.2, 2.7),
+      createToonMaterial(0xfbbf24, { emissive: 0xf59e0b, emissiveIntensity: 0.55 }),
+    );
+    marqueeTrim.position.set(0, 4.12, d / 2 + 1.1);
+    group.add(marquee, marqueeTrim);
+
+    // Marquee chase light bulbs
+    const bulbMat = createToonMaterial(0xfef08a, { emissive: 0xfacc15, emissiveIntensity: 1.2 });
+    for (let bx = -w / 2 + 0.4; bx <= w / 2 - 0.4; bx += 1.4) {
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), bulbMat);
+      bulb.position.set(bx, 3.22, d / 2 + 2.28);
+      group.add(bulb);
+    }
+
+    // Dual glowing movie poster lightboxes flanking the entrance
+    const posterColors = [0x0ea5e9, 0xf97316];
+    for (let s = 0; s < 2; s++) {
+      const px = s === 0 ? -3.4 : 3.4;
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(2.0, 2.6, 0.2),
+        createToonMaterial(0xfbbf24),
+      );
+      frame.position.set(px, 1.9, d / 2 + 0.14);
+      const poster = new THREE.Mesh(
+        new THREE.BoxGeometry(1.7, 2.25, 0.24),
+        createToonMaterial(posterColors[s], { emissive: posterColors[s], emissiveIntensity: 0.35 }),
+      );
+      poster.position.set(px, 1.9, d / 2 + 0.16);
+      group.add(frame, poster);
+    }
+
+    // Roof crown star emblem
+    const starCrown = new THREE.Mesh(
+      new THREE.OctahedronGeometry(1.05, 0),
+      createToonMaterial(0xfbbf24, { emissive: 0xf59e0b, emissiveIntensity: 0.8 }),
+    );
+    starCrown.position.set(0, h + 1.9, d / 4);
+    const starPedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.35, 0.65, 1.1, 8),
+      createToonMaterial(0xe11d48),
+    );
+    starPedestal.position.set(0, h + 0.75, d / 4);
+    group.add(starCrown, starPedestal);
+
+    // Red velvet entrance carpet & brass stanchion posts
+    const carpet = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 0.06, 2.9),
+      createToonMaterial(0xbe123c),
+    );
+    carpet.position.set(0, 0.04, d / 2 + 1.45);
+    carpet.receiveShadow = true;
+    group.add(carpet);
+    for (const side of [-1.45, 1.45]) {
+      for (const rz of [d / 2 + 0.8, d / 2 + 2.5]) {
+        const post = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.06, 0.08, 0.95, 8),
+          createToonMaterial(0xfbbf24),
+        );
+        post.position.set(side, 0.48, rz);
+        group.add(post);
+      }
+      const rope = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.08, 1.7),
+        createToonMaterial(0xe11d48),
+      );
+      rope.position.set(side, 0.78, d / 2 + 1.65);
+      group.add(rope);
+    }
   }
 
   // 7. Crisp CanvasTexture Signboard
@@ -952,6 +1031,7 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     }
   }
   const swingPivots: THREE.Group[] = [];
+  const swingSeats: THREE.Mesh[] = [];
   for (let i = 0; i < 2; i++) {
     const pivot = new THREE.Group();
     pivot.position.set(3.2 + i * 2.0, 3.15, 3.8);
@@ -964,6 +1044,7 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     pivot.add(rL, rR, seat);
     pgGroup.add(pivot);
     swingPivots.push(pivot);
+    swingSeats.push(seat);
   }
 
   // Animated Seesaw
@@ -1822,55 +1903,159 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
           title: 'COMMUNITY BAKERY',
           sub: 'Fresh Playground Treats',
         },
+        cinema: {
+          counter: 0xbe123c,
+          wall: 0x0f172a,
+          shelf: 0x1e1b4b,
+          accent: 0xe11d48,
+          title: 'STAR CINEPLEX',
+          sub: 'YouTube Screen & Snacks',
+        },
       };
-      const st = themeMap[zone] ?? {
-        counter: 0x0284c7,
-        wall: 0xf1f5f9,
-        shelf: 0xe2e8f0,
-        accent: 0x0284c7,
-        title: zone.toUpperCase(),
-        sub: 'Mahigo Plaza Store',
-      };
-      wallMat.color.setHex(st.wall);
-
-      const counter = new THREE.Mesh(
-        new THREE.BoxGeometry(4.8, 1.1, 1.3),
-        createToonMaterial(st.counter),
-      );
-      counter.position.set(0, 0.55, -3.5);
-      interiorGroup.add(counter);
-
-      // Branded back wall sign inside the building
-      const backSignTex = makeSignTexture(st.title, st.sub, '#0f172a', `#${st.accent.toString(16).padStart(6, '0')}`);
-      const backSign = new THREE.Mesh(
-        new THREE.PlaneGeometry(5.6, 1.5),
-        new THREE.MeshBasicMaterial({ map: backSignTex }),
-      );
-      backSign.position.set(0, 4.1, -6.72);
-      interiorGroup.add(backSign);
-
-      for (let i = -2; i <= 2; i += 2) {
-        const shelf = new THREE.Mesh(
-          new THREE.BoxGeometry(1.5, 2.4, 0.7),
-          createToonMaterial(st.shelf),
+      if (zone === 'cinema') {
+        // Custom Star Cineplex Auditorium Interior: dark theater, giant glowing screen, velvet seats, glowing aisles, popcorn/Fanta/chicken pop stand!
+        wallMat.color.setHex(0x0f172a);
+        const carpetFloor = new THREE.Mesh(
+          new THREE.BoxGeometry(13.6, 0.06, 13.6),
+          createToonMaterial(0x1e1b4b),
         );
-        shelf.position.set(i * 2.1, 1.2, -5.8);
-        interiorGroup.add(shelf);
-      }
+        carpetFloor.position.set(0, 0.03, 0);
+        carpetFloor.receiveShadow = true;
+        interiorGroup.add(carpetFloor);
 
-      // Colorful merchandise cubes / decor props on shelves
-      for (let i = -2; i <= 2; i += 2) {
-        const prop = new THREE.Mesh(
-          new THREE.BoxGeometry(0.65, 0.55, 0.45),
-          createToonMaterial(st.accent, { emissive: st.accent, emissiveIntensity: 0.12 }),
+        // Giant cinema screen + illuminated frame on back wall (-Z)
+        const screenFrame = new THREE.Mesh(
+          new THREE.BoxGeometry(9.6, 4.6, 0.28),
+          createToonMaterial(0x020617),
         );
-        prop.position.set(i * 2.1, 2.7, -5.8);
-        interiorGroup.add(prop);
-      }
+        screenFrame.position.set(0, 3.2, -6.58);
+        const screenGlowTex = makeSignTexture(
+          '★ STAR CINEPLEX ★',
+          'Press [E] · Watch & Snacks',
+          '#0c0a2a',
+          '#fb7185',
+        );
+        const bigScreen = new THREE.Mesh(
+          new THREE.PlaneGeometry(9.0, 4.1),
+          new THREE.MeshBasicMaterial({ map: screenGlowTex }),
+        );
+        bigScreen.position.set(0, 3.2, -6.42);
+        interiorGroup.add(screenFrame, bigScreen);
 
-      roomLampLight = new THREE.PointLight(0xffffff, 2.4, 16);
-      roomLampLight.position.set(0, 4.8, 0);
-      interiorGroup.add(roomLampLight);
+        // Soft stage platform under screen
+        const stage = new THREE.Mesh(
+          new THREE.BoxGeometry(10.6, 0.35, 1.5),
+          createToonMaterial(0x4c0519),
+        );
+        stage.position.set(0, 0.175, -5.85);
+        interiorGroup.add(stage);
+
+        // Red velvet theater seating rows with glowing LED aisle strips
+        const seatMat = createToonMaterial(0xbe123c);
+        const armMat = createToonMaterial(0x1e293b);
+        const rowsZ = [-2.2, -0.5, 1.2];
+        rowsZ.forEach((rz, rIdx) => {
+          const riserY = rIdx * 0.18;
+          for (const col of [-2.4, -1.2, 1.2, 2.4, 3.6]) {
+            const seatBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.42, 0.78), seatMat);
+            seatBase.position.set(col, 0.28 + riserY, rz);
+            const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.92, 0.18), seatMat);
+            seatBack.position.set(col, 0.72 + riserY, rz + 0.32);
+            const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.32, 0.72), armMat);
+            arm.position.set(col - 0.48, 0.52 + riserY, rz);
+            interiorGroup.add(seatBase, seatBack, arm);
+          }
+        });
+
+        // Glowing golden aisle walkway strips leading toward screen
+        const aisleStripMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+        for (const ax of [-0.45, 0.45]) {
+          const strip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 8.2), aisleStripMat);
+          strip.position.set(ax, 0.06, -0.6);
+          interiorGroup.add(strip);
+        }
+
+        // Concession stand on the left (-X) stocked with popcorn, chicken pop & Fanta!
+        const snackCounter = new THREE.Mesh(
+          new THREE.BoxGeometry(3.2, 1.05, 1.1),
+          createToonMaterial(0xe11d48),
+        );
+        snackCounter.position.set(-4.6, 0.52, -1.6);
+        snackCounter.rotation.y = Math.PI / 2;
+        const snackSignTex = makeSignTexture('SNACK BAR', 'Popcorn · Chicken Pop · Fanta', '#0f172a', '#fbbf24');
+        const snackSign = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.9, 0.85),
+          new THREE.MeshBasicMaterial({ map: snackSignTex }),
+        );
+        snackSign.position.set(-5.9, 2.35, -1.6);
+        snackSign.rotation.y = Math.PI / 2;
+        // Display props on counter
+        const popProp = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.13, 0.32, 10), createToonMaterial(0xfef08a));
+        popProp.position.set(-4.55, 1.2, -2.3);
+        const fantaProp = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.34, 10), createToonMaterial(0xf97316));
+        fantaProp.position.set(-4.55, 1.21, -1.6);
+        const chickenProp = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.12, 0.3, 10), createToonMaterial(0xd97706));
+        chickenProp.position.set(-4.55, 1.19, -0.9);
+        interiorGroup.add(snackCounter, snackSign, popProp, fantaProp, chickenProp);
+
+        // Warm cinematic lighting (screen glow + cozy wall sconces)
+        const screenLight = new THREE.PointLight(0x38bdf8, 2.6, 15);
+        screenLight.position.set(0, 3.3, -4.8);
+        roomLampLight = new THREE.PointLight(0xfde68a, 1.9, 16);
+        roomLampLight.position.set(0, 4.9, 1.5);
+        const snackLight = new THREE.PointLight(0xfbbf24, 1.8, 9);
+        snackLight.position.set(-4.2, 3.0, -1.6);
+        interiorGroup.add(screenLight, roomLampLight, snackLight);
+      } else {
+        const st = themeMap[zone] ?? {
+          counter: 0x0284c7,
+          wall: 0xf1f5f9,
+          shelf: 0xe2e8f0,
+          accent: 0x0284c7,
+          title: zone.toUpperCase(),
+          sub: 'Mahigo Plaza Store',
+        };
+        wallMat.color.setHex(st.wall);
+
+        const counter = new THREE.Mesh(
+          new THREE.BoxGeometry(4.8, 1.1, 1.3),
+          createToonMaterial(st.counter),
+        );
+        counter.position.set(0, 0.55, -3.5);
+        interiorGroup.add(counter);
+
+        // Branded back wall sign inside the building
+        const backSignTex = makeSignTexture(st.title, st.sub, '#0f172a', `#${st.accent.toString(16).padStart(6, '0')}`);
+        const backSign = new THREE.Mesh(
+          new THREE.PlaneGeometry(5.6, 1.5),
+          new THREE.MeshBasicMaterial({ map: backSignTex }),
+        );
+        backSign.position.set(0, 4.1, -6.72);
+        interiorGroup.add(backSign);
+
+        for (let i = -2; i <= 2; i += 2) {
+          const shelf = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 2.4, 0.7),
+            createToonMaterial(st.shelf),
+          );
+          shelf.position.set(i * 2.1, 1.2, -5.8);
+          interiorGroup.add(shelf);
+        }
+
+        // Colorful merchandise cubes / decor props on shelves
+        for (let i = -2; i <= 2; i += 2) {
+          const prop = new THREE.Mesh(
+            new THREE.BoxGeometry(0.65, 0.55, 0.45),
+            createToonMaterial(st.accent, { emissive: st.accent, emissiveIntensity: 0.12 }),
+          );
+          prop.position.set(i * 2.1, 2.7, -5.8);
+          interiorGroup.add(prop);
+        }
+
+        roomLampLight = new THREE.PointLight(0xffffff, 2.4, 16);
+        roomLampLight.position.set(0, 4.8, 0);
+        interiorGroup.add(roomLampLight);
+      }
     }
   };
 
@@ -2156,6 +2341,17 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
           npc.rig.root.rotation.y = npc.yaw + Math.sin(elapsed * 1.1 + idx) * 0.14;
         }
       });
+    },
+    getSwingSeatTransform: (index = 0) => {
+      const seat = swingSeats[index] ?? swingSeats[0];
+      const pivot = swingPivots[index] ?? swingPivots[0];
+      if (!seat || !pivot) {
+        return { x: PLAYGROUND_CENTER.x + 3.2, y: 1.05, z: PLAYGROUND_CENTER.z + 3.8, angle: 0 };
+      }
+      pgGroup.updateMatrixWorld(true);
+      const pos = new THREE.Vector3();
+      seat.getWorldPosition(pos);
+      return { x: pos.x, y: pos.y, z: pos.z, angle: pivot.rotation.x };
     },
     dispose: () => {
       for (const n of npcs) n.rig.dispose();

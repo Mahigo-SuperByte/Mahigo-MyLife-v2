@@ -28,7 +28,8 @@ export type WorldZone =
   | 'chai_stall'
   | 'book_bazaar'
   | 'mishti_ghar'
-  | 'bakery';
+  | 'bakery'
+  | 'cinema';
 
 export type MiiImportMethod = 'pnid' | 'nnid' | 'cmoc' | 'raw' | 'preset';
 
@@ -51,6 +52,15 @@ export interface DayCycleConfig {
 
 export type AccessoryId = 'none' | 'cap' | 'headphones' | 'crown' | 'backpack';
 
+export type OutfitStyleId =
+  | 'default'
+  | 'shirt_skirt'
+  | 'blazer'
+  | 'hoodie'
+  | 'sweater'
+  | 'crop_top'
+  | 'panjabi';
+
 export type CarriedItemId =
   | 'none'
   | 'umbrella'
@@ -61,7 +71,19 @@ export type CarriedItemId =
   | 'bubble_tea'
   | 'mango_lassi'
   | 'biryani_box'
-  | 'matcha_mochi';
+  | 'matcha_mochi'
+  | 'kfc_bucket'
+  | 'fruit_basket'
+  | 'gold_bar'
+  | 'notebook_pen'
+  | 'iced_matcha'
+  | 'fuchka_plate'
+  | 'popcorn_cup'
+  | 'chicken_pop'
+  | 'fanta_soda'
+  | 'croissant_plate'
+  | 'first_aid'
+  | 'attar_bottle';
 
 export interface PlayerCondition {
   energy: number;    // 0..100
@@ -108,6 +130,7 @@ export interface PlayerAvatarConfig {
   shirtColor: string;
   pantsColor: string;
   outfitId: string;
+  outfitStyle?: OutfitStyleId;
   accessoryId: AccessoryId;
   carriedItemId?: CarriedItemId;
 }
@@ -143,6 +166,7 @@ export interface RemotePlayerState {
   shirtColor: string;
   pantsColor: string;
   outfitId: string;
+  outfitStyle?: OutfitStyleId;
   accessoryId: AccessoryId;
   x: number;
   y: number;
@@ -208,7 +232,8 @@ export type StoreBuildingId =
   | 'chai_stall'
   | 'book_bazaar'
   | 'mishti_ghar'
-  | 'bakery';
+  | 'bakery'
+  | 'cinema';
 
 export interface ShopItem {
   id: string;
@@ -226,11 +251,14 @@ export interface ShopItem {
     | 'medical'
     | 'heritage'
     | 'street_food'
-    | 'books';
+    | 'books'
+    | 'entertainment';
   description: string;
   shirtColor?: string;
   pantsColor?: string;
   accessoryId?: AccessoryId;
+  outfitStyle?: OutfitStyleId;
+  carriedItemId?: CarriedItemId;
 }
 
 export interface NpcDefinition {
@@ -278,11 +306,22 @@ export type OstTrackId =
   | 'chai_adda'
   | 'book_library'
   | 'mishti_fest'
-  | 'bakery_waltz';
+  | 'bakery_waltz'
+  | 'cinema_premiere';
 
 export interface OstTrackInfo {
   id: OstTrackId;
   title: string;
   bpm: number;
   mood: string;
+}
+
+export interface PvpHitEvent {
+  attackerId: string;
+  attackerName: string;
+  targetId: string;
+  damage: number;
+  knockbackX: number;
+  knockbackZ: number;
+  timestamp: number;
 }

@@ -94,7 +94,7 @@ export const ShopDialogueModal: React.FC<ShopDialogueModalProps> = ({
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-1.5 text-sm font-mono-num font-bold text-sky-300">
               <Coins className="w-4 h-4 text-amber-400" />
-              <span>{progress.azureCoins} Azure Coins</span>
+              <span>{progress.azureCoins} MhAC</span>
             </div>
             <button
               type="button"
@@ -155,7 +155,7 @@ export const ShopDialogueModal: React.FC<ShopDialogueModalProps> = ({
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-sm font-bold text-slate-900">{item.name}</span>
                           <span className="text-xs font-mono-num font-bold text-sky-600">
-                            {item.price} AC
+                            {item.price} MhAC
                           </span>
                         </div>
                         <p className="text-xs text-slate-600 mt-1">{item.description}</p>
@@ -180,7 +180,7 @@ export const ShopDialogueModal: React.FC<ShopDialogueModalProps> = ({
                       >
                         {owned && item.category === 'outfit'
                           ? 'Re-Equip Outfit'
-                          : `Buy (${item.price} AC)`}
+                          : `Buy (${item.price} MhAC)`}
                       </button>
                     </div>
                   );
@@ -194,7 +194,7 @@ export const ShopDialogueModal: React.FC<ShopDialogueModalProps> = ({
             <div>
               <h3 className="text-xs font-bold text-slate-500 mb-2.5 flex items-center gap-1.5">
                 <Building2 className="w-3.5 h-3.5" />
-                <span>Buildings &amp; Apartments for Sale (Azure Coins)</span>
+                <span>Buildings &amp; Apartments for Sale (MhAC)</span>
               </h3>
               <div className="space-y-2.5">
                 {purchasableProperties.map((prop) => {
@@ -226,12 +226,12 @@ export const ShopDialogueModal: React.FC<ShopDialogueModalProps> = ({
                                 setFeedback(`Congratulations! You now own ${prop.name}!`);
                               } else {
                                 switchAudio.playUiBack();
-                                setFeedback(res.reason || 'Insufficient Azure Coins.');
+                                setFeedback(res.reason || 'Insufficient MhAC.');
                               }
                             }}
                             className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold whitespace-nowrap"
                           >
-                            Buy Deed ({prop.price} AC)
+                            Buy Deed ({prop.price} MhAC)
                           </button>
                         )}
                         {isBuildingClosedForSleep(prop, dayPhase) ? (

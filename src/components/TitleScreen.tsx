@@ -45,7 +45,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </svg>
           <Globe className="w-4 h-4 text-sky-400" />
           <span className="text-xs font-semibold tracking-wide">
-            Mahigo Internationals · SAARC &amp; Global Virtual Plaza
+            Mahigo Internationals (SAARC &amp; ASEAN) · Virtual Plaza
           </span>
         </div>
 
@@ -155,6 +155,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <option value="Bhutan">🇧🇹 Bhutan</option>
                 <option value="Maldives">🇲🇻 Maldives</option>
               </optgroup>
+              <optgroup label="🌏 ASEAN Member Countries (Southeast Asia)">
+                <option value="Brunei">🇧🇳 Brunei</option>
+                <option value="Cambodia">🇰🇭 Cambodia</option>
+                <option value="Indonesia">🇮🇩 Indonesia</option>
+                <option value="Laos">🇱🇦 Laos</option>
+                <option value="Malaysia">🇲🇾 Malaysia</option>
+                <option value="Myanmar">🇲🇲 Myanmar</option>
+                <option value="Philippines">🇵🇭 Philippines</option>
+                <option value="Singapore">🇸🇬 Singapore</option>
+                <option value="Thailand">🇹🇭 Thailand</option>
+                <option value="Vietnam">🇻🇳 Vietnam</option>
+              </optgroup>
               <optgroup label="🌍 Global Nations">
                 <option value="Japan">🇯🇵 Japan</option>
                 <option value="United States">🇺🇸 United States</option>
@@ -165,9 +177,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <option value="France">🇫🇷 France</option>
                 <option value="Brazil">🇧🇷 Brazil</option>
                 <option value="Australia">🇦🇺 Australia</option>
-                <option value="Malaysia">🇲🇾 Malaysia</option>
-                <option value="Indonesia">🇮🇩 Indonesia</option>
-                <option value="Singapore">🇸🇬 Singapore</option>
                 <option value="Italy">🇮🇹 Italy</option>
                 <option value="Spain">🇪🇸 Spain</option>
               </optgroup>

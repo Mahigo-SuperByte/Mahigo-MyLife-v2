@@ -55,7 +55,7 @@ export const MII_EXPRESSIONS: ExpressionInfo[] = [
   { index: 31, name: 'Smug', category: 'Extended AFL', baseIndex: 20 },
   { index: 32, name: 'Furious', category: 'Extended AFL', baseIndex: 8, tintColor: '#ff5252', fx: 'shake' },
   { index: 33, name: 'Sleep', category: 'Extended AFL', baseIndex: 5, fx: 'sleep_z' },
-  { index: 34, name: 'Dizzy', category: 'Extended AFL', baseIndex: 26, fx: 'dizzy_stars' },
+  { index: 34, name: 'Dizzy', category: 'Extended AFL', baseIndex: 27, fx: 'dizzy_stars' },
   { index: 35, name: 'Shocked', category: 'Extended AFL', baseIndex: 27 },
   { index: 36, name: 'Scream', category: 'Extended AFL', baseIndex: 10, fx: 'shake' },
   { index: 37, name: 'Pleading', category: 'Extended AFL', baseIndex: 3 },

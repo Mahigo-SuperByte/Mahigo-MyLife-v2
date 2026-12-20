@@ -1,5 +1,5 @@
 import Peer, { type DataConnection } from 'peerjs';
-import type { ChatMessageItem, PlayerAvatarConfig, RemotePlayerState, WorldZone } from '../game/types';
+import type { ChatMessageItem, PlayerAvatarConfig, PvpHitEvent, RemotePlayerState, WorldZone } from '../game/types';
 
 export interface MultiplayerCallbacks {
   onStatusChange: (status: {
@@ -10,6 +10,7 @@ export interface MultiplayerCallbacks {
   }) => void;
   onPlayersChange: (players: RemotePlayerState[]) => void;
   onChatMessage: (message: ChatMessageItem) => void;
+  onPvpHit?: (hit: PvpHitEvent) => void;
 }
 
 /**
@@ -122,6 +123,11 @@ export class MultiplayerClient {
           if (msg) {
             this.callbacks.onChatMessage({ ...msg, source: 'ws' });
           }
+        } else if (type === 'pvp:hit') {
+          const hit = data.hit as PvpHitEvent | undefined;
+          if (hit) {
+            this.callbacks.onPvpHit?.(hit);
+          }
         }
       };
 
@@ -215,6 +221,8 @@ export class MultiplayerClient {
         this.callbacks.onPlayersChange(Array.from(this.playersMap.values()));
       } else if (pkt.type === 'peer:chat' && pkt.message) {
         this.callbacks.onChatMessage({ ...pkt.message, source: 'peer' });
+      } else if (pkt.type === 'peer:pvp_hit' && (pkt as any).hit) {
+        this.callbacks.onPvpHit?.((pkt as any).hit);
       }
     });
     conn.on('close', () => {
@@ -250,6 +258,7 @@ export class MultiplayerClient {
       isJumping: state.isJumping,
       shirtColor: state.avatar.shirtColor,
       pantsColor: state.avatar.pantsColor,
+      outfitStyle: state.avatar.outfitStyle,
       accessoryId: state.avatar.accessoryId,
       miiStoreData: state.avatar.miiStoreData,
       miiName: state.avatar.miiName,
@@ -272,6 +281,7 @@ export class MultiplayerClient {
       shirtColor: state.avatar.shirtColor,
       pantsColor: state.avatar.pantsColor,
       outfitId: state.avatar.outfitId,
+      outfitStyle: state.avatar.outfitStyle,
       accessoryId: state.avatar.accessoryId,
       x: state.x,
       y: state.y,
@@ -302,6 +312,17 @@ export class MultiplayerClient {
     for (const conn of this.peerConnections.values()) {
       if (conn.open) {
         conn.send({ type: 'peer:chat', message });
+      }
+    }
+  }
+
+  public sendPvpHit(hit: PvpHitEvent) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ type: 'pvp:hit', hit }));
+    }
+    for (const conn of this.peerConnections.values()) {
+      if (conn.open) {
+        conn.send({ type: 'peer:pvp_hit', hit });
       }
     }
   }

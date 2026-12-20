@@ -26,6 +26,21 @@ export const SAARC_COUNTRIES = [
 
 export type SaarcCountry = (typeof SAARC_COUNTRIES)[number];
 
+export const ASEAN_COUNTRIES = [
+  'Brunei',
+  'Cambodia',
+  'Indonesia',
+  'Laos',
+  'Malaysia',
+  'Myanmar',
+  'Philippines',
+  'Singapore',
+  'Thailand',
+  'Vietnam',
+] as const;
+
+export type AseanCountry = (typeof ASEAN_COUNTRIES)[number];
+
 export const GLOBAL_COUNTRIES = [
   'Japan',
   'United States',
@@ -36,19 +51,25 @@ export const GLOBAL_COUNTRIES = [
   'France',
   'Brazil',
   'Australia',
-  'Malaysia',
-  'Indonesia',
-  'Singapore',
   'Italy',
   'Spain',
 ] as const;
 
-export const COUNTRIES = [...SAARC_COUNTRIES, ...GLOBAL_COUNTRIES] as const;
+export const MAHIGO_INTERNATIONALS_COUNTRIES = [
+  ...SAARC_COUNTRIES,
+  ...ASEAN_COUNTRIES,
+] as const;
+
+export const COUNTRIES = [
+  ...SAARC_COUNTRIES,
+  ...ASEAN_COUNTRIES,
+  ...GLOBAL_COUNTRIES,
+] as const;
 
 export interface CountryInfo {
   name: string;
   flag: string;
-  region: 'SAARC' | 'Global';
+  region: 'SAARC' | 'ASEAN' | 'Global';
   greeting: string;
   capital: string;
   accent: string;
@@ -191,28 +212,84 @@ export const COUNTRY_METADATA: Record<string, CountryInfo> = {
     capital: 'Canberra',
     accent: '#0284c7',
   },
-  Malaysia: {
-    name: 'Malaysia',
-    flag: '🇲🇾',
-    region: 'Global',
+  Brunei: {
+    name: 'Brunei',
+    flag: '🇧🇳',
+    region: 'ASEAN',
     greeting: 'Selamat Datang!',
-    capital: 'Kuala Lumpur',
-    accent: '#e11d48',
+    capital: 'Bandar Seri Begawan',
+    accent: '#eab308',
+  },
+  Cambodia: {
+    name: 'Cambodia',
+    flag: '🇰🇭',
+    region: 'ASEAN',
+    greeting: 'Jum Reap Suor!',
+    capital: 'Phnom Penh',
+    accent: '#1d4ed8',
   },
   Indonesia: {
     name: 'Indonesia',
     flag: '🇮🇩',
-    region: 'Global',
+    region: 'ASEAN',
     greeting: 'Selamat Datang!',
     capital: 'Jakarta',
     accent: '#ef4444',
   },
+  Laos: {
+    name: 'Laos',
+    flag: '🇱🇦',
+    region: 'ASEAN',
+    greeting: 'Sabaidee!',
+    capital: 'Vientiane',
+    accent: '#dc2626',
+  },
+  Malaysia: {
+    name: 'Malaysia',
+    flag: '🇲🇾',
+    region: 'ASEAN',
+    greeting: 'Selamat Datang!',
+    capital: 'Kuala Lumpur',
+    accent: '#e11d48',
+  },
+  Myanmar: {
+    name: 'Myanmar',
+    flag: '🇲🇲',
+    region: 'ASEAN',
+    greeting: 'Mingalaba!',
+    capital: 'Naypyidaw',
+    accent: '#f59e0b',
+  },
+  Philippines: {
+    name: 'Philippines',
+    flag: '🇵🇭',
+    region: 'ASEAN',
+    greeting: 'Mabuhay!',
+    capital: 'Manila',
+    accent: '#2563eb',
+  },
   Singapore: {
     name: 'Singapore',
     flag: '🇸🇬',
-    region: 'Global',
+    region: 'ASEAN',
     greeting: 'Welcome!',
     capital: 'Singapore',
+    accent: '#dc2626',
+  },
+  Thailand: {
+    name: 'Thailand',
+    flag: '🇹🇭',
+    region: 'ASEAN',
+    greeting: 'Sawasdee!',
+    capital: 'Bangkok',
+    accent: '#2563eb',
+  },
+  Vietnam: {
+    name: 'Vietnam',
+    flag: '🇻🇳',
+    region: 'ASEAN',
+    greeting: 'Xin Chào!',
+    capital: 'Hanoi',
     accent: '#dc2626',
   },
   Italy: {
@@ -551,9 +628,16 @@ export const COUNTRY_TIMEZONES: Record<string, CountryTimeZoneSpec> = {
   France: { iana: 'Europe/Paris', fallbackOffsetMinutes: 60 },
   Brazil: { iana: 'America/Sao_Paulo', fallbackOffsetMinutes: -180 },
   Australia: { iana: 'Australia/Sydney', fallbackOffsetMinutes: 660 },
-  Malaysia: { iana: 'Asia/Kuala_Lumpur', fallbackOffsetMinutes: 480 },
+  Brunei: { iana: 'Asia/Brunei', fallbackOffsetMinutes: 480 },
+  Cambodia: { iana: 'Asia/Phnom_Penh', fallbackOffsetMinutes: 420 },
   Indonesia: { iana: 'Asia/Jakarta', fallbackOffsetMinutes: 420 },
+  Laos: { iana: 'Asia/Vientiane', fallbackOffsetMinutes: 420 },
+  Malaysia: { iana: 'Asia/Kuala_Lumpur', fallbackOffsetMinutes: 480 },
+  Myanmar: { iana: 'Asia/Yangon', fallbackOffsetMinutes: 390 },
+  Philippines: { iana: 'Asia/Manila', fallbackOffsetMinutes: 480 },
   Singapore: { iana: 'Asia/Singapore', fallbackOffsetMinutes: 480 },
+  Thailand: { iana: 'Asia/Bangkok', fallbackOffsetMinutes: 420 },
+  Vietnam: { iana: 'Asia/Ho_Chi_Minh', fallbackOffsetMinutes: 420 },
   Italy: { iana: 'Europe/Rome', fallbackOffsetMinutes: 60 },
   Spain: { iana: 'Europe/Madrid', fallbackOffsetMinutes: 60 },
 };
@@ -699,6 +783,7 @@ export const OST_TRACKS: OstTrackInfo[] = [
   { id: 'book_library', title: 'Banglabazar Reading Room', bpm: 80, mood: 'Gentle Music Box Piano' },
   { id: 'mishti_fest', title: 'Mishti Ghar Celebration', bpm: 114, mood: 'Sweet Marimba & Chimes' },
   { id: 'bakery_waltz', title: 'Bakery Morning Waltz', bpm: 108, mood: 'Pastries & Warm Synth' },
+  { id: 'cinema_premiere', title: 'Star Cineplex Premiere', bpm: 110, mood: 'Cinematic Orchestral Strings' },
 ];
 
 /**
@@ -826,6 +911,8 @@ export function getSyncedTrackForPhase(phase: DayCyclePhase, zone: WorldZone): O
       return 'mishti_fest';
     case 'bakery':
       return 'bakery_waltz';
+    case 'cinema':
+      return 'cinema_premiere';
     default:
       return phase === 'night' || phase === 'midnight' ? 'market' : 'plaza';
   }
@@ -1268,6 +1355,24 @@ export const BUILDINGS: BuildingDefinition[] = [
     accentColor: '#d97706',
     description: 'Fresh croissants, cupcakes, and milk buns right beside the Kids Playground!',
   },
+  {
+    id: 'cinema',
+    name: 'Star Cineplex Cinema Hall',
+    subtitle: 'YouTube & Premiere Theater',
+    zone: 'cinema',
+    x: 29,
+    z: 26,
+    width: 12,
+    depth: 9.5,
+    height: 8.5,
+    doorX: 29,
+    doorZ: 31.05,
+    facingYaw: 0,
+    price: 360,
+    isHomeLike: false,
+    accentColor: '#e11d48',
+    description: 'Premier Cinema Hall to watch YouTube videos on the giant screen with fresh popcorn, chicken pop, and chilled Fanta!',
+  },
 ];
 
 export const SHOP_ITEMS: ShopItem[] = [
@@ -1279,6 +1384,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 15,
     category: 'food',
     description: 'Sweet chilled mango yogurt drink that boosts your smile!',
+    carriedItemId: 'mango_lassi',
   },
   {
     id: 'shwapno-biryani-box',
@@ -1287,6 +1393,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 30,
     category: 'food',
     description: 'Aromatic festive meal packed fresh at Shwapno Food Mart.',
+    carriedItemId: 'biryani_box',
   },
   {
     id: 'shwapno-matcha-mochi',
@@ -1295,17 +1402,19 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 25,
     category: 'food',
     description: 'Soft international dessert from the Mahigo World Aisle.',
+    carriedItemId: 'matcha_mochi',
   },
   // Artisan (Dress Shop)
   {
     id: 'artisan-azure-blazer',
     buildingId: 'artisan',
-    name: 'Mahigo Azure Jacket',
+    name: 'Mahigo Azure Blazer & Tie',
     price: 60,
     category: 'outfit',
-    description: 'Signature Mahigo Internationals sky-azure jacket & slate trousers.',
+    description: 'Signature Mahigo Internationals sky-azure jacket & slate trousers with necktie.',
     shirtColor: '#0284c7',
     pantsColor: '#1e293b',
+    outfitStyle: 'blazer',
   },
   {
     id: 'artisan-sakura-hoodie',
@@ -1313,10 +1422,44 @@ export const SHOP_ITEMS: ShopItem[] = [
     name: 'Sakura Street Hoodie',
     price: 75,
     category: 'outfit',
-    description: 'Vibrant rose-coral pullover with charcoal joggers.',
+    description: 'Vibrant rose-coral pullover hoodie with kangaroo pouch & charcoal joggers.',
     shirtColor: '#f43f5e',
     pantsColor: '#27272a',
     accessoryId: 'headphones',
+    outfitStyle: 'hoodie',
+  },
+  {
+    id: 'artisan-pleated-skirt',
+    buildingId: 'artisan',
+    name: 'Shirt & Pleated Skirt',
+    price: 65,
+    category: 'outfit',
+    description: 'Classic school uniform shirt and elegant flared pleated skirt.',
+    shirtColor: '#0284c7',
+    pantsColor: '#1e293b',
+    outfitStyle: 'shirt_skirt',
+  },
+  {
+    id: 'artisan-nordic-sweater',
+    buildingId: 'artisan',
+    name: 'Cozy Knitted Sweater',
+    price: 70,
+    category: 'outfit',
+    description: 'Warm ribbed rollneck sweater with thick knit hems for winter walks.',
+    shirtColor: '#d97706',
+    pantsColor: '#334155',
+    outfitStyle: 'sweater',
+  },
+  {
+    id: 'artisan-summer-top',
+    buildingId: 'artisan',
+    name: 'Sunshine Crop Top',
+    price: 50,
+    category: 'outfit',
+    description: 'Breezy summer crop top with exposed midriff and denim shorts.',
+    shirtColor: '#f43f5e',
+    pantsColor: '#0284c7',
+    outfitStyle: 'crop_top',
   },
   {
     id: 'artisan-royal-panjabi',
@@ -1324,10 +1467,11 @@ export const SHOP_ITEMS: ShopItem[] = [
     name: 'Emerald Royal Tunic',
     price: 95,
     category: 'outfit',
-    description: 'Tailored emerald heritage tunic with golden crown accent.',
+    description: 'Tailored emerald heritage tunic with golden crown accent and long drape.',
     shirtColor: '#059669',
     pantsColor: '#f8fafc',
     accessoryId: 'crown',
+    outfitStyle: 'panjabi',
   },
   {
     id: 'artisan-explorer-cap',
@@ -1373,6 +1517,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 28,
     category: 'food',
     description: 'Signature 11-herb golden chicken bucket shared with friends in the plaza!',
+    carriedItemId: 'kfc_bucket',
   },
   {
     id: 'kfc-zinger-combo',
@@ -1381,6 +1526,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 22,
     category: 'food',
     description: 'Crunchy spicy fillet burger with seasoned fries and chilled soda.',
+    carriedItemId: 'kfc_bucket',
   },
   {
     id: 'kfc-egg-tart',
@@ -1389,6 +1535,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 16,
     category: 'food',
     description: 'Flaky pastry custard tarts baked fresh inside KFC.',
+    carriedItemId: 'croissant_plate',
   },
   // Muji (Stationery Store)
   {
@@ -1398,6 +1545,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 18,
     category: 'stationery',
     description: 'Iconic minimalist 0.5mm gel ink pens in crisp Muji colors.',
+    carriedItemId: 'notebook_pen',
   },
   {
     id: 'muji-kraft-notebook',
@@ -1406,6 +1554,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 14,
     category: 'stationery',
     description: 'Simple grid-lined journal crafted for sketches and daily logs.',
+    carriedItemId: 'notebook_pen',
   },
   {
     id: 'muji-acrylic-desk',
@@ -1423,6 +1572,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 12,
     category: 'grocery',
     description: 'BigC aisle favorite crunchy roasted seaweed multipack.',
+    carriedItemId: 'fruit_basket',
   },
   {
     id: 'bigc-jasmine-rice',
@@ -1439,15 +1589,17 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 32,
     category: 'grocery',
     description: 'Ripe mango, lychee, and rambutan assortment fresh daily.',
+    carriedItemId: 'fruit_basket',
   },
   // Krungsri (Bank & Finance)
   {
     id: 'krungsri-gold-card',
     buildingId: 'krungsri',
-    name: 'Krungsri Gold Card',
+    name: 'Krungsri Gold Card & Bullion',
     price: 55,
     category: 'banking',
-    description: 'Collector golden plaza membership card with VIP lounge access.',
+    description: 'Collector golden bullion bar & plaza membership card with VIP access.',
+    carriedItemId: 'gold_bar',
   },
   {
     id: 'krungsri-savings-bond',
@@ -1456,6 +1608,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 100,
     category: 'banking',
     description: 'Official Krungsri International Plaza commemorative bond certificate.',
+    carriedItemId: 'gold_bar',
   },
   // Café Amazon
   {
@@ -1465,6 +1618,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 15,
     category: 'cafe',
     description: 'Bold Thai-style iced coffee roasted fresh under the rainforest canopy.',
+    carriedItemId: 'iced_matcha',
   },
   {
     id: 'amazon-green-tea',
@@ -1473,6 +1627,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 18,
     category: 'cafe',
     description: 'Creamy emerald iced tea that keeps you cool while exploring!',
+    carriedItemId: 'iced_matcha',
   },
   // Hospital
   {
@@ -1482,6 +1637,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 20,
     category: 'medical',
     description: 'Bandages and care essentials from Mahigo Hospital pharmacy.',
+    carriedItemId: 'first_aid',
   },
   {
     id: 'hospital-vitamin-drink',
@@ -1490,6 +1646,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 12,
     category: 'medical',
     description: 'Refreshing electrolyte boost recommended by Dr. Farah.',
+    carriedItemId: 'iced_matcha',
   },
   // Sacred & Heritage Keepsakes
   {
@@ -1499,6 +1656,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 18,
     category: 'heritage',
     description: 'Sweet floral traditional scent from Baitul Noor Mosque courtyard.',
+    carriedItemId: 'attar_bottle',
   },
   {
     id: 'mandir-prasad',
@@ -1507,6 +1665,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 10,
     category: 'heritage',
     description: 'Warm saffron laddoo blessing from Dhakeshwari Mandir.',
+    carriedItemId: 'matcha_mochi',
   },
   {
     id: 'shinto-omamori',
@@ -1523,6 +1682,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 12,
     category: 'heritage',
     description: 'Hand-dipped honey-scented candle from St. Mary’s Church.',
+    carriedItemId: 'lantern',
   },
   // Biggest Bengali Street Store
   {
@@ -1534,6 +1694,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     description: 'Handwoven heritage scarf & festive attire from Bangabazar.',
     shirtColor: '#e11d48',
     pantsColor: '#f8fafc',
+    outfitStyle: 'panjabi',
   },
   {
     id: 'bangabazar-spice-pack',
@@ -1559,6 +1720,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 10,
     category: 'street_food',
     description: 'Crispy shells stuffed with chickpeas, chili, egg & tangy tamarind tok!',
+    carriedItemId: 'fuchka_plate',
   },
   {
     id: 'fuchka-chotpoti',
@@ -1567,6 +1729,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 14,
     category: 'street_food',
     description: 'Steaming street-style spiced yellow peas topped with crushed fuchka.',
+    carriedItemId: 'fuchka_plate',
   },
   // Chai Stall
   {
@@ -1576,6 +1739,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 8,
     category: 'street_food',
     description: 'Creamy spiced milk tea served hot at the roadside Tong Dokan.',
+    carriedItemId: 'iced_matcha',
   },
   {
     id: 'chai-singara',
@@ -1584,6 +1748,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 10,
     category: 'street_food',
     description: 'Flaky golden potato triangles straight from the wok.',
+    carriedItemId: 'croissant_plate',
   },
   // Book Bazaar
   {
@@ -1593,6 +1758,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 24,
     category: 'books',
     description: 'Illustrated collection of classic Bengali folklore & adventures.',
+    carriedItemId: 'notebook_pen',
   },
   // Mishti Ghar
   {
@@ -1602,6 +1768,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 16,
     category: 'food',
     description: 'Soft syrupy cottage cheese sweets beloved across Bengal.',
+    carriedItemId: 'matcha_mochi',
   },
   {
     id: 'mishti-doi',
@@ -1610,8 +1777,18 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 18,
     category: 'food',
     description: 'Rich caramelized sweet yogurt set in a clay pot.',
+    carriedItemId: 'matcha_mochi',
   },
   // Bakery
+  {
+    id: 'bakery-croissant',
+    buildingId: 'bakery',
+    name: 'Golden Butter Croissant',
+    price: 14,
+    category: 'food',
+    description: 'Fresh flaky French croissant hot from the bakery ovens!',
+    carriedItemId: 'croissant_plate',
+  },
   {
     id: 'bakery-cupcake',
     buildingId: 'bakery',
@@ -1619,6 +1796,44 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 12,
     category: 'food',
     description: 'Fluffy vanilla cupcake topped with sky-blue sprinkles!',
+    carriedItemId: 'croissant_plate',
+  },
+  // Star Cineplex Cinema Hall Concessions
+  {
+    id: 'cinema-popcorn-combo',
+    buildingId: 'cinema',
+    name: 'Jumbo Butter Popcorn',
+    price: 22,
+    category: 'food',
+    description: 'Fresh hot Star Cineplex popcorn tub loaded with golden melted butter!',
+    carriedItemId: 'popcorn_cup',
+  },
+  {
+    id: 'cinema-chicken-pop',
+    buildingId: 'cinema',
+    name: 'Crispy Chicken Pop Cup',
+    price: 26,
+    category: 'food',
+    description: 'Crunchy bite-sized spiced chicken pops straight from the cinema fryer!',
+    carriedItemId: 'chicken_pop',
+  },
+  {
+    id: 'cinema-fanta-orange',
+    buildingId: 'cinema',
+    name: 'Chilled Fanta Orange',
+    price: 14,
+    category: 'food',
+    description: 'Ice-cold sparkling orange Fanta soda with foam & striped straw!',
+    carriedItemId: 'fanta_soda',
+  },
+  {
+    id: 'cinema-vip-ticket',
+    buildingId: 'cinema',
+    name: 'Star Cineplex VIP Golden Pass',
+    price: 35,
+    category: 'entertainment',
+    description: 'VIP Gold screening pass for the best velvet recliner seats in the Cinema Hall.',
+    carriedItemId: 'gold_bar',
   },
 ];
 
@@ -1745,6 +1960,177 @@ export const CARRIED_ITEMS: CarriedItemDef[] = [
     starter: false,
   },
   {
+    id: 'kfc_bucket',
+    name: 'KFC Crispy Bucket',
+    actionLabel: 'Eat Chicken',
+    icon: '🍗',
+    description: 'Golden crispy 11-herb fried chicken! Huge energy & mood boost.',
+    expressionIndex: 7,
+    sfxKind: 'eat',
+    energyDelta: 45,
+    moodDelta: 25,
+    hydrationDelta: -5,
+    shopItemId: 'kfc-crispy-bucket',
+    color: '#ef4444',
+    starter: false,
+  },
+  {
+    id: 'fruit_basket',
+    name: 'Tropical Fruit Basket',
+    actionLabel: 'Eat Fresh Fruit',
+    icon: '🥭',
+    description: 'Juicy mangoes and lychees fresh from BigC Supercenter!',
+    expressionIndex: 1,
+    sfxKind: 'eat',
+    energyDelta: 30,
+    moodDelta: 20,
+    hydrationDelta: 35,
+    shopItemId: 'bigc-fruit-basket',
+    color: '#facc15',
+    starter: false,
+  },
+  {
+    id: 'gold_bar',
+    name: 'Krungsri Gold Bullion',
+    actionLabel: 'Inspect Gold',
+    icon: '🪙',
+    description: 'Pure 999.9 gold bullion bar from Krungsri Bank. Sparkles with wealth!',
+    expressionIndex: 24,
+    sfxKind: 'toggle',
+    moodDelta: 30,
+    shopItemId: 'krungsri-gold-card',
+    color: '#fbbf24',
+    starter: false,
+  },
+  {
+    id: 'notebook_pen',
+    name: 'Muji Kraft Journal',
+    actionLabel: 'Write Notes',
+    icon: '📓',
+    description: 'Recycled kraft sketchbook and smooth gel pen from Muji.',
+    expressionIndex: 21,
+    sfxKind: 'shutter',
+    moodDelta: 18,
+    shopItemId: 'muji-kraft-notebook',
+    color: '#a8a29e',
+    starter: false,
+  },
+  {
+    id: 'iced_matcha',
+    name: 'Café Amazon Matcha',
+    actionLabel: 'Sip Matcha',
+    icon: '🍵',
+    description: 'Chilled iced matcha latte roasted fresh under rainforest palms.',
+    expressionIndex: 22,
+    sfxKind: 'sip',
+    hydrationDelta: 40,
+    energyDelta: 25,
+    moodDelta: 20,
+    shopItemId: 'amazon-green-tea',
+    color: '#22c55e',
+    starter: false,
+  },
+  {
+    id: 'fuchka_plate',
+    name: 'Dhaka Fuchka Plate',
+    actionLabel: 'Eat Fuchka',
+    icon: '🥟',
+    description: 'Crispy puchka shells with spicy potato and tangy tamarind tok!',
+    expressionIndex: 7,
+    sfxKind: 'eat',
+    energyDelta: 35,
+    moodDelta: 28,
+    shopItemId: 'fuchka-classic',
+    color: '#15803d',
+    starter: false,
+  },
+  {
+    id: 'popcorn_cup',
+    name: 'Cinema Butter Popcorn',
+    actionLabel: 'Crunch Popcorn',
+    icon: '🍿',
+    description: 'Jumbo tub of movie-theater buttery popcorn from Star Cineplex!',
+    expressionIndex: 7,
+    sfxKind: 'eat',
+    energyDelta: 30,
+    moodDelta: 26,
+    hydrationDelta: 5,
+    shopItemId: 'cinema-popcorn-combo',
+    color: '#e11d48',
+    starter: false,
+  },
+  {
+    id: 'chicken_pop',
+    name: 'Crispy Chicken Pop',
+    actionLabel: 'Eat Chicken Pop',
+    icon: '🍗',
+    description: 'Crunchy golden cinema chicken pops served hot in a snack cup!',
+    expressionIndex: 7,
+    sfxKind: 'eat',
+    energyDelta: 36,
+    moodDelta: 28,
+    hydrationDelta: -3,
+    shopItemId: 'cinema-chicken-pop',
+    color: '#f59e0b',
+    starter: false,
+  },
+  {
+    id: 'fanta_soda',
+    name: 'Chilled Fanta Orange',
+    actionLabel: 'Sip Fanta',
+    icon: '🥤',
+    description: 'Sparkling orange Fanta soda from the Star Cineplex concession bar!',
+    expressionIndex: 22,
+    sfxKind: 'sip',
+    hydrationDelta: 42,
+    energyDelta: 16,
+    moodDelta: 24,
+    shopItemId: 'cinema-fanta-orange',
+    color: '#f97316',
+    starter: false,
+  },
+  {
+    id: 'croissant_plate',
+    name: 'Fresh Butter Croissant',
+    actionLabel: 'Eat Pastry',
+    icon: '🥐',
+    description: 'Warm, flaky bakery croissant baked fresh by the Playground.',
+    expressionIndex: 1,
+    sfxKind: 'eat',
+    energyDelta: 35,
+    moodDelta: 22,
+    shopItemId: 'bakery-croissant',
+    color: '#d97706',
+    starter: false,
+  },
+  {
+    id: 'first_aid',
+    name: 'Hospital First Aid Kit',
+    actionLabel: 'Apply Bandage',
+    icon: '🩹',
+    description: 'Medical care essentials from Mahigo Hospital pharmacy.',
+    expressionIndex: 1,
+    sfxKind: 'toggle',
+    energyDelta: 20,
+    moodDelta: 15,
+    shopItemId: 'hospital-first-aid',
+    color: '#ef4444',
+    starter: false,
+  },
+  {
+    id: 'attar_bottle',
+    name: 'Jasmine Attar Vial',
+    actionLabel: 'Spray Perfume',
+    icon: '🌸',
+    description: 'Traditional attar fragrance from Baitul Noor Mosque.',
+    expressionIndex: 41,
+    sfxKind: 'toggle',
+    moodDelta: 25,
+    shopItemId: 'mosque-attar',
+    color: '#38bdf8',
+    starter: false,
+  },
+  {
     id: 'none',
     name: 'Empty Hands',
     actionLabel: 'Wave',
@@ -1809,7 +2195,7 @@ export const NPCS: NpcDefinition[] = [
     pantsColor: '#1e293b',
     accessoryId: 'none',
     defaultExpression: 7,
-    greeting: 'Welcome to Shwapno Food Mart! Grab fresh snacks or buy the Shwapno Store Deed with Azure Coins.',
+    greeting: 'Welcome to Shwapno Food Mart! Grab fresh snacks or buy the Shwapno Store Deed with MhAC.',
   },
   {
     id: 'npc-artisan',
@@ -1827,6 +2213,23 @@ export const NPCS: NpcDefinition[] = [
     accessoryId: 'crown',
     defaultExpression: 31,
     greeting: 'Style speaks every language! Try our Artisan outfits to transform your 3D avatar right away.',
+  },
+  {
+    id: 'npc-cinema',
+    name: 'Rafi',
+    role: 'Star Cineplex Manager',
+    country: 'Bangladesh',
+    buildingId: 'cinema',
+    zone: 'plaza',
+    x: 32.2,
+    z: 32.5,
+    yaw: 0,
+    miiStoreData: MII_PRESETS[3].storeData,
+    shirtColor: '#e11d48',
+    pantsColor: '#1e293b',
+    accessoryId: 'headphones',
+    defaultExpression: 1,
+    greeting: 'Welcome to Star Cineplex Cinema Hall! Grab popcorn, chicken pop, and chilled Fanta, or watch YouTube on the big screen!',
   },
   {
     id: 'npc-tilottoma',
@@ -2526,6 +2929,139 @@ export const NPCS: NpcDefinition[] = [
     isKid: true,
     scale: 0.70,
   },
+  // ── ASEAN Member Country Ambassadors (Mahigo Internationals: SAARC & ASEAN) ──
+  {
+    id: 'npc-thailand',
+    name: 'Niran',
+    role: 'ASEAN Host · Thailand',
+    country: 'Thailand',
+    zone: 'plaza',
+    x: 11.8,
+    z: 14.2,
+    yaw: -0.7,
+    miiStoreData: MII_PRESETS[4].storeData,
+    shirtColor: '#2563eb',
+    pantsColor: '#1e293b',
+    accessoryId: 'cap',
+    defaultExpression: 1,
+    patrolCenter: [11.8, 14.2],
+    patrolRadius: 2.0,
+    greeting: 'Sawasdee! Greetings from Bangkok — welcome to Mahigo Internationals (SAARC & ASEAN)!',
+  },
+  {
+    id: 'npc-indonesia',
+    name: 'Siti',
+    role: 'ASEAN Host · Indonesia',
+    country: 'Indonesia',
+    zone: 'plaza',
+    x: -11.8,
+    z: 14.2,
+    yaw: 0.7,
+    miiStoreData: MII_PRESETS[2].storeData,
+    shirtColor: '#dc2626',
+    pantsColor: '#f8fafc',
+    accessoryId: 'backpack',
+    defaultExpression: 1,
+    patrolCenter: [-11.8, 14.2],
+    patrolRadius: 2.0,
+    greeting: 'Selamat Datang from Jakarta! Try our spicy food & meet friends across SAARC and ASEAN!',
+  },
+  {
+    id: 'npc-malaysia',
+    name: 'Aisyah',
+    role: 'ASEAN Host · Malaysia',
+    country: 'Malaysia',
+    zone: 'plaza',
+    x: 13.8,
+    z: -9.5,
+    yaw: -2.2,
+    miiStoreData: MII_PRESETS[6].storeData,
+    shirtColor: '#eab308',
+    pantsColor: '#1e3a8a',
+    accessoryId: 'crown',
+    defaultExpression: 19,
+    patrolCenter: [13.8, -9.5],
+    patrolRadius: 2.0,
+    greeting: 'Selamat Datang from Kuala Lumpur! Let’s catch a YouTube movie at Star Cineplex together!',
+  },
+  {
+    id: 'npc-vietnam',
+    name: 'Linh',
+    role: 'ASEAN Host · Vietnam',
+    country: 'Vietnam',
+    zone: 'plaza',
+    x: -13.8,
+    z: -9.5,
+    yaw: 2.2,
+    miiStoreData: MII_PRESETS[3].storeData,
+    shirtColor: '#ef4444',
+    pantsColor: '#1e293b',
+    defaultExpression: 7,
+    patrolCenter: [-13.8, -9.5],
+    patrolRadius: 2.0,
+    greeting: 'Xin Chào from Hanoi! Love seeing SAARC and ASEAN flags flying together in Mahigo Plaza!',
+  },
+  {
+    id: 'npc-philippines',
+    name: 'Mateo',
+    role: 'ASEAN Host · Philippines',
+    country: 'Philippines',
+    zone: 'plaza',
+    x: 25.0,
+    z: -29.0,
+    yaw: -0.5,
+    miiStoreData: MII_PRESETS[5].storeData,
+    shirtColor: '#1d4ed8',
+    pantsColor: '#f1f5f9',
+    accessoryId: 'headphones',
+    defaultExpression: 30,
+    greeting: 'Mabuhay from Manila! Swing by the Kids Playground or Star Cineplex anytime!',
+  },
+  {
+    id: 'npc-singapore',
+    name: 'Wei Ming',
+    role: 'ASEAN Host · Singapore',
+    country: 'Singapore',
+    zone: 'plaza',
+    x: -25.0,
+    z: -29.0,
+    yaw: 0.5,
+    miiStoreData: MII_PRESETS[9].storeData,
+    shirtColor: '#be123c',
+    pantsColor: '#f8fafc',
+    defaultExpression: 1,
+    greeting: 'Welcome from Singapore! Enjoy our clean city avenues, shops, and cinemas!',
+  },
+  {
+    id: 'npc-cambodia',
+    name: 'Sophea',
+    role: 'ASEAN Host · Cambodia',
+    country: 'Cambodia',
+    zone: 'plaza',
+    x: -28.0,
+    z: 24.5,
+    yaw: 0.2,
+    miiStoreData: MII_PRESETS[1].storeData,
+    shirtColor: '#2563eb',
+    pantsColor: '#0f172a',
+    defaultExpression: 1,
+    greeting: 'Jum Reap Suor from Phnom Penh! Friends from ASEAN & SAARC are always welcome here!',
+  },
+  {
+    id: 'npc-myanmar',
+    name: 'Aung',
+    role: 'ASEAN Host · Myanmar',
+    country: 'Myanmar',
+    zone: 'plaza',
+    x: 28.5,
+    z: -25.5,
+    yaw: -0.9,
+    miiStoreData: MII_PRESETS[10].storeData,
+    shirtColor: '#f59e0b',
+    pantsColor: '#1e293b',
+    defaultExpression: 1,
+    greeting: 'Mingalaba from Myanmar! Check the World Clock to see live local times across Asia!',
+  },
 ];
 
 export interface AABB {
@@ -2722,7 +3258,8 @@ export type InteractTarget =
       x: number;
       z: number;
     }
-  | { type: 'travel_portal'; label: string };
+  | { type: 'travel_portal'; label: string }
+  | { type: 'watch_cinema'; label: string };
 
 export function findNearestInteractable(
   x: number,
@@ -2764,7 +3301,7 @@ export function findNearestInteractable(
       bestDist = travelDist;
       best = {
         type: 'travel_portal',
-        label: 'Fly to SAARC / World Countries (Press E)',
+        label: 'Fly to Mahigo Internationals (SAARC & ASEAN) [E]',
       };
     }
 
@@ -2846,6 +3383,22 @@ export function findNearestInteractable(
     }
     if (Math.hypot(x - (-2.5), z - (-2.2)) < 2.2) {
       return { type: 'sit_sofa', label: 'Relax on Sofa' };
+    }
+  } else if (zone === 'cinema') {
+    // Inside Star Cineplex: concession counter at (-3.5, -1.8) or Giant YouTube Screen in front/center
+    const matchingNpc = NPCS.find((n) => n.buildingId === 'cinema');
+    if (matchingNpc && Math.hypot(x - (-3.5), z - (-1.6)) < 2.2) {
+      return {
+        type: 'talk_npc',
+        npc: matchingNpc,
+        label: 'Concession Stand (Popcorn, Chicken Pop, Fanta)',
+      };
+    }
+    if (z < 3.6) {
+      return {
+        type: 'watch_cinema',
+        label: 'Watch YouTube on Big Screen & Order Snacks',
+      };
     }
   } else {
     // Inside shop: cashier NPC at (0, -2.0)

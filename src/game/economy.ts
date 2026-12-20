@@ -13,7 +13,7 @@ export function purchaseShopItem(progress: PlayerProgress, item: ShopItem): Purc
   if (progress.azureCoins < item.price) {
     return {
       ok: false,
-      reason: `Need ${item.price - progress.azureCoins} more Azure Coins.`,
+      reason: `Need ${item.price - progress.azureCoins} more MhAC (Mahir Azure Coins).`,
       nextProgress: progress,
     };
   }
@@ -45,7 +45,7 @@ export function purchaseBuildingDeed(
   if (progress.azureCoins < building.price) {
     return {
       ok: false,
-      reason: `Need ${building.price - progress.azureCoins} more Azure Coins to buy ${building.name}.`,
+      reason: `Need ${building.price - progress.azureCoins} more MhAC to buy ${building.name}.`,
       nextProgress: progress,
     };
   }

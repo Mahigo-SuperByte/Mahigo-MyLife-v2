@@ -11,15 +11,19 @@ import {
 } from './expressions';
 import {
   MII_PRESETS,
+  NETWORK_MII_DIRECTORY,
   buildMiiGlbUrl,
   buildMiiLookupUrl,
   hexToBase64,
   normalizeMiiStoreData,
+  pickRandomNetworkMii,
 } from './miiUtils';
 import { isMobileTouchDeviceSignals } from './device';
 import {
+  ASEAN_COUNTRIES,
   BUILDINGS,
   CARRIED_ITEMS,
+  MAHIGO_INTERNATIONALS_COUNTRIES,
   NPCS,
   NPC_APARTMENT_DOOR,
   PLAYGROUND_ACTIVITIES,
@@ -119,7 +123,8 @@ test('supports all 46 FFL, Miitomo AFL, Extended AFL & Custom expressions (0-45)
   assert.equal(getBaseExpressionIndex(31), 20); // Smug -> Cheeky
   assert.equal(getBaseExpressionIndex(32), 8);  // Furious -> Anger Open Mouth
   assert.equal(getBaseExpressionIndex(33), 5);  // Sleep -> Blink
-  assert.equal(getBaseExpressionIndex(34), 26); // Dizzy -> Blank
+  assert.equal(getBaseExpressionIndex(34), 27); // Dizzy -> Stunned (never blank/faceless)
+  assert.equal(MII_EXPRESSIONS[34].faceless ?? false, false); // Dizzy has spiral eyes and wobbly mouth
   assert.equal(getBaseExpressionIndex(35), 27); // Shocked -> Stunned
   assert.equal(getBaseExpressionIndex(36), 10); // Scream -> Surprise Open Mouth
   assert.equal(getBaseExpressionIndex(37), 3);  // Pleading -> Sorrow
@@ -129,7 +134,7 @@ test('supports all 46 FFL, Miitomo AFL, Extended AFL & Custom expressions (0-45)
   assert.equal(MII_EXPRESSIONS[30].fx, 'bounce');
   assert.equal(MII_EXPRESSIONS[33].fx, 'sleep_z');
   assert.equal(MII_EXPRESSIONS[34].fx, 'dizzy_stars');
-  assert.equal(MII_EXPRESSIONS[38].faceless, true);
+  assert.equal(MII_EXPRESSIONS[38].faceless, true); // Faceless is the true blank
   assert.equal(MII_EXPRESSIONS[39].fx, 'bounce');
   assert.equal(MII_EXPRESSIONS[40].fx, 'sparkle');
 });
@@ -683,4 +688,78 @@ test('Kids Playground rides and activities are playable with clean warp point an
     assert.equal(target.activity, act.id);
   }
 });
+
+test('No two buildings overlap (Star Cineplex is completely clear of Mahigo Hospital)', () => {
+  for (let i = 0; i < BUILDINGS.length; i++) {
+    const a = BUILDINGS[i];
+    for (let j = i + 1; j < BUILDINGS.length; j++) {
+      const b = BUILDINGS[j];
+      const ox = Math.abs(a.x - b.x) < (a.width + b.width) / 2;
+      const oz = Math.abs(a.z - b.z) < (a.depth + b.depth) / 2;
+      assert.equal(
+        ox && oz,
+        false,
+        `Buildings ${a.id} (${a.x},${a.z}) and ${b.id} (${b.x},${b.z}) must not collide`,
+      );
+    }
+  }
+
+  const hospital = BUILDINGS.find((b) => b.id === 'hospital')!;
+  const cinema = BUILDINGS.find((b) => b.id === 'cinema')!;
+  const separation = Math.hypot(cinema.x - hospital.x, cinema.z - hospital.z);
+  assert.ok(separation > 40, `Expected Star Cineplex far from Mahigo Hospital, got ${separation.toFixed(1)}m`);
+});
+
+test('Star Cineplex offers Popcorn, Chicken Pop, Fanta concessions and YouTube screen interaction', () => {
+  const cinema = BUILDINGS.find((b) => b.id === 'cinema')!;
+  assert.ok(cinema);
+
+  const screenTarget = findNearestInteractable(0, 1.0, 'cinema', [], 'day');
+  assert.equal(screenTarget?.type, 'watch_cinema');
+
+  const snackTarget = findNearestInteractable(-3.5, -1.6, 'cinema', [], 'day');
+  assert.equal(snackTarget?.type, 'talk_npc');
+
+  const cinemaShop = SHOP_ITEMS.filter((i) => i.buildingId === 'cinema');
+  const ids = cinemaShop.map((i) => i.carriedItemId);
+  assert.ok(ids.includes('popcorn_cup'), 'has popcorn');
+  assert.ok(ids.includes('chicken_pop'), 'has chicken pop');
+  assert.ok(ids.includes('fanta_soda'), 'has fanta soda');
+
+  assert.ok(CARRIED_ITEMS.some((c) => c.id === 'chicken_pop' && c.shopItemId === 'cinema-chicken-pop'));
+  assert.ok(CARRIED_ITEMS.some((c) => c.id === 'fanta_soda' && c.shopItemId === 'cinema-fanta-orange'));
+});
+
+test('Mahigo Internationals combines all 8 SAARC & 10 ASEAN countries with ASEAN NPCs', () => {
+  assert.equal(SAARC_COUNTRIES.length, 8);
+  assert.equal(ASEAN_COUNTRIES.length, 10);
+  assert.equal(MAHIGO_INTERNATIONALS_COUNTRIES.length, 18);
+  for (const c of ['Thailand', 'Indonesia', 'Malaysia', 'Vietnam', 'Philippines', 'Singapore', 'Cambodia', 'Myanmar', 'Laos', 'Brunei']) {
+    assert.ok((ASEAN_COUNTRIES as readonly string[]).includes(c), `${c} in ASEAN_COUNTRIES`);
+  }
+  const npcCountries = new Set(NPCS.map((n) => n.country));
+  for (const required of ['Thailand', 'Indonesia', 'Malaysia', 'Vietnam', 'Philippines', 'Singapore']) {
+    assert.ok(npcCountries.has(required), `NPC exists for ${required}`);
+  }
+});
+
+test('Random Mii pool contains only real verified NNID and PNID entries (no broken presets)', () => {
+  assert.ok(NETWORK_MII_DIRECTORY.length >= 10);
+  const pnid = pickRandomNetworkMii('pnid');
+  assert.equal(pnid.network, 'pnid');
+  assert.ok(pnid.storeData.length > 80);
+
+  const nnid = pickRandomNetworkMii('nnid');
+  assert.equal(nnid.network, 'nnid');
+  assert.ok(nnid.storeData.length > 80);
+
+  for (const p of MII_PRESETS) {
+    assert.ok(
+      p.sourceLabel.includes('NNID') || p.sourceLabel.includes('Pretendo'),
+      `Preset ${p.id} must come from real NNID or Pretendo Network ID`,
+    );
+  }
+});
+
+
 

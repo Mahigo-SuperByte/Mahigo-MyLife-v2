@@ -52,6 +52,8 @@ export interface WorldCanvasHandle {
   loadLocalFflResource: (buffer: ArrayBuffer) => Promise<boolean>;
   requestPointerLock: () => void;
   getPlayerPosition: () => { x: number; y: number; z: number; yaw: number };
+  sitInCinemaSeat: () => void;
+  standUpFromCinemaSeat: () => void;
 }
 
 interface WorldCanvasProps {
@@ -70,6 +72,7 @@ interface WorldCanvasProps {
   onZoneChange: (nextZone: WorldZone) => void;
   onTalkNpc: (npcId: string) => void;
   onOpenTravel: () => void;
+  onOpenCinema: () => void;
   onActiveExpressionChange: (exp: number) => void;
   onPointerLockChange: (locked: boolean) => void;
   onMiiSourceResolved: (source: 'ffl-wasm' | 'arian-glb' | 'procedural-fallback') => void;
@@ -123,6 +126,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       shirtColor: props.avatar.shirtColor,
       pantsColor: props.avatar.pantsColor,
       accessoryId: props.avatar.accessoryId,
+      outfitStyle: props.avatar.outfitStyle,
     });
     rig.setCarriedItem(props.avatar.carriedItemId ?? 'none');
     fpsArmRef.current?.updateColor(props.avatar.shirtColor);
@@ -366,6 +370,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       if (ride.activity === 'swing') {
         sim.x = PLAYGROUND_CENTER.x + 3.2;
         sim.z = PLAYGROUND_CENTER.z + 1.5;
+        localRig.torso.rotation.x = 0;
       } else if (ride.activity === 'seesaw') {
         sim.x = PLAYGROUND_CENTER.x - 2.15;
         sim.z = PLAYGROUND_CENTER.z - 4.1;
@@ -376,6 +381,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         sim.x = PLAYGROUND_CENTER.x + 4.5;
         sim.z = PLAYGROUND_CENTER.z + 2.3;
       }
+      localRig.torso.rotation.x = 0;
       if (!keepJump) {
         localRig.root.position.set(sim.x, sim.y, sim.z);
       }
@@ -549,6 +555,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           document.exitPointerLock?.();
         }
         propsRef.current.onOpenTravel();
+      } else if (target.type === 'watch_cinema') {
+        switchAudio.playInteractChime();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock?.();
+        }
+        propsRef.current.onOpenCinema();
       }
     };
 
@@ -616,6 +628,28 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         }
       },
       getPlayerPosition: () => ({ x: sim.x, y: sim.y, z: sim.z, yaw: sim.yaw }),
+      sitInCinemaSeat: () => {
+        if (liveZoneRef.current !== 'cinema') return;
+        sim.sitting = true;
+        sim.x = 1.2;
+        sim.y = 0.36;
+        sim.z = -0.5;
+        sim.yaw = 0;
+        sim.pitch = 0.08;
+        localRig.root.position.set(sim.x, sim.y, sim.z);
+        localRig.root.rotation.y = sim.yaw;
+      },
+      standUpFromCinemaSeat: () => {
+        if (liveZoneRef.current !== 'cinema') return;
+        sim.sitting = false;
+        sim.x = 0;
+        sim.y = 0;
+        sim.z = 1.2;
+        sim.yaw = 0;
+        sim.pitch = 0;
+        localRig.root.position.set(sim.x, sim.y, sim.z);
+        localRig.root.rotation.y = sim.yaw;
+      },
     };
 
     // Input Listeners (Window keyboard + Canvas pointer lock / mouse look)
@@ -820,6 +854,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           shirtColor: rp.shirtColor || '#0ea5e9',
           pantsColor: rp.pantsColor || '#1e293b',
           accessoryId: rp.accessoryId || 'none',
+          outfitStyle: rp.outfitStyle,
         });
         entry.rig.setCarriedItem(rp.carriedItemId || 'none');
         entry.rig.setExpression(rp.expression || 0);
@@ -922,13 +957,14 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           if (ride.activity !== 'slide' && (inputLen > 0.25 || jumpQueued || sim.jumpBufferTimer > 0)) {
             dismountPlayground(jumpQueued || sim.jumpBufferTimer > 0);
           } else if (ride.activity === 'swing') {
-            const angle = Math.sin(elapsed * 2.1) * 0.45;
-            sim.x = PLAYGROUND_CENTER.x + 3.2;
-            sim.y = 3.15 - Math.cos(angle) * 2.05;
-            sim.z = PLAYGROUND_CENTER.z + 3.8 + Math.sin(angle) * 2.05;
+            const seatTf = world.getSwingSeatTransform(0);
+            sim.x = seatTf.x;
+            sim.y = seatTf.y - 0.42;
+            sim.z = seatTf.z;
             sim.yaw = Math.PI;
             sim.sitting = true;
             sim.isGrounded = true;
+            localRig.torso.rotation.x = seatTf.angle;
           } else if (ride.activity === 'seesaw') {
             const tilt = Math.sin(elapsed * 1.8) * 0.24;
             sim.x = PLAYGROUND_CENTER.x - 2.15;

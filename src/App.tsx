@@ -78,6 +78,7 @@ import { TitleScreen } from './components/TitleScreen';
 import { GameHUD } from './components/GameHUD';
 import { MobileControls } from './components/MobileControls';
 import { AvatarStudioModal } from './components/AvatarStudioModal';
+import { CinemaModal } from './components/CinemaModal';
 import { ExpressionWheelModal } from './components/ExpressionWheelModal';
 import { ShopDialogueModal } from './components/ShopDialogueModal';
 import { SocialChatDrawer } from './components/SocialChatDrawer';
@@ -270,8 +271,24 @@ function MahigoWorldApp() {
   const [socialOpen, setSocialOpen] = useState(false);
   const [buildingsOpen, setBuildingsOpen] = useState(false);
   const [travelOpen, setTravelOpen] = useState(false);
+  const [cinemaOpen, setCinemaOpen] = useState(false);
+  const cinemaPrevMutedRef = useRef<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+
+  // Auto-silence background OST while Star Cineplex selector/YouTube screening is open, then restore OST when done
+  useEffect(() => {
+    if (cinemaOpen) {
+      if (cinemaPrevMutedRef.current === null) {
+        cinemaPrevMutedRef.current = muted;
+      }
+      switchAudio.setMuted(true);
+    } else if (cinemaPrevMutedRef.current !== null) {
+      const restoreMuted = cinemaPrevMutedRef.current;
+      cinemaPrevMutedRef.current = null;
+      switchAudio.setMuted(restoreMuted);
+    }
+  }, [cinemaOpen, muted]);
 
   const t = useMemo(() => getUiStrings(settings.language), [settings.language]);
 
@@ -837,11 +854,9 @@ function MahigoWorldApp() {
         outfitId: item.id,
       }));
     }
-    if (item.category === 'food') {
-      const matchedProp = CARRIED_ITEMS.find((ci) => ci.shopItemId === item.id);
-      if (matchedProp) {
-        setAvatar((prev) => ({ ...prev, carriedItemId: matchedProp.id }));
-      }
+    const matchedProp = CARRIED_ITEMS.find((ci) => ci.shopItemId === item.id || ci.id === item.carriedItemId);
+    if (matchedProp) {
+      setAvatar((prev) => ({ ...prev, carriedItemId: matchedProp.id }));
     }
     if (outcome.ok) {
       worldHandleRef.current?.triggerAction('purchase', 2.0);
@@ -905,6 +920,18 @@ function MahigoWorldApp() {
       mango_lassi: 'sip',
       biryani_box: 'eat',
       matcha_mochi: 'eat',
+      kfc_bucket: 'eat',
+      fruit_basket: 'eat',
+      gold_bar: 'talk',
+      notebook_pen: 'talk',
+      iced_matcha: 'sip',
+      fuchka_plate: 'eat',
+      popcorn_cup: 'eat',
+      chicken_pop: 'eat',
+      fanta_soda: 'sip',
+      croissant_plate: 'eat',
+      first_aid: 'talk',
+      attar_bottle: 'talk',
       camera: 'camera',
       guitar: 'guitar',
       football: 'football',
@@ -961,7 +988,7 @@ function MahigoWorldApp() {
         slide: 'Wheee! Sliding down the golden chute! (+8 Mood)',
         seesaw: 'Bouncing on the Playground Seesaw! (+8 Mood)',
         merry_go_round: 'Spinning on the Merry-Go-Round! (+10 Mood)',
-        sandbox: 'Built a golden Mahigo sandcastle! (+12 Mood, +5 AC)',
+        sandbox: 'Built a golden Mahigo sandcastle! (+12 Mood, +5 MhAC)',
       };
       setCondition((prev) => ({
         ...prev,
@@ -1156,6 +1183,7 @@ function MahigoWorldApp() {
           setActiveNpcId(npcId);
         }}
         onOpenTravel={() => setTravelOpen(true)}
+        onOpenCinema={() => setCinemaOpen(true)}
         onActiveExpressionChange={setActiveExpression}
         onPointerLockChange={setPointerLocked}
         onMiiSourceResolved={setHeadSource}
@@ -1246,6 +1274,7 @@ function MahigoWorldApp() {
             onUseCarriedItem={handleUseCarriedItem}
             onCycleCarriedItem={handleCycleCarriedItem}
             onDropCarriedItem={handleDropCarriedItem}
+            onOpenCinema={() => setCinemaOpen(true)}
             onPause={() => setScreenState('paused')}
           />
 
@@ -1258,6 +1287,7 @@ function MahigoWorldApp() {
               !socialOpen &&
               !buildingsOpen &&
               !travelOpen &&
+              !cinemaOpen &&
               !settingsOpen &&
               !accountOpen
             }
@@ -1280,7 +1310,7 @@ function MahigoWorldApp() {
           >
             <h2 className="font-display text-2xl font-bold text-slate-900">{t.pausedTitle}</h2>
             <p className="text-xs text-slate-500">
-              {avatar.miiName} · {avatar.country} · {progress.azureCoins} Azure Coins
+              {avatar.miiName} · {avatar.country} · {progress.azureCoins} MhAC
             </p>
             <div className="flex flex-col gap-2.5">
               <button
@@ -1412,6 +1442,17 @@ function MahigoWorldApp() {
           showToast(`Welcome to ${country}! World transformed.`);
         }}
         onClose={() => setTravelOpen(false)}
+      />
+
+      <CinemaModal
+        open={cinemaOpen && !isInsideHome}
+        progress={progress}
+        activeCarriedItem={activeCarriedItem}
+        onBuyItem={handleBuyItem}
+        onUseCarriedItem={handleUseCarriedItem}
+        onSitInSeat={() => worldHandleRef.current?.sitInCinemaSeat()}
+        onStandUp={() => worldHandleRef.current?.standUpFromCinemaSeat()}
+        onClose={() => setCinemaOpen(false)}
       />
 
       <SocialChatDrawer

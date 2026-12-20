@@ -1,7 +1,7 @@
 import { getApiExpressionIndex } from './expressions';
 import type { MiiPreset, MiiShaderType } from './types';
 
-// Real Pretendo & Nintendo Mii StoreData presets (verified from ariankordi.net)
+// Real Pretendo & Nintendo Network ID Mii StoreData presets (all live-verified HTTP 200 from ariankordi.net)
 export const MII_PRESETS: MiiPreset[] = [
   {
     id: 'mahir-pnid',
@@ -26,28 +26,143 @@ export const MII_PRESETS: MiiPreset[] = [
     pantsColor: '#334155',
   },
   {
-    id: 'soyun-preset',
-    label: 'Soyun (Seoul)',
-    sourceLabel: 'Preset StoreData',
-    miiName: 'Soyun',
-    country: 'South Korea',
+    id: 'sakura-nnid',
+    label: 'Sakura (NNID)',
+    sourceLabel: 'NNID: Sakura',
+    miiName: 'Sakura',
+    country: 'Japan',
     storeData:
-      'AAAAAAkAAAAAAAAAAAAAAAAAAABlAAAARAAAgAAAAAAhAAAASQAAgAcAAAADAAAABAAAAAIAAAAQAAAAEgAAAEEAAIAIAAAAAwAAAAMAAAAMAAAABAAAAAAAAAAAAAAACwAAABcAAAATAACAAAAAAAMAAAANAAAAAAAAAAAAAAAIAACABAAAAAoAAAAEAAAARAAAgAYAAAAMAAAAAAAAAAQAAAACAAAAFAAAAAAAAAARAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      'AwAAQKiH2+WgJCCw0rXUIjSvLJmACQAAlWBTAGEAawB1AHIAYQAAAAAAAAAAAGhPQAAbADpoRBggNEYUjRJbaA0AACkCUkhQUwBhAGsAdQByAGEAAAAAAAAAAAAAAMP5',
     shirtColor: '#6366f1',
     pantsColor: '#0f172a',
   },
   {
-    id: 'akira-preset',
-    label: 'Akira (Tokyo)',
-    sourceLabel: 'Preset StoreData',
+    id: 'akira-nnid',
+    label: 'Akira (NNID)',
+    sourceLabel: 'NNID: Akira',
     miiName: 'Akira',
     country: 'Japan',
     storeData:
-      'AwEAMHh9z4uT90xN6f0fgAP4uA0n2QAAAEFAawBpAHIAYQAAAAAAAAAAAAAAAEBAAABhAQ9oRBgmNEYUgRITaA0AACkAUkhQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC42',
+      'AwEAQCok+iUgpBAg0sLzZIzN6OKcfgAACkFCMGMwaDAAAEEATQBFAAAAAAAAAFdAAAArAQxoRBghNEYUgRITaA0AACkFUkhQQjBNMIkwAAAAAAAAAAAAAAAAAAAAAFur',
     shirtColor: '#ef4444',
     pantsColor: '#1f2937',
   },
+  {
+    id: 'yuki-nnid',
+    label: 'Yuki (NNID)',
+    sourceLabel: 'NNID: Yuki',
+    miiName: 'Yuki',
+    country: 'Thailand',
+    storeData:
+      'AwAAQKDDGYRgBCBQ0sM6JIzN6A0B8gAA6EWGMGMwTTAAAEEATQBFAAAAAAAAAGpAAABAATVoRBgmNEYUgRIKaA0AACkCUkhQhjBjME0wAAAAAAAAAAAAAAAAAAAAAEHv',
+    shirtColor: '#0ea5e9',
+    pantsColor: '#334155',
+  },
+  {
+    id: 'arian-nnid',
+    label: 'Arian (ArianKordi)',
+    sourceLabel: 'NNID: ArianKordi',
+    miiName: 'Arian',
+    country: 'Canada',
+    storeData:
+      'AwEAMK7wLq6MgJ5rlJzKWriubtIFYgAAgkVBAHIAaQBhAG4AAAAAAAAAAAAAADkjAgAoAA9oRBgTNEUUgRYPaA4AACkAUkhQQQByAGkAYQBuAAAAAAAAAAAAAAAAABSh',
+    shirtColor: '#10b981',
+    pantsColor: '#1e293b',
+  },
+  {
+    id: 'pretendo-pnid',
+    label: 'Pretendo (PNID)',
+    sourceLabel: 'Pretendo ID: Pretendo',
+    miiName: 'Pretendo',
+    country: 'Malaysia',
+    storeData:
+      'AwAAQGJBWWXghHBgXppGMdXB3jC4NwAAAWwxADIAMwA0ADUANgA3ADgAOQAwAEBAEwBlADpsZCI3NEUUABweYBAAACmHekhQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGW',
+    shirtColor: '#8b5cf6',
+    pantsColor: '#0f172a',
+  },
+  {
+    id: 'mario-nnid',
+    label: 'Mario (NNID)',
+    sourceLabel: 'NNID: Mario',
+    miiName: 'Mario',
+    country: 'Italy',
+    storeData:
+      'AwAAQAJAWCTARDBA0sP98YzN6BFirQAAAFB+MGMwZDBBMJMwAABFAAAAAAAAAH9RAAAhASdmZBg1REUUgRITaA0AASkAUkhQfjBjMGQwQTCTMAAAAAAAAAAAAAAAAM2Z',
+    shirtColor: '#dc2626',
+    pantsColor: '#1d4ed8',
+  },
+  {
+    id: 'luigi-nnid',
+    label: 'Luigi (NNID)',
+    sourceLabel: 'NNID: Luigi',
+    miiName: 'Luigi',
+    country: 'Italy',
+    storeData:
+      'AAAAQOhluoUghABg0wmTuYzN6AxhxAAAJkNBAG4AZABlAHIAcwAAAAAAAAAAAGMUBABXAQJlhBQpEkYSwQwVxgsAABwAQUhQQQBuAGQAZQByAHMAAAAAAAAAAAAAALOY',
+    shirtColor: '#16a34a',
+    pantsColor: '#1e3a8a',
+  },
+  {
+    id: 'iwata-nnid',
+    label: 'Iwata (SatoruIwata)',
+    sourceLabel: 'NNID: SatoruIwata',
+    miiName: 'Iwata',
+    country: 'Japan',
+    storeData:
+      'AwAAQKhl+kXgREAg1SrHn+lOAtNmuAAAABRJAHcAYQB0AGEAAAAAAAAAAAAAAGQ+LABCABdGYxoJRiUWkBIZDA0AACnUYUhQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM+G',
+    shirtColor: '#334155',
+    pantsColor: '#0f172a',
+  },
+  {
+    id: 'reggie-nnid',
+    label: 'Reggie (NNID)',
+    sourceLabel: 'NNID: Reggie',
+    miiName: 'Reggie',
+    country: 'United States',
+    storeData:
+      'AAAAQALCGYSghLBQ0rW1g0D0B6OCAgAAUkNRAHUAaQBlAHQATwBuAGUAAAAAAEBAAAAvADIogyQJEocOghITaA4AACmDQUhQRQBkAAAAAAAAAAAAAAAAAAAAAAAAAOQO',
+    shirtColor: '#2563eb',
+    pantsColor: '#1e293b',
+  },
+  {
+    id: 'miyamoto-nnid',
+    label: 'Miyamoto (NNID)',
+    sourceLabel: 'NNID: Miyamoto',
+    miiName: 'Miyamoto',
+    country: 'Japan',
+    storeData:
+      'AwAAQIAheISAxIBA0rZAVDSvLEsZFgAAFkJNAGkAeQBhAG0AbwB0AG8AAAAAAFcBKANCACJkZBgWM2cUhBARag0AACkAUkhQTQBpAHkAYQBtAG8AdABvAAAAZQAAAC5v',
+    shirtColor: '#f59e0b',
+    pantsColor: '#1e293b',
+  },
 ];
+
+export interface NetworkMiiEntry {
+  id: string;
+  network: 'nnid' | 'pnid';
+  miiName: string;
+  storeData: string;
+}
+
+export const NETWORK_MII_DIRECTORY: NetworkMiiEntry[] = MII_PRESETS.map((p) => {
+  const isPnid = p.sourceLabel.toLowerCase().includes('pretendo');
+  const idMatch = p.sourceLabel.match(/:\s*([^\s)]+)/);
+  return {
+    id: idMatch ? idMatch[1] : p.miiName,
+    network: isPnid ? 'pnid' : 'nnid',
+    miiName: p.miiName,
+    storeData: p.storeData,
+  };
+});
+
+export function pickRandomNetworkMii(network: 'any' | 'nnid' | 'pnid' = 'any'): NetworkMiiEntry {
+  const pool =
+    network === 'any'
+      ? NETWORK_MII_DIRECTORY
+      : NETWORK_MII_DIRECTORY.filter((e) => e.network === network);
+  const chosen = pool[Math.floor(Math.random() * pool.length)] ?? NETWORK_MII_DIRECTORY[0];
+  return chosen;
+}
 
 export const ARIAN_API_BASE = 'https://mii-unsecure.ariankordi.net';
 

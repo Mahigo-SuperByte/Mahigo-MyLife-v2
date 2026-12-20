@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AccessoryId, CarriedItemId } from '../game/types';
+import type { AccessoryId, CarriedItemId, OutfitStyleId } from '../game/types';
 import { getExpressionInfo } from '../game/expressions';
 import { createToonMaterial } from './toonMaterials';
 import { buildCarriedItemMesh, type BuiltCarriedItem } from './carriedItems';
@@ -15,6 +15,7 @@ export interface RigAppearance {
   shirtColor: string;
   pantsColor: string;
   accessoryId: AccessoryId;
+  outfitStyle?: OutfitStyleId;
 }
 
 export interface CharacterRig {
@@ -371,6 +372,122 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
     }
   };
 
+  const outfitGroup = new THREE.Group();
+  torso.add(outfitGroup);
+
+  const rebuildOutfitStyle = (
+    style: OutfitStyleId = 'default',
+    shirtColor: string,
+    pantsColor: string,
+  ) => {
+    while (outfitGroup.children.length > 0) {
+      const child = outfitGroup.children[0];
+      outfitGroup.remove(child);
+      disposeObject3D(child);
+    }
+
+    if (style === 'shirt_skirt') {
+      const skirtMat = createToonMaterial(pantsColor);
+      const skirt = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.29, 0.44, 0.36, 16, 1, false),
+        skirtMat,
+      );
+      skirt.position.set(0, -0.06, 0);
+      skirt.castShadow = true;
+      const pleatMat = createToonMaterial(0x0f172a);
+      for (let i = 0; i < 6; i++) {
+        const pleat = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.36, 0.02), pleatMat);
+        const ang = (i / 6) * Math.PI * 2;
+        pleat.position.set(Math.sin(ang) * 0.36, -0.06, Math.cos(ang) * 0.36);
+        pleat.rotation.y = ang;
+        outfitGroup.add(pleat);
+      }
+      outfitGroup.add(skirt);
+    } else if (style === 'blazer') {
+      const lapelMat = createToonMaterial(shirtColor);
+      const tieMat = createToonMaterial(0x0f172a);
+      const goldMat = createToonMaterial(0xf59e0b);
+
+      const lapelL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.04), lapelMat);
+      lapelL.position.set(-0.16, 0.38, 0.16);
+      lapelL.rotation.z = -0.18;
+      const lapelR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.04), lapelMat);
+      lapelR.position.set(0.16, 0.38, 0.16);
+      lapelR.rotation.z = 0.18;
+
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, 0.03), tieMat);
+      tie.position.set(0, 0.34, 0.165);
+      const knot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.04), tieMat);
+      knot.position.set(0, 0.49, 0.17);
+
+      for (let i = 0; i < 2; i++) {
+        const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 8), goldMat);
+        btn.rotation.x = Math.PI / 2;
+        btn.position.set(0, 0.18 - i * 0.08, 0.165);
+        outfitGroup.add(btn);
+      }
+      outfitGroup.add(lapelL, lapelR, tie, knot);
+    } else if (style === 'hoodie') {
+      const hoodMat = createToonMaterial(shirtColor);
+      const hood = new THREE.Mesh(
+        new THREE.TorusGeometry(0.19, 0.055, 8, 16, Math.PI * 1.3),
+        hoodMat,
+      );
+      hood.rotation.x = -Math.PI / 2;
+      hood.rotation.z = Math.PI * 0.85;
+      hood.position.set(0, 0.58, -0.06);
+
+      const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.06), hoodMat);
+      pouch.position.set(0, 0.17, 0.16);
+
+      const stringMat = createToonMaterial(0xf8fafc);
+      const strL = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.14, 6), stringMat);
+      strL.position.set(-0.07, 0.45, 0.165);
+      const strR = strL.clone();
+      strR.position.x = 0.07;
+
+      outfitGroup.add(hood, pouch, strL, strR);
+    } else if (style === 'sweater') {
+      const ribMat = createToonMaterial(shirtColor);
+      const rollneck = new THREE.Mesh(
+        new THREE.TorusGeometry(0.16, 0.048, 8, 16),
+        ribMat,
+      );
+      rollneck.rotation.x = Math.PI / 2;
+      rollneck.position.set(0, 0.59, 0);
+
+      const hem = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.08, 0.32), ribMat);
+      hem.position.set(0, 0.05, 0);
+
+      outfitGroup.add(rollneck, hem);
+    } else if (style === 'crop_top') {
+      const midriff = new THREE.Mesh(new THREE.BoxGeometry(0.53, 0.12, 0.28), skinMat);
+      midriff.position.set(0, 0.08, 0.01);
+      outfitGroup.add(midriff);
+    } else if (style === 'panjabi') {
+      const tunicMat = createToonMaterial(shirtColor);
+      const goldMat = createToonMaterial(0xf59e0b);
+
+      const tunic = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.29, 0.36, 0.52, 16),
+        tunicMat,
+      );
+      tunic.position.set(0, -0.14, 0);
+      tunic.castShadow = true;
+
+      const mandarin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.15, 0.09, 14),
+        goldMat,
+      );
+      mandarin.position.set(0, 0.62, 0);
+
+      const placket = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.38, 0.03), goldMat);
+      placket.position.set(0, 0.36, 0.165);
+
+      outfitGroup.add(tunic, mandarin, placket);
+    }
+  };
+
   const setCarriedItem = (itemId: CarriedItemId) => {
     if (itemId === currentCarriedId) return;
     currentCarriedId = itemId;
@@ -387,6 +504,7 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
   };
 
   rebuildAccessories(initialAppearance.accessoryId);
+  rebuildOutfitStyle(initialAppearance.outfitStyle, initialAppearance.shirtColor, initialAppearance.pantsColor);
 
   const rig: CharacterRig = {
     root,
@@ -448,6 +566,7 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
       shirtMat.color.set(appearance.shirtColor);
       pantsMat.color.set(appearance.pantsColor);
       rebuildAccessories(appearance.accessoryId);
+      rebuildOutfitStyle(appearance.outfitStyle, appearance.shirtColor, appearance.pantsColor);
     },
     setNametag: (label: string, country?: string) => {
       if (nametagSprite) {

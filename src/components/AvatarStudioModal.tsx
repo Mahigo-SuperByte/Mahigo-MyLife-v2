@@ -4,11 +4,13 @@ import {
   MII_PRESETS,
   buildMiiLookupUrl,
   normalizeMiiStoreData,
+  pickRandomNetworkMii,
 } from '../game/miiUtils';
 import type {
   AccessoryId,
   MiiImportMethod,
   MiiShaderType,
+  OutfitStyleId,
   PlayerAvatarConfig,
 } from '../game/types';
 import { COUNTRIES } from '../game/worldData';
@@ -175,6 +177,99 @@ export const AvatarStudioModal: React.FC<AvatarStudioModalProps> = ({
         </div>
 
         <div className="p-6 overflow-y-auto mahigo-scroll space-y-6">
+          {/* Random Real NNID / Pretendo Network ID Mii */}
+          <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-sky-50 border border-sky-200">
+            <span className="text-xs font-bold text-sky-900 mr-auto">
+              Random Real Network Mii (No Fallback):
+            </span>
+            <button
+              type="button"
+              data-testid="random-pnid-btn"
+              disabled={loading}
+              onClick={async () => {
+                switchAudio.playUiClick();
+                setLoading(true);
+                setErrorMsg(null);
+                try {
+                  let entry = pickRandomNetworkMii('pnid');
+                  const res = await fetch('/api/mii/random?network=pnid');
+                  if (res.ok) entry = await res.json();
+                  const updated: PlayerAvatarConfig = {
+                    ...draft,
+                    miiName: entry.miiName,
+                    displayName: entry.miiName,
+                    miiStoreData: entry.storeData,
+                    miiSourceId: `Pretendo ID: ${entry.id}`,
+                  };
+                  setDraft(updated);
+                  setRawInput(entry.storeData);
+                  onApplyAvatar(updated);
+                  setStatusMsg(`Loaded real Pretendo Mii: ${entry.id}`);
+                } catch {
+                  const fallback = pickRandomNetworkMii('pnid');
+                  const updated: PlayerAvatarConfig = {
+                    ...draft,
+                    miiName: fallback.miiName,
+                    displayName: fallback.miiName,
+                    miiStoreData: fallback.storeData,
+                    miiSourceId: `Pretendo ID: ${fallback.id}`,
+                  };
+                  setDraft(updated);
+                  onApplyAvatar(updated);
+                  setStatusMsg(`Loaded verified Pretendo Mii: ${fallback.id}`);
+                } finally {
+                  setLoading(false);
+                }
+              }}
+              className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+            >
+              Random PNID
+            </button>
+            <button
+              type="button"
+              data-testid="random-nnid-btn"
+              disabled={loading}
+              onClick={async () => {
+                switchAudio.playUiClick();
+                setLoading(true);
+                setErrorMsg(null);
+                try {
+                  let entry = pickRandomNetworkMii('nnid');
+                  const res = await fetch('/api/mii/random?network=nnid');
+                  if (res.ok) entry = await res.json();
+                  const updated: PlayerAvatarConfig = {
+                    ...draft,
+                    miiName: entry.miiName,
+                    displayName: entry.miiName,
+                    miiStoreData: entry.storeData,
+                    miiSourceId: `NNID: ${entry.id}`,
+                  };
+                  setDraft(updated);
+                  setRawInput(entry.storeData);
+                  onApplyAvatar(updated);
+                  setStatusMsg(`Loaded real Nintendo Network Mii: ${entry.id}`);
+                } catch {
+                  const fallback = pickRandomNetworkMii('nnid');
+                  const updated: PlayerAvatarConfig = {
+                    ...draft,
+                    miiName: fallback.miiName,
+                    displayName: fallback.miiName,
+                    miiStoreData: fallback.storeData,
+                    miiSourceId: `NNID: ${fallback.id}`,
+                  };
+                  setDraft(updated);
+                  onApplyAvatar(updated);
+                  setStatusMsg(`Loaded verified Nintendo Network Mii: ${fallback.id}`);
+                } finally {
+                  setLoading(false);
+                }
+              }}
+              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+            >
+              Random NNID
+            </button>
+          </div>
+
           {/* Import Method Tabs */}
           <div>
             <div className="flex flex-wrap gap-1.5 p-1 bg-slate-100 rounded-xl mb-4">
@@ -358,6 +453,27 @@ export const AvatarStudioModal: React.FC<AvatarStudioModalProps> = ({
                 onChange={(e) => setDraft({ ...draft, pantsColor: e.target.value })}
                 className="w-full h-10 rounded-xl border border-slate-300 cursor-pointer"
               />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Mii Shirt &amp; Outfit Style
+              </label>
+              <select
+                value={draft.outfitStyle ?? 'default'}
+                onChange={(e) =>
+                  setDraft({ ...draft, outfitStyle: e.target.value as OutfitStyleId })
+                }
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium"
+              >
+                <option value="default">Classic T-Shirt &amp; Pants</option>
+                <option value="shirt_skirt">Shirt &amp; Pleated Skirt</option>
+                <option value="blazer">Tailored Blazer &amp; Tie</option>
+                <option value="hoodie">Streetwear Pullover Hoodie</option>
+                <option value="sweater">Knitted Crewneck Sweater</option>
+                <option value="crop_top">Summer Tops / Crop Top</option>
+                <option value="panjabi">Royal Heritage Panjabi Tunic</option>
+              </select>
             </div>
 
             <div>

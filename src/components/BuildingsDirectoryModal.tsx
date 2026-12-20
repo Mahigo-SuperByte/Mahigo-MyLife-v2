@@ -43,7 +43,7 @@ export const BuildingsDirectoryModal: React.FC<BuildingsDirectoryModalProps> = (
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1 text-sm font-mono-num font-bold text-sky-300">
               <Coins className="w-4 h-4 text-amber-400" />
-              {progress.azureCoins} AC
+              {progress.azureCoins} MhAC
             </span>
             <button
               type="button"
@@ -141,7 +141,7 @@ export const BuildingsDirectoryModal: React.FC<BuildingsDirectoryModalProps> = (
                       }}
                       className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold whitespace-nowrap"
                     >
-                      Buy ({b.price} AC)
+                      Buy ({b.price} MhAC)
                     </button>
                   )}
 
