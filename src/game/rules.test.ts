@@ -34,10 +34,12 @@ import {
   SHOP_ITEMS,
   VENDING_ITEMS,
   advanceEwcClockMinutes,
+  areVehiclesActiveInPhase,
   findNearestInteractable,
   getBuildingClosedNotice,
   getCountryWorldTheme,
   getCurrentDayCyclePhase,
+  getInteriorEmployeePlacements,
   getNpcDoorSpawn,
   getNpcPhaseGreeting,
   getNpcResidenceInfo,
@@ -51,6 +53,8 @@ import {
   isBuildingClosedForSleep,
   isEmployeeLivingInsideBuilding,
   isNpcSleepPhase,
+  isShiftSneakingWhenIdle,
+  isStreetlightActivePhase,
   pickNightResidenceForNpc,
   resolveMovement,
   resolveWorldClockState,
@@ -830,3 +834,79 @@ test('Employees live inside Selling/Buying Buildings except Star Cineplex, and R
   });
   assert.match(mylifeUrl, /shaderType=switch/);
 });
+
+test('Night turns streetlights ON and hides vehicles, Day turns streetlights OFF and shows vehicles', () => {
+  assert.equal(isStreetlightActivePhase('day'), false);
+  assert.equal(isStreetlightActivePhase('sunrise'), false);
+  assert.equal(isStreetlightActivePhase('dawn'), false);
+  assert.equal(isStreetlightActivePhase('sunset'), true);
+  assert.equal(isStreetlightActivePhase('night'), true);
+  assert.equal(isStreetlightActivePhase('midnight'), true);
+
+  assert.equal(areVehiclesActiveInPhase('day'), true);
+  assert.equal(areVehiclesActiveInPhase('sunrise'), true);
+  assert.equal(areVehiclesActiveInPhase('dawn'), true);
+  assert.equal(areVehiclesActiveInPhase('sunset'), true);
+  assert.equal(areVehiclesActiveInPhase('night'), false);
+  assert.equal(areVehiclesActiveInPhase('midnight'), false);
+});
+
+test('Shift sneaking activates ONLY when holding Shift while not walking', () => {
+  assert.equal(
+    isShiftSneakingWhenIdle(0, true, { isSitting: false, isGrounded: true, isRiding: false }),
+    true,
+  );
+  assert.equal(
+    isShiftSneakingWhenIdle(1, true, { isSitting: false, isGrounded: true, isRiding: false }),
+    false,
+  );
+  assert.equal(
+    isShiftSneakingWhenIdle(0, false, { isSitting: false, isGrounded: true, isRiding: false }),
+    false,
+  );
+  assert.equal(
+    isShiftSneakingWhenIdle(0, true, { isSitting: true, isGrounded: true, isRiding: false }),
+    false,
+  );
+  assert.equal(
+    isShiftSneakingWhenIdle(0, true, { isSitting: false, isGrounded: false, isRiding: false }),
+    false,
+  );
+  assert.equal(
+    isShiftSneakingWhenIdle(0, true, { isSitting: false, isGrounded: true, isRiding: true }),
+    false,
+  );
+});
+
+test('Every NPC in Family Homes & Buildings has valid real FFL.js/Mii StoreData and solid interior collision inside every building', () => {
+  for (const npc of NPCS) {
+    assert.ok(npc.miiStoreData && npc.miiStoreData.length >= 64, `${npc.name} must have real StoreData`);
+  }
+
+  // Every commercial/service building places all assigned employees inside walls with solid collision
+  const serviceBuildings = BUILDINGS.filter((b) => !b.isHomeLike);
+  for (const b of serviceBuildings) {
+    const placements = getInteriorEmployeePlacements(b.zone);
+    const assigned = NPCS.filter((n) => n.buildingId === b.zone);
+    assert.equal(placements.length, assigned.length, `All ${b.name} employees must be placed inside`);
+
+    const circles = getZoneCircleColliders(b.zone);
+    assert.equal(circles.length, assigned.length, `All ${b.name} employees must have colliders`);
+
+    for (const p of placements) {
+      assert.ok(Math.abs(p.x) < 6.0 && Math.abs(p.z) < 6.0, `${p.npc.name} inside ${b.name} walls`);
+      // Walking directly toward employee p resolves solid pushout collision
+      const pushed = resolveMovement(p.x, p.z + 1.2, 0, -1.0, b.zone, 0.55);
+      const dist = Math.hypot(pushed.x - p.x, pushed.z - p.z);
+      assert.equal(pushed.collided, true, `Player collides with ${p.npc.name} inside ${b.name}`);
+      assert.ok(dist >= p.radius + 0.54, `Player stays outside ${p.npc.name}'s body radius inside ${b.name}`);
+    }
+  }
+
+  // Specifically confirm Artisan Dress employees match assigned NPCs inside walls and collide cleanly
+  assert.equal(
+    getInteriorEmployeePlacements('artisan').length,
+    NPCS.filter((n) => n.buildingId === 'artisan').length,
+  );
+});
+

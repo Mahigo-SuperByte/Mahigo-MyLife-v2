@@ -15,14 +15,17 @@ import {
   PLAZA_TRASH_BINS,
   PLAZA_VENDING_MACHINES,
   SAARC_FLAG_POLES,
+  areVehiclesActiveInPhase,
   buildingHasAssignedNpc,
   getBuildingFrontSpawn,
   getCountryWorldTheme,
+  getInteriorEmployeePlacements,
   getNpcPhaseGreeting,
   getNpcResidenceInfo,
   isBuildingClosedForSleep,
   isHomeLikeZone,
   isNpcSleepPhase,
+  isStreetlightActivePhase,
   pickNightResidenceForNpc,
   resolveMovement,
   type CircleCollider,
@@ -89,7 +92,7 @@ export interface BuiltWorldResult {
   setWorldCountry: (country: string) => void;
   animateWorld: (elapsed: number, dt: number) => void;
   getSwingSeatTransform: (index?: number) => { x: number; y: number; z: number; angle: number };
-  getDynamicObjectColliders: () => CircleCollider[];
+  getDynamicObjectColliders: (zone?: WorldZone) => CircleCollider[];
   getVehicles: () => LiveVehicleRef[];
   getVehicleTransform: (vehicleId: string) => { x: number; y: number; z: number; yaw: number; name: string } | null;
   dispose: () => void;
@@ -1448,8 +1451,16 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
   const lanternCount = 8;
   const streetLights: THREE.PointLight[] = [];
   const lanternGlobes: THREE.Mesh[] = [];
+  const lanternHalos: THREE.Mesh[] = [];
   const lanternGlobeGeo = new THREE.SphereGeometry(0.26, 12, 10);
-  const lanternGlobeMat = createToonMaterial(0xfef08a, { emissive: 0xf59e0b, emissiveIntensity: 0.8 });
+  const lanternHaloGeo = new THREE.SphereGeometry(0.58, 10, 8);
+  const lanternGlobeMat = createToonMaterial(0xe2e8f0, { emissive: 0xf59e0b, emissiveIntensity: 0 });
+  const lanternHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xfef08a,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+  });
 
   for (let i = 0; i < lanternCount; i++) {
     const angle = (i / lanternCount) * Math.PI * 2 + 0.15;
@@ -1464,12 +1475,17 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     const lamp = new THREE.Mesh(lanternGlobeGeo, lanternGlobeMat);
     lamp.position.set(lx, 3.9, lz);
 
-    const light = new THREE.PointLight(0xfef08a, 0, 16);
-    light.position.set(lx, 3.8, lz);
+    const halo = new THREE.Mesh(lanternHaloGeo, lanternHaloMat);
+    halo.position.set(lx, 3.9, lz);
+    halo.visible = false;
+
+    const light = new THREE.PointLight(0xfef08a, 0, 22, 1.4);
+    light.position.set(lx, 3.85, lz);
 
     streetLights.push(light);
     lanternGlobes.push(lamp);
-    plazaGroup.add(post, lamp, light);
+    lanternHalos.push(halo);
+    plazaGroup.add(post, lamp, halo, light);
   }
 
   // 5. InstancedMesh Stylized Toon Trees around outer promenade
@@ -1560,6 +1576,9 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         storeData: npcDef.miiStoreData,
         shaderType: 'mylife',
         texResolution: 256,
+        initialExpression: npcDef.defaultExpression ?? 1,
+        preloadExpressions: false,
+        noProceduralFallback: true,
       })
       .then(() => {
         rig.setExpression(npcDef.defaultExpression ?? 1);
@@ -1897,7 +1916,17 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       const globe = new THREE.Mesh(lanternGlobeGeo, lanternGlobeMat);
       globe.position.set(side, 5.2, 0);
       lanternGlobes.push(globe);
-      lg.add(globe);
+      const halo = new THREE.Mesh(lanternHaloGeo, lanternHaloMat);
+      halo.position.set(side, 5.2, 0);
+      halo.visible = false;
+      lanternHalos.push(halo);
+      lg.add(globe, halo);
+    }
+    if (i % 3 === 0) {
+      const avLight = new THREE.PointLight(0xfef08a, 0, 26, 1.35);
+      avLight.position.set(0, 5.0, 0);
+      streetLights.push(avLight);
+      lg.add(avLight);
     }
     const banner = new THREE.Mesh(
       new THREE.BoxGeometry(0.46, 1.15, 0.04),
@@ -2068,6 +2097,9 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         storeData: preset.storeData,
         shaderType: 'mylife',
         texResolution: 256,
+        initialExpression: 1,
+        preloadExpressions: false,
+        noProceduralFallback: true,
       })
       .then(() => {
         rig.setExpression(1);
@@ -2215,6 +2247,8 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     v.group.rotation.y = s.yaw;
   });
 
+  let vehiclesVisible = true;
+
   // 8. Functional 3D Interior Scene (Home, Apartments, Shops)
   const hardwoodTex = createHardwoodTexture(renderer);
   let roomLampLight: THREE.PointLight | null = null;
@@ -2225,6 +2259,7 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
   let capsuleGlowMats: THREE.MeshToonMaterial[] = [];
   let capsuleZSprites: THREE.Sprite[] = [];
   let interiorNpcRigs: CharacterRig[] = [];
+  let interiorNpcColliders: CircleCollider[] = [];
 
   const updateCapsulePodVisuals = (sleeping: boolean) => {
     capsuleCurtains.forEach((curtain) => {
@@ -2266,6 +2301,7 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       rig.dispose();
     }
     interiorNpcRigs = [];
+    interiorNpcColliders = [];
     while (interiorGroup.children.length > 0) {
       const ch = interiorGroup.children[0];
       interiorGroup.remove(ch);
@@ -2471,18 +2507,25 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         updateCapsulePodVisuals(Boolean(currentSleepPhase));
       }
 
-      // At Night/Midnight, show random people resting/sleeping inside Family Homes!
-      if (zone.startsWith('home') && currentSleepPhase) {
+      // At Night/Midnight, show real FFL.js/GLB Miis resting/sleeping inside every Family Home & Capsule Hotel!
+      if ((zone.startsWith('home') || zone === 'apartment_2a') && currentSleepPhase) {
         const sleepersFromState = npcs.filter((n) => !n.buildingId && n.sleepZone === zone);
         const fallbackSleepers =
           sleepersFromState.length > 0
             ? sleepersFromState.map((s) => NPCS.find((d) => d.id === s.id)!).filter(Boolean)
             : NPCS.filter((d) => !d.buildingId && getNpcResidenceInfo(d).homeZone === zone).slice(0, 3);
-        const homeSpots: Array<{ x: number; z: number; yaw: number }> = [
-          { x: 2.3, z: -3.2, yaw: 0.4 },
-          { x: -1.8, z: -2.2, yaw: -0.3 },
-          { x: 0.4, z: -4.2, yaw: 0.1 },
-        ];
+        const homeSpots: Array<{ x: number; z: number; yaw: number }> =
+          zone === 'apartment_2a'
+            ? [
+                { x: 3.6, z: 2.2, yaw: -Math.PI / 2 },
+                { x: 3.6, z: 3.6, yaw: -Math.PI / 2 },
+                { x: 3.6, z: 5.0, yaw: -Math.PI / 2 },
+              ]
+            : [
+                { x: 2.3, z: -3.2, yaw: 0.4 },
+                { x: -1.8, z: -2.2, yaw: -0.3 },
+                { x: 0.4, z: -4.2, yaw: 0.1 },
+              ];
         fallbackSleepers.slice(0, 3).forEach((guestDef, gi) => {
           const spot = homeSpots[gi];
           const guestRig = createCharacterRig({
@@ -2495,7 +2538,10 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
           if (guestDef.scale && guestDef.scale !== 1) {
             guestRig.root.scale.setScalar(guestDef.scale);
           }
-          guestRig.setNametag(guestDef.name, 'Sleeping in Family Home');
+          guestRig.setNametag(
+            guestDef.name,
+            zone === 'apartment_2a' ? 'Capsule Hotel Guest' : 'Sleeping in Family Home',
+          );
           guestRig.setSpeechBubble('Zzz... Good night! 🏠🌙');
           guestRig.setExpression(33);
           void guestRig
@@ -2503,10 +2549,14 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
               storeData: guestDef.miiStoreData,
               shaderType: 'mylife',
               texResolution: 256,
+              initialExpression: 33,
+              preloadExpressions: false,
+              noProceduralFallback: true,
             })
             .then(() => guestRig.setExpression(33));
           interiorGroup.add(guestRig.root);
           interiorNpcRigs.push(guestRig);
+          interiorNpcColliders.push({ x: spot.x, z: spot.z, radius: 0.48 });
         });
       }
     } else {
@@ -2770,6 +2820,34 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         const snackLight = new THREE.PointLight(0xfbbf24, 1.8, 9);
         snackLight.position.set(-4.2, 3.0, -1.6);
         interiorGroup.add(screenLight, roomLampLight, snackLight);
+
+        // Star Cineplex concession & theater employees with solid collision + real FFL.js/GLB heads
+        const cinemaStaff = getInteriorEmployeePlacements('cinema');
+        cinemaStaff.forEach(({ npc: emp, x, z, yaw, radius }) => {
+          const empRig = createCharacterRig({
+            shirtColor: emp.shirtColor,
+            pantsColor: emp.pantsColor,
+            accessoryId: emp.accessoryId ?? 'none',
+          });
+          empRig.root.position.set(x, 0, z);
+          empRig.root.rotation.y = yaw;
+          empRig.setNametag(emp.name, emp.role);
+          empRig.setSpeechBubble('Enjoy the movie & snacks!');
+          empRig.setExpression(emp.defaultExpression ?? 1);
+          void empRig
+            .setHeadFromOptions({
+              storeData: emp.miiStoreData,
+              shaderType: 'mylife',
+              texResolution: 256,
+              initialExpression: emp.defaultExpression ?? 1,
+              preloadExpressions: false,
+              noProceduralFallback: true,
+            })
+            .then(() => empRig.setExpression(emp.defaultExpression ?? 1));
+          interiorGroup.add(empRig.root);
+          interiorNpcRigs.push(empRig);
+          interiorNpcColliders.push({ x, z, radius });
+        });
       } else {
         const st = themeMap[zone] ?? {
           counter: 0x0284c7,
@@ -2817,8 +2895,8 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         }
 
         // Employees live inside any Selling/Buying/Service Building (except Star Cineplex, handled in branch above)
-        const residentEmployees = NPCS.filter((n) => n.buildingId === zone);
-        if (residentEmployees.length > 0) {
+        const residentPlacements = getInteriorEmployeePlacements(zone);
+        if (residentPlacements.length > 0) {
           // Cozy Employee Living Quarters corner inside the building
           const bedFrame = new THREE.Mesh(
             new THREE.BoxGeometry(2.4, 0.48, 2.8),
@@ -2858,14 +2936,14 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
           qSign.position.set(4.7, 2.35, -6.72);
           interiorGroup.add(bedFrame, mattress, blanket, pillow, stand, qSign);
 
-          residentEmployees.forEach((emp, ei) => {
+          residentPlacements.forEach(({ npc: emp, x, z, yaw, radius }) => {
             const empRig = createCharacterRig({
               shirtColor: emp.shirtColor,
               pantsColor: emp.pantsColor,
               accessoryId: emp.accessoryId ?? 'none',
             });
-            empRig.root.position.set(1.2 + ei * 1.4, 0, -2.0);
-            empRig.root.rotation.y = 0.25;
+            empRig.root.position.set(x, 0, z);
+            empRig.root.rotation.y = yaw;
             empRig.setNametag(emp.name, `Lives inside ${st.title}`);
             empRig.setSpeechBubble(`Welcome! I live right inside ${st.title}!`);
             empRig.setExpression(emp.defaultExpression ?? 1);
@@ -2874,10 +2952,14 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
                 storeData: emp.miiStoreData,
                 shaderType: 'mylife',
                 texResolution: 256,
+                initialExpression: emp.defaultExpression ?? 1,
+                preloadExpressions: false,
+                noProceduralFallback: true,
               })
               .then(() => empRig.setExpression(emp.defaultExpression ?? 1));
             interiorGroup.add(empRig.root);
             interiorNpcRigs.push(empRig);
+            interiorNpcColliders.push({ x, z, radius });
           });
         }
 
@@ -2915,14 +2997,20 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       return lampOn;
     },
     setWorldDayPhase: (phase: DayCyclePhase) => {
-      const isNight = phase === 'night' || phase === 'midnight' || phase === 'sunset';
-      const lanternIntensity = phase === 'midnight' ? 2.8 : phase === 'night' ? 2.4 : phase === 'sunset' ? 1.2 : 0;
+      const lightsOn = isStreetlightActivePhase(phase);
+      const lanternIntensity = !lightsOn ? 0 : phase === 'midnight' ? 3.8 : phase === 'night' ? 3.2 : 1.5;
       streetLights.forEach((light) => {
         light.intensity = lanternIntensity;
       });
-      lanternGlobes.forEach((globe) => {
-        const mat = globe.material as THREE.MeshToonMaterial;
-        mat.emissiveIntensity = isNight ? 0.9 : 0.1;
+      lanternGlobeMat.color.setHex(lightsOn ? 0xfef08a : 0xe2e8f0);
+      lanternGlobeMat.emissiveIntensity = !lightsOn ? 0 : phase === 'sunset' ? 1.1 : 1.85;
+      lanternHalos.forEach((halo) => {
+        halo.visible = lightsOn;
+      });
+
+      vehiclesVisible = areVehiclesActiveInPhase(phase);
+      ringVehicles.forEach((v) => {
+        v.group.visible = vehiclesVisible;
       });
 
       const nextSleeping = isNpcSleepPhase(phase);
@@ -3094,50 +3182,51 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         bf.mesh.children[1].rotation.y = -flap;
       }
 
-      // Animate Ring Road vehicles (Bus, CNG Auto, Tuk-Tuk) with forward-facing tangent yaw,
-      // wheel rotation, and SOLID vehicle-to-vehicle collision / convoy braking (zero ghosting!)
-      const LOOP_LEN = 320;
-      for (const v of ringVehicles) {
-        let effectiveSpeed = v.speed;
-        for (const other of ringVehicles) {
-          if (other.id === v.id) continue;
-          const forwardArc = ((other.progress - v.progress + 1) % 1) * LOOP_LEN;
-          const safeGap = v.radius + other.radius + 3.2;
-          const slowGap = safeGap + 5.0;
-          if (forwardArc > 0 && forwardArc < safeGap) {
-            effectiveSpeed = 0;
-            break;
+      // Animate Ring Road vehicles (Bus, CNG Auto, Tuk-Tuk) during daytime; hidden & paused at Night!
+      if (vehiclesVisible) {
+        const LOOP_LEN = 320;
+        for (const v of ringVehicles) {
+          let effectiveSpeed = v.speed;
+          for (const other of ringVehicles) {
+            if (other.id === v.id) continue;
+            const forwardArc = ((other.progress - v.progress + 1) % 1) * LOOP_LEN;
+            const safeGap = v.radius + other.radius + 3.2;
+            const slowGap = safeGap + 5.0;
+            if (forwardArc > 0 && forwardArc < safeGap) {
+              effectiveSpeed = 0;
+              break;
+            }
+            if (forwardArc > 0 && forwardArc < slowGap) {
+              const blend = (forwardArc - safeGap) / (slowGap - safeGap);
+              effectiveSpeed = Math.min(effectiveSpeed, Math.min(other.speed, v.speed * Math.max(0.15, blend)));
+            }
           }
-          if (forwardArc > 0 && forwardArc < slowGap) {
-            const blend = (forwardArc - safeGap) / (slowGap - safeGap);
-            effectiveSpeed = Math.min(effectiveSpeed, Math.min(other.speed, v.speed * Math.max(0.15, blend)));
+          const nextProgress = (v.progress + effectiveSpeed * dt) % 1;
+          const candidate = sampleRingLoop(nextProgress);
+          const wouldCollide = ringVehicles.some(
+            (other) =>
+              other.id !== v.id &&
+              Math.hypot(candidate.x - other.x, candidate.z - other.z) < v.radius + other.radius + 1.8,
+          );
+          if (!wouldCollide) {
+            v.progress = nextProgress;
+            const ahead = sampleRingLoop((v.progress + 0.004) % 1);
+            const dx = ahead.x - candidate.x;
+            const dz = ahead.z - candidate.z;
+            const heading = Math.hypot(dx, dz) > 1e-4 ? Math.atan2(dx, dz) : candidate.yaw;
+            v.x = candidate.x;
+            v.z = candidate.z;
+            v.yaw = heading;
+            v.group.position.set(candidate.x, 0.04, candidate.z);
+            v.group.rotation.y = heading;
+            for (const w of v.wheels) {
+              w.rotation.x += dt * (effectiveSpeed / 0.022) * 7.5;
+            }
           }
         }
-        const nextProgress = (v.progress + effectiveSpeed * dt) % 1;
-        const candidate = sampleRingLoop(nextProgress);
-        const wouldCollide = ringVehicles.some(
-          (other) =>
-            other.id !== v.id &&
-            Math.hypot(candidate.x - other.x, candidate.z - other.z) < v.radius + other.radius + 1.8,
-        );
-        if (!wouldCollide) {
-          v.progress = nextProgress;
-          const ahead = sampleRingLoop((v.progress + 0.004) % 1);
-          const dx = ahead.x - candidate.x;
-          const dz = ahead.z - candidate.z;
-          const heading = Math.hypot(dx, dz) > 1e-4 ? Math.atan2(dx, dz) : candidate.yaw;
-          v.x = candidate.x;
-          v.z = candidate.z;
-          v.yaw = heading;
-          v.group.position.set(candidate.x, 0.04, candidate.z);
-          v.group.rotation.y = heading;
-          for (const w of v.wheels) {
-            w.rotation.x += dt * (effectiveSpeed / 0.022) * 7.5;
-          }
+        for (const riderRig of vehicleRiderRigs) {
+          riderRig.animate({ dt, elapsed, speed: 0, isJumping: false, isSitting: true, squashY: 1 });
         }
-      }
-      for (const riderRig of vehicleRiderRigs) {
-        riderRig.animate({ dt, elapsed, speed: 0, isJumping: false, isSitting: true, squashY: 1 });
       }
       for (const intRig of interiorNpcRigs) {
         intRig.animate({ dt, elapsed, speed: 0, isJumping: false, isSitting: false, squashY: 1 });
@@ -3280,18 +3369,25 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       seat.getWorldPosition(pos);
       return { x: pos.x, y: pos.y, z: pos.z, angle: pivot.rotation.x };
     },
-    getDynamicObjectColliders: () =>
-      ringVehicles.map((v) => ({ x: v.x, z: v.z, radius: v.radius })),
+    getDynamicObjectColliders: (zone: WorldZone = 'plaza') =>
+      zone === 'plaza'
+        ? vehiclesVisible
+          ? ringVehicles.map((v) => ({ x: v.x, z: v.z, radius: v.radius }))
+          : []
+        : interiorNpcColliders,
     getVehicles: () =>
-      ringVehicles.map((v) => ({
-        id: v.id,
-        name: v.name,
-        x: v.x,
-        z: v.z,
-        yaw: v.yaw,
-        radius: v.radius,
-      })),
+      vehiclesVisible
+        ? ringVehicles.map((v) => ({
+            id: v.id,
+            name: v.name,
+            x: v.x,
+            z: v.z,
+            yaw: v.yaw,
+            radius: v.radius,
+          }))
+        : [],
     getVehicleTransform: (vehicleId: string) => {
+      if (!vehiclesVisible) return null;
       const v = ringVehicles.find((item) => item.id === vehicleId);
       if (!v) return null;
       return { x: v.x, y: v.seatHeight, z: v.z, yaw: v.yaw, name: v.name };

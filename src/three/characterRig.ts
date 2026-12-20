@@ -4,7 +4,6 @@ import { getExpressionInfo } from '../game/expressions';
 import { createToonMaterial } from './toonMaterials';
 import { buildCarriedItemMesh, type BuiltCarriedItem } from './carriedItems';
 import {
-  createProceduralFallbackHead,
   disposeObject3D,
   loadMiiHead,
   type LoadedMiiHeadInstance,
@@ -43,6 +42,7 @@ export interface CharacterRig {
     speed: number;
     isJumping: boolean;
     isSitting?: boolean;
+    isSneaking?: boolean;
     itemActionTimer?: number;
     headYawOffset?: number;
     headPitch?: number;
@@ -321,9 +321,9 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
   const leftLeg = buildLeg(-1);
   const rightLeg = buildLeg(1);
 
-  // Mount initial procedural fallback until real Mii loads
-  let headInstance: LoadedMiiHeadInstance | null = createProceduralFallbackHead();
-  neckSocket.add(headInstance.group);
+  // Real FFL.js / Arian GLB Mii head is mounted once loaded (zero procedural fallback spheres)
+  let headInstance: LoadedMiiHeadInstance | null = null;
+  let disposed = false;
 
   let nametagSprite: THREE.Sprite | null = null;
   let speechBubbleSprite: THREE.Sprite | null = null;
@@ -520,20 +520,31 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
     headInstance,
     setHeadFromOptions: async (opts) => {
       const token = ++loadCounter;
-      const nextHead = await loadMiiHead(opts);
-      if (token !== loadCounter) {
-        nextHead.dispose();
-        return nextHead.source;
+      const mergedOpts: MiiHeadLoadOptions = { noProceduralFallback: true, ...opts };
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (disposed || token !== loadCounter) return 'arian-glb';
+        try {
+          const nextHead = await loadMiiHead(mergedOpts);
+          if (disposed || token !== loadCounter) {
+            nextHead.dispose();
+            return nextHead.source;
+          }
+          if (headInstance) {
+            neckSocket.remove(headInstance.group);
+            headInstance.dispose();
+          }
+          headInstance = nextHead;
+          neckSocket.add(headInstance.group);
+          rig.headInstance = headInstance;
+          headInstance.setExpression(activeExpressionIdx);
+          return headInstance.source;
+        } catch {
+          if (attempt < 2) {
+            await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+          }
+        }
       }
-      if (headInstance) {
-        neckSocket.remove(headInstance.group);
-        headInstance.dispose();
-      }
-      headInstance = nextHead;
-      neckSocket.add(headInstance.group);
-      rig.headInstance = headInstance;
-      headInstance.setExpression(activeExpressionIdx);
-      return headInstance.source;
+      return headInstance ? headInstance.source : 'arian-glb';
     },
     setExpression: (idx: number) => {
       activeExpressionIdx = idx;
@@ -598,6 +609,7 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
       speed,
       isJumping,
       isSitting,
+      isSneaking,
       itemActionTimer = 0,
       headYawOffset = 0,
       headPitch = 0,
@@ -636,6 +648,18 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
         leftArm.rotation.z = THREE.MathUtils.damp(leftArm.rotation.z, -0.08, 10, dt);
         rightArm.rotation.z = THREE.MathUtils.damp(rightArm.rotation.z, 0.08, 10, dt);
         torso.rotation.x = THREE.MathUtils.damp(torso.rotation.x, Math.min(0.14, speed * 0.018), 10, dt);
+      } else if (isSneaking) {
+        // Expressive Shift-sneak crouch pose while standing still
+        const sneakBreath = Math.sin(elapsed * 2.8) * 0.01;
+        hips.position.y = THREE.MathUtils.damp(hips.position.y, 0.58 + sneakBreath, 14, dt);
+        leftLeg.rotation.x = THREE.MathUtils.damp(leftLeg.rotation.x, -0.68, 14, dt);
+        rightLeg.rotation.x = THREE.MathUtils.damp(rightLeg.rotation.x, 0.52, 14, dt);
+        leftArm.rotation.x = THREE.MathUtils.damp(leftArm.rotation.x, 0.42, 12, dt);
+        const targetSneakRightArm = currentCarriedId !== 'none' ? -0.62 : 0.42;
+        rightArm.rotation.x = THREE.MathUtils.damp(rightArm.rotation.x, targetSneakRightArm, 12, dt);
+        leftArm.rotation.z = THREE.MathUtils.damp(leftArm.rotation.z, -0.22, 12, dt);
+        rightArm.rotation.z = THREE.MathUtils.damp(rightArm.rotation.z, 0.22, 12, dt);
+        torso.rotation.x = THREE.MathUtils.damp(torso.rotation.x, 0.42, 14, dt);
       } else {
         // Gentle idle breathing
         const breath = Math.sin(elapsed * 2.2) * 0.015;
@@ -725,6 +749,8 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
       );
     },
     dispose: () => {
+      disposed = true;
+      loadCounter++;
       headInstance?.dispose();
       if (nametagSprite) {
         nametagSprite.material.map?.dispose();

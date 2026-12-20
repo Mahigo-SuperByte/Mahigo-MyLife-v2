@@ -25,6 +25,7 @@ import {
   findNearestInteractable,
   getSpawnForZone,
   isBuildingClosedForSleep,
+  isShiftSneakingWhenIdle,
   resolveMovement,
   type InteractTarget,
   type LiveVehicleRef,
@@ -107,6 +108,7 @@ interface WorldCanvasProps {
     isMoving: boolean;
     isSprinting: boolean;
     isJumping: boolean;
+    isSneaking?: boolean;
   }) => void;
 }
 
@@ -339,6 +341,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       jumpBufferTimer: 0,
       footstepTimer: 0,
       squashY: 1,
+      sneakCameraOffset: 0,
       sitting: false,
       playgroundRide: null as { activity: PlaygroundActivityId; timer: number } | null,
       vehicleRide: null as { id: string; name: string } | null,
@@ -415,6 +418,10 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         const sideX = Math.cos(tf.yaw);
         const sideZ = -Math.sin(tf.yaw);
         const resolved = resolveMovement(tf.x + sideX * 2.4, tf.z + sideZ * 2.4, 0, 0, 'plaza', 0.55);
+        sim.x = resolved.x;
+        sim.z = resolved.z;
+      } else {
+        const resolved = resolveMovement(sim.x, sim.z, 0, 0, 'plaza', 0.55);
         sim.x = resolved.x;
         sim.z = resolved.z;
       }
@@ -935,6 +942,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           elapsed,
           speed: rp.isMoving ? (rp.isSprinting ? 8 : 5) : 0,
           isJumping: rp.isJumping,
+          isSneaking: Boolean(rp.isSneaking),
           squashY: 1,
         });
       }
@@ -1002,6 +1010,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       // Playing / Paused simulation
       let speed = 0;
       let isSprinting = false;
+      let isSneaking = false;
 
       if (screenState === 'playing') {
         const mob = propsRef.current.mobileInputRef.current;
@@ -1080,6 +1089,9 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
               sim.yaw = tf.yaw + Math.PI;
               sim.sitting = true;
               sim.isGrounded = true;
+            } else {
+              // Vehicles disappear at Night: safely dismount player onto plaza ground
+              dismountVehicle(false);
             }
           }
         }
@@ -1091,9 +1103,11 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
                   ...world.npcs
                     .filter((n) => !n.insideApartment)
                     .map((n) => ({ x: n.x, z: n.z, radius: n.isKid ? 0.38 : 0.48 })),
-                  ...world.getDynamicObjectColliders(),
+                  ...world.getDynamicObjectColliders('plaza'),
                 ]
-              : undefined;
+              : world.getDynamicObjectColliders(zone);
+
+          const shiftHeld = keys.has('ShiftLeft') || keys.has('ShiftRight');
 
           if (inputLen > 0.05) {
             if (sim.sitting) {
@@ -1103,8 +1117,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
             const nf = forwardInput / Math.max(1, inputLen);
             const ns = strafeInput / Math.max(1, inputLen);
             isSprinting =
-              keys.has('ShiftLeft') ||
-              keys.has('ShiftRight') ||
+              shiftHeld ||
               keys.has('ControlLeft') ||
               keys.has('ControlRight') ||
               mob.sprint;
@@ -1144,12 +1157,19 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
                 }
               }
             }
-          } else if (zone === 'plaza' && !sim.sitting && dynamicCircles && dynamicCircles.length > 0) {
-            // Solid collision pushout even when player stands still so patrolling NPCs & Ring Road vehicles never clip through
-            const pushed = resolveMovement(sim.x, sim.z, 0, 0, zone, 0.55, dynamicCircles);
-            if (pushed.collided) {
-              sim.x = pushed.x;
-              sim.z = pushed.z;
+          } else {
+            isSneaking = isShiftSneakingWhenIdle(inputLen, shiftHeld, {
+              isSitting: sim.sitting,
+              isGrounded: sim.isGrounded,
+              isRiding: Boolean(sim.playgroundRide || sim.vehicleRide),
+            });
+            if (!sim.sitting && dynamicCircles && dynamicCircles.length > 0) {
+              // Solid collision pushout across plaza & building interiors even when standing still
+              const pushed = resolveMovement(sim.x, sim.z, 0, 0, zone, 0.55, dynamicCircles);
+              if (pushed.collided) {
+                sim.x = pushed.x;
+                sim.z = pushed.z;
+              }
             }
           }
 
@@ -1241,6 +1261,13 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         propsRef.current.onActiveExpressionChange(activeExp);
       }
 
+      sim.sneakCameraOffset = THREE.MathUtils.damp(
+        sim.sneakCameraOffset,
+        isSneaking ? -0.44 : 0,
+        14,
+        dt,
+      );
+
       // Update local rig transform
       localRig.root.position.set(sim.x, sim.y, sim.z);
       localRig.root.rotation.y = sim.yaw + Math.PI; // Model faces -Z forward in world
@@ -1251,6 +1278,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         speed,
         isJumping: !sim.isGrounded,
         isSitting: sim.sitting,
+        isSneaking,
         itemActionTimer: sim.itemActionTimer,
         headPitch: -sim.pitch * 0.65,
         squashY: sim.squashY,
@@ -1265,7 +1293,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         fpsArm.group.visible = true;
         fpsArm.animate(dt, elapsed, speed, sim.armSwingTimer, sim.itemActionTimer);
 
-        const eyeY = sim.y + (sim.sitting ? 1.15 : 1.56);
+        const eyeY = sim.y + (sim.sitting ? 1.15 : 1.56) + sim.sneakCameraOffset;
         _camGoal.set(sim.x, eyeY, sim.z);
         _lookGoal.set(
           sim.x - sinY * 10 * Math.cos(sim.pitch),
@@ -1280,8 +1308,8 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         fpsArm.group.visible = false;
 
         const dist = zone === 'plaza' ? 3.2 : 2.3;
-        _camGoal.set(sim.x - sinY * dist, sim.y + 1.55 - sim.pitch * 1.1, sim.z - cosY * dist);
-        _lookGoal.set(sim.x, sim.y + 1.48, sim.z);
+        _camGoal.set(sim.x - sinY * dist, sim.y + 1.55 - sim.pitch * 1.1 + sim.sneakCameraOffset * 0.65, sim.z - cosY * dist);
+        _lookGoal.set(sim.x, sim.y + 1.48 + sim.sneakCameraOffset * 0.85, sim.z);
         camera.position.lerp(_camGoal, 1 - Math.exp(-12 * dt));
         _currentLook.lerp(_lookGoal, 1 - Math.exp(-14 * dt));
         camera.lookAt(_currentLook);
@@ -1297,10 +1325,10 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         const maxRoom = zone === 'plaza' ? 95 : 6.2;
         _camGoal.set(
           THREE.MathUtils.clamp(desiredX, -maxRoom, maxRoom),
-          sim.y + 2.35 - sim.pitch * 1.6,
+          sim.y + 2.35 - sim.pitch * 1.6 + sim.sneakCameraOffset * 0.5,
           THREE.MathUtils.clamp(desiredZ, -maxRoom, maxRoom),
         );
-        _lookGoal.set(sim.x - sinY * 1.5, sim.y + 1.45 + sim.pitch * 1.2, sim.z - cosY * 1.5);
+        _lookGoal.set(sim.x - sinY * 1.5, sim.y + 1.45 + sim.pitch * 1.2 + sim.sneakCameraOffset * 0.75, sim.z - cosY * 1.5);
         camera.position.lerp(_camGoal, 1 - Math.exp(-12 * dt));
         _currentLook.lerp(_lookGoal, 1 - Math.exp(-14 * dt));
         camera.lookAt(_currentLook);
@@ -1417,6 +1445,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           isMoving: speed > 0.25,
           isSprinting,
           isJumping: !sim.isGrounded,
+          isSneaking,
         });
       }
 

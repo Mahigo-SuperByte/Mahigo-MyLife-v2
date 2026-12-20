@@ -3372,12 +3372,23 @@ export function getZoneColliders(zone: WorldZone): AABB[] {
     return boxes;
   }
 
-  // Shop interior counters & merchandise shelves
+  if (zone === 'cinema') {
+    return [
+      // Star Cineplex Concession snack bar (-4.6, -1.6) and stage (-5.85)
+      { minX: -5.25, maxX: -4.0, minZ: -3.25, maxZ: 0.05 },
+      { minX: -5.3, maxX: 5.3, minZ: -6.65, maxZ: -5.1 },
+    ];
+  }
+
+  // Shop interior counters, merchandise shelves & Employee Living Quarters bed/nightstand
   return [
     { minX: -2.5, maxX: 2.5, minZ: -4.2, maxZ: -2.8 },
     { minX: -5.0, maxX: -3.4, minZ: -6.2, maxZ: -5.4 },
     { minX: -0.8, maxX: 0.8, minZ: -6.2, maxZ: -5.4 },
     { minX: 3.4, maxX: 5.0, minZ: -6.2, maxZ: -5.4 },
+    // Employee Quarters Bed & Nightstand
+    { minX: 3.55, maxX: 6.05, minZ: -5.85, maxZ: -2.95 },
+    { minX: 2.6, maxX: 3.5, minZ: -5.75, maxZ: -4.85 },
   ];
 }
 
@@ -3446,7 +3457,12 @@ export function getZoneCircleColliders(zone: WorldZone): CircleCollider[] {
     return [{ x: 4.5, z: 0.5, radius: 0.38 }];
   }
 
-  return [];
+  // Every employee standing inside a commercial/service building has a solid collider
+  return getInteriorEmployeePlacements(zone).map((emp) => ({
+    x: emp.x,
+    z: emp.z,
+    radius: emp.radius,
+  }));
 }
 
 export function resolveMovement(
@@ -3622,6 +3638,73 @@ export const FAMILY_HOME_ZONES: readonly WorldZone[] = [
   'home_bluebell',
   'home_rose',
 ] as const;
+
+export function isStreetlightActivePhase(phase: DayCyclePhase): boolean {
+  return phase === 'sunset' || phase === 'night' || phase === 'midnight';
+}
+
+export function areVehiclesActiveInPhase(phase: DayCyclePhase): boolean {
+  return phase !== 'night' && phase !== 'midnight';
+}
+
+export function isShiftSneakingWhenIdle(
+  inputLen: number,
+  shiftHeld: boolean,
+  state: { isSitting: boolean; isGrounded: boolean; isRiding?: boolean },
+): boolean {
+  return Boolean(
+    shiftHeld &&
+      inputLen <= 0.05 &&
+      !state.isSitting &&
+      state.isGrounded &&
+      !state.isRiding,
+  );
+}
+
+export interface InteriorNpcPlacement {
+  npc: NpcDefinition;
+  x: number;
+  z: number;
+  yaw: number;
+  radius: number;
+}
+
+export function getInteriorEmployeePlacements(zone: WorldZone): InteriorNpcPlacement[] {
+  if (zone === 'plaza' || isHomeLikeZone(zone)) return [];
+  const staff = NPCS.filter((n) => n.buildingId === zone);
+  if (staff.length === 0) return [];
+
+  if (zone === 'cinema') {
+    const cinemaSpots: Array<{ x: number; z: number; yaw: number }> = [
+      { x: -3.35, z: -2.85, yaw: Math.PI / 2 },
+      { x: -3.35, z: -0.3, yaw: Math.PI / 2 },
+      { x: -5.55, z: -2.15, yaw: Math.PI / 2 },
+      { x: -5.55, z: -1.05, yaw: Math.PI / 2 },
+    ];
+    return staff.map((npc, i) => {
+      const spot = cinemaSpots[i % cinemaSpots.length];
+      return {
+        npc,
+        x: spot.x,
+        z: spot.z,
+        yaw: spot.yaw,
+        radius: 0.48,
+      };
+    });
+  }
+
+  return staff.map((npc, ei) => {
+    const col = ei % 4;
+    const row = Math.floor(ei / 4);
+    return {
+      npc,
+      x: Number((-2.25 + col * 1.35).toFixed(2)),
+      z: Number((-2.05 + row * 1.45).toFixed(2)),
+      yaw: 0.12 - col * 0.06,
+      radius: 0.48,
+    };
+  });
+}
 
 export function isEmployeeLivingInsideBuilding(npc: NpcDefinition): boolean {
   return Boolean(npc.buildingId && npc.buildingId !== 'cinema');
@@ -3940,8 +4023,17 @@ export function findNearestInteractable(
       };
     }
   } else {
-    // Inside shop: cashier NPC at (0, -2.0)
+    // Inside shop: cashier NPC near counter or any employee standing inside building
+    const placements = getInteriorEmployeePlacements(zone);
     const matchingNpc = NPCS.find((n) => n.buildingId === zone);
+    const nearEmp = placements.find((p) => Math.hypot(x - p.x, z - p.z) < 2.2);
+    if (nearEmp) {
+      return {
+        type: 'talk_npc',
+        npc: nearEmp.npc,
+        label: `Shop with ${nearEmp.npc.name}`,
+      };
+    }
     if (matchingNpc && Math.hypot(x - 0, z - (-2.0)) < 2.8) {
       return {
         type: 'talk_npc',

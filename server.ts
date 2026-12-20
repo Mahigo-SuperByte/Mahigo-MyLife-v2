@@ -504,7 +504,7 @@ async function startServer() {
       }
       const arrayBuf = await upstream.arrayBuffer();
       const buffer = Buffer.from(arrayBuf);
-      if (glbCache.size > 160) {
+      if (glbCache.size > 450) {
         const firstKey = glbCache.keys().next().value;
         if (firstKey) glbCache.delete(firstKey);
       }

@@ -15,6 +15,9 @@ export interface MiiHeadLoadOptions {
   shaderType?: MiiShaderType;
   texResolution?: number;
   drawStageMode?: 'all' | 'opa' | 'xlu';
+  initialExpression?: number;
+  preloadExpressions?: boolean;
+  noProceduralFallback?: boolean;
 }
 
 export interface LoadedMiiHeadInstance {
@@ -235,31 +238,110 @@ class LocalFflRuntime {
 export const localFflRuntime = new LocalFflRuntime();
 
 /**
- * Shared GLB cache for Arian Kordi Mii Renderer API expressions (0-27).
+ * Shared GLB ArrayBuffer cache + concurrency queue for Arian Kordi / FFL Mii heads.
+ * Eliminates duplicate downloads when entering Family Homes or Buildings and prevents upstream 429 bursts.
  */
 const gltfLoader = new GLTFLoader();
 gltfLoader.setCrossOrigin('anonymous');
 
-async function fetchGlbScene(url: string): Promise<THREE.Group> {
+const glbArrayBufferCache = new Map<string, Promise<ArrayBuffer>>();
+const resolvedGlbBufferPool: ArrayBuffer[] = [];
+const fetchQueue: Array<() => void> = [];
+let activeFetchCount = 0;
+const MAX_CONCURRENT_GLB_FETCHES = 4;
+
+async function withFetchSlot<T>(task: () => Promise<T>): Promise<T> {
+  if (activeFetchCount >= MAX_CONCURRENT_GLB_FETCHES) {
+    await new Promise<void>((resolve) => fetchQueue.push(resolve));
+  }
+  activeFetchCount++;
+  try {
+    return await task();
+  } finally {
+    activeFetchCount--;
+    const next = fetchQueue.shift();
+    if (next) next();
+  }
+}
+
+function parseGlbBuffer(buffer: ArrayBuffer): Promise<THREE.Group> {
   return new Promise((resolve, reject) => {
-    gltfLoader.load(
-      url,
+    // Pass a sliced copy so cached bytes stay intact for future clones
+    gltfLoader.parse(
+      buffer.slice(0),
+      '',
       (gltf) => resolve(gltf.scene),
-      undefined,
       (err) => reject(err),
     );
   });
 }
 
-async function fetchMiiGlbWithFallback(opts: MiiHeadLoadOptions, expression: number): Promise<THREE.Group> {
-  const directUrl = buildMiiGlbUrl({ ...opts, expression, useProxy: false });
-  try {
-    return await fetchGlbScene(directUrl);
-  } catch {
-    // Fallback to server-side proxy in case client CORS blocks upstream
-    const proxyUrl = buildMiiGlbUrl({ ...opts, expression, useProxy: true });
-    return await fetchGlbScene(proxyUrl);
+async function fetchBufferUrl(url: string): Promise<ArrayBuffer> {
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} fetching Mii GLB`);
   }
+  const buf = await res.arrayBuffer();
+  if (!buf || buf.byteLength < 64) {
+    throw new Error('Empty Mii GLB payload');
+  }
+  return buf;
+}
+
+function buildGlbCacheKey(opts: MiiHeadLoadOptions, expression: number): string {
+  const baseExp = getBaseExpressionIndex(expression);
+  const shader = opts.shaderType === 'mylife' || !opts.shaderType ? 'switch' : opts.shaderType;
+  const res = opts.texResolution ?? 256;
+  const stage = opts.drawStageMode ?? 'all';
+  return `${opts.storeData}|${baseExp}|${shader}|${res}|${stage}`;
+}
+
+async function fetchMiiGlbBuffer(opts: MiiHeadLoadOptions, expression: number): Promise<ArrayBuffer> {
+  const key = buildGlbCacheKey(opts, expression);
+  const existing = glbArrayBufferCache.get(key);
+  if (existing) {
+    return existing;
+  }
+
+  const canUseProxy =
+    typeof window !== 'undefined' && window.location?.origin?.startsWith('http');
+  const proxyUrl = buildMiiGlbUrl({ ...opts, expression, useProxy: true });
+  const directUrl = buildMiiGlbUrl({ ...opts, expression, useProxy: false });
+
+  const promise = withFetchSlot(async () => {
+    const urls = canUseProxy ? [proxyUrl, directUrl, proxyUrl] : [directUrl];
+    let lastErr: unknown;
+    for (let i = 0; i < urls.length; i++) {
+      try {
+        const buf = await fetchBufferUrl(urls[i]);
+        if (resolvedGlbBufferPool.length < 32) {
+          resolvedGlbBufferPool.push(buf);
+        }
+        return buf;
+      } catch (err) {
+        lastErr = err;
+        if (i < urls.length - 1) {
+          await new Promise((r) => setTimeout(r, 220 * (i + 1)));
+        }
+      }
+    }
+    throw lastErr ?? new Error('Failed to fetch Mii GLB');
+  }).catch((err) => {
+    glbArrayBufferCache.delete(key);
+    throw err;
+  });
+
+  if (glbArrayBufferCache.size > 300) {
+    const oldest = glbArrayBufferCache.keys().next().value;
+    if (oldest) glbArrayBufferCache.delete(oldest);
+  }
+  glbArrayBufferCache.set(key, promise);
+  return promise;
+}
+
+async function fetchMiiGlbWithFallback(opts: MiiHeadLoadOptions, expression: number): Promise<THREE.Group> {
+  const buf = await fetchMiiGlbBuffer(opts, expression);
+  return parseGlbBuffer(buf);
 }
 
 function compositeFacelineTexture(sourceTex: THREE.Texture, fallbackSkinHex: string): THREE.Texture {
@@ -839,13 +921,15 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
     });
   };
 
+  const initialBaseExp = getBaseExpressionIndex(opts.initialExpression ?? 0);
+
   try {
     let resolvedOpts = opts;
     let baseScene: THREE.Group;
     try {
-      baseScene = prepareVariant(await fetchMiiGlbWithFallback(resolvedOpts, 0));
+      baseScene = prepareVariant(await fetchMiiGlbWithFallback(resolvedOpts, initialBaseExp));
     } catch {
-      // No procedural fallback Mii: retry with a real random NNID / Pretendo Network ID Mii!
+      // Never render procedural fallback Mii in homes/buildings: try verified NNID / Pretendo Network ID Miis!
       const candidatePool = [
         pickRandomNetworkMii('any'),
         ...MII_PRESETS.map((p) => ({
@@ -856,14 +940,19 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
         })),
       ];
       let loaded: THREE.Group | null = null;
-      for (const cand of candidatePool.slice(0, 4)) {
+      for (const cand of candidatePool) {
         try {
           resolvedOpts = { ...opts, storeData: cand.storeData };
-          loaded = prepareVariant(await fetchMiiGlbWithFallback(resolvedOpts, 0));
+          loaded = prepareVariant(await fetchMiiGlbWithFallback(resolvedOpts, initialBaseExp));
           break;
         } catch {
           // continue trying next real NNID/PNID Mii
         }
+      }
+      if (!loaded && resolvedGlbBufferPool.length > 0) {
+        // Guaranteed real FFL GLB from in-memory verified pool
+        const backupBuf = resolvedGlbBufferPool[Math.floor(Math.random() * resolvedGlbBufferPool.length)];
+        loaded = prepareVariant(await parseGlbBuffer(backupBuf));
       }
       if (!loaded) {
         throw new Error('All real NNID/PNID Mii GLB requests failed');
@@ -874,11 +963,12 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
       disposeObject3D(baseScene);
       throw new Error('Disposed before load completed');
     }
-    variantCache.set(0, baseScene);
+    currentExp = opts.initialExpression ?? initialBaseExp;
+    variantCache.set(initialBaseExp, baseScene);
     container.add(baseScene);
 
-    // Preload common gameplay expressions (Smile, Surprise, Blink, Smile Open Mouth, Love) in background
-    const preloadIndices = [1, 4, 5, 7, 19];
+    // Preload common gameplay expressions only when requested (local player), avoiding burst requests on NPCs
+    const preloadIndices = opts.preloadExpressions === false ? [] : [1, 4, 5, 7, 19];
     const fetchVariant = (idx: number) => {
       const safe = getBaseExpressionIndex(idx);
       if (disposed || variantCache.has(safe) || pendingFetches.has(safe)) {
@@ -906,7 +996,7 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
           }
         })
         .catch(() => {
-          // Silently keep current visible mesh if single expression fetch fails
+          // Keep current visible FFL GLB mesh if single expression fetch fails
         })
         .finally(() => {
           pendingFetches.delete(safe);
@@ -919,7 +1009,7 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
     preloadIndices.forEach((expIdx, i) => {
       window.setTimeout(() => {
         if (!disposed) void fetchVariant(expIdx);
-      }, 150 * (i + 1));
+      }, 220 * (i + 1));
     });
 
     return {
@@ -939,7 +1029,6 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
             }
           }
         } else {
-          // Apply tint immediately to currently visible head while fetching base variant
           for (const grp of variantCache.values()) {
             if (grp.visible) applyHeadTint(grp, info.tintColor, info.faceless);
           }
@@ -956,6 +1045,9 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
       },
     };
   } catch (err) {
+    if (opts.noProceduralFallback !== false) {
+      throw err instanceof Error ? err : new Error('Failed to load real FFL.js / GLB Mii head');
+    }
     console.warn('Arian Kordi GLB load failed, falling back to procedural Mii head:', err);
     return createProceduralFallbackHead();
   }

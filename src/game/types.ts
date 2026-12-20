@@ -177,6 +177,7 @@ export interface RemotePlayerState {
   isMoving: boolean;
   isSprinting: boolean;
   isJumping: boolean;
+  isSneaking?: boolean;
   carriedItemId?: CarriedItemId;
   peerId?: string;
   worldCode?: string;

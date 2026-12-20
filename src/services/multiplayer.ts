@@ -243,6 +243,7 @@ export class MultiplayerClient {
     isMoving: boolean;
     isSprinting: boolean;
     isJumping: boolean;
+    isSneaking?: boolean;
     avatar: PlayerAvatarConfig;
   }) {
     const payload = {
@@ -256,6 +257,7 @@ export class MultiplayerClient {
       isMoving: state.isMoving,
       isSprinting: state.isSprinting,
       isJumping: state.isJumping,
+      isSneaking: Boolean(state.isSneaking),
       shirtColor: state.avatar.shirtColor,
       pantsColor: state.avatar.pantsColor,
       outfitStyle: state.avatar.outfitStyle,
@@ -292,6 +294,7 @@ export class MultiplayerClient {
       isMoving: state.isMoving,
       isSprinting: state.isSprinting,
       isJumping: state.isJumping,
+      isSneaking: Boolean(state.isSneaking),
       carriedItemId: state.avatar.carriedItemId,
       peerId: this.peerId || undefined,
       updatedAt: Date.now(),
