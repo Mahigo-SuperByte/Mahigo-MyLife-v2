@@ -381,17 +381,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             className={`pointer-events-auto px-5 py-2.5 rounded-xl font-display font-bold text-sm shadow-xl border-2 transition-transform active:scale-95 ${
               interactTarget.type === 'building_closed'
                 ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-slate-900'
-                : interactTarget.type === 'watch_cinema' ||
-                    interactTarget.type === 'watch_mylife_tv' ||
-                    interactTarget.type === 'watch_billboard'
-                  ? 'bg-red-600 hover:bg-red-500 text-white border-white'
-                  : interactTarget.type === 'ride_vehicle'
-                    ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-white'
-                    : interactTarget.type === 'use_vending'
-                      ? 'bg-violet-500 hover:bg-violet-400 text-white border-white'
-                      : interactTarget.type === 'sit_seat'
-                        ? 'bg-amber-300 hover:bg-amber-200 text-slate-950 border-white'
-                        : 'bg-sky-500 hover:bg-sky-400 text-slate-950 border-white'
+                : interactTarget.type === 'open_photo_booth'
+                  ? 'bg-fuchsia-600 hover:bg-fuchsia-500 text-white border-white'
+                  : interactTarget.type === 'watch_cinema' ||
+                      interactTarget.type === 'watch_mylife_tv' ||
+                      interactTarget.type === 'watch_billboard'
+                    ? 'bg-red-600 hover:bg-red-500 text-white border-white'
+                    : interactTarget.type === 'ride_vehicle'
+                      ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-white'
+                      : interactTarget.type === 'use_vending'
+                        ? 'bg-violet-500 hover:bg-violet-400 text-white border-white'
+                        : interactTarget.type === 'sit_seat'
+                          ? 'bg-amber-300 hover:bg-amber-200 text-slate-950 border-white'
+                          : 'bg-sky-500 hover:bg-sky-400 text-slate-950 border-white'
             }`}
           >
             {interactTarget.type === 'building_closed' ? '🔒 ' : '[E] '}

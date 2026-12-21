@@ -1046,6 +1046,45 @@ class SwitchAudioEngine {
       this.playUiClick();
     }
   }
+
+  public playCameraShutter() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    // Crisp mechanical shutter click + soft flash chime
+    const clickBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.06), ctx.sampleRate);
+    const data = clickBuf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      const env = Math.exp(-i / (ctx.sampleRate * 0.012));
+      data[i] = (Math.random() * 2 - 1) * env * 0.65;
+    }
+    const noise1 = ctx.createBufferSource();
+    noise1.buffer = clickBuf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(2200, now);
+    filter.Q.setValueAtTime(1.4, now);
+    const g1 = ctx.createGain();
+    g1.gain.setValueAtTime(0.32, now);
+    noise1.connect(filter);
+    filter.connect(g1);
+    g1.connect(this.sfxBus);
+    this.cleanupNodes(noise1, [filter, g1]);
+    noise1.start(now);
+
+    const osc = ctx.createOscillator();
+    const g2 = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1174.66, now + 0.045);
+    osc.frequency.exponentialRampToValueAtTime(1567.98, now + 0.14);
+    g2.gain.setValueAtTime(0.08, now + 0.045);
+    g2.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(g2);
+    g2.connect(this.sfxBus);
+    this.cleanupNodes(osc, [g2]);
+    osc.start(now + 0.045);
+    osc.stop(now + 0.24);
+  }
 }
 
 interface TrackSequence {
@@ -1508,6 +1547,21 @@ const TRACK_DATA: Record<OstTrackId, TrackSequence> = {
       8: [65, 69, 72, 76],
       16: [62, 65, 69, 72],
       24: [55, 59, 62, 67],
+    },
+  },
+  photo_studio: {
+    bpm: 120,
+    leadType: 'synth',
+    kick:  [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,1,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,1,0],
+    snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,1,0],
+    hat:   [1,0,2,0, 1,0,2,0, 1,0,2,0, 1,0,2,1, 1,0,2,0, 1,0,2,0, 1,0,2,0, 1,1,2,1],
+    bass:  [53,0,53,0, 57,0,60,0, 55,0,55,0, 59,0,62,0, 52,0,52,0, 55,0,59,0, 50,0,53,0, 55,0,57,0],
+    melody:[77,0,81,0, 84,0,81,0, 79,0,83,0, 86,0,83,0, 76,0,79,0, 83,0,79,0, 77,0,81,0, 84,0,0,0],
+    chords: {
+      0: [65, 69, 72, 76],
+      8: [67, 71, 74, 77],
+      16: [64, 67, 71, 74],
+      24: [62, 65, 69, 72],
     },
   },
 };

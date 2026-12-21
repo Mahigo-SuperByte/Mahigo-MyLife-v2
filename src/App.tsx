@@ -81,6 +81,7 @@ import { MobileControls } from './components/MobileControls';
 import { AvatarStudioModal } from './components/AvatarStudioModal';
 import { CinemaModal } from './components/CinemaModal';
 import { MyLifeTvModal, type MyLifeTvTab } from './components/MyLifeTvModal';
+import { PhotoBoothModal } from './components/PhotoBoothModal';
 import { ExpressionWheelModal } from './components/ExpressionWheelModal';
 import { ShopDialogueModal } from './components/ShopDialogueModal';
 import { SocialChatDrawer } from './components/SocialChatDrawer';
@@ -280,6 +281,7 @@ function MahigoWorldApp() {
   const [cinemaOpen, setCinemaOpen] = useState(false);
   const [myLifeTvOpen, setMyLifeTvOpen] = useState(false);
   const [myLifeTvTab, setMyLifeTvTab] = useState<MyLifeTvTab>('live');
+  const [photoBoothOpen, setPhotoBoothOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [vendingOpen, setVendingOpen] = useState(false);
   const [vendingLabel, setVendingLabel] = useState('Mahigo Vending Machine');
@@ -824,6 +826,7 @@ function MahigoWorldApp() {
           vendingOpen ||
           cinemaOpen ||
           myLifeTvOpen ||
+          photoBoothOpen ||
           settingsOpen ||
           accountOpen
         ) {
@@ -836,6 +839,7 @@ function MahigoWorldApp() {
           setVendingOpen(false);
           setCinemaOpen(false);
           setMyLifeTvOpen(false);
+          setPhotoBoothOpen(false);
           setSettingsOpen(false);
           setAccountOpen(false);
           return;
@@ -879,6 +883,7 @@ function MahigoWorldApp() {
     vendingOpen,
     cinemaOpen,
     myLifeTvOpen,
+    photoBoothOpen,
     settingsOpen,
     accountOpen,
     handleStartWorld,
@@ -1269,6 +1274,7 @@ function MahigoWorldApp() {
           setMyLifeTvTab('live');
           setMyLifeTvOpen(true);
         }}
+        onOpenPhotoBooth={() => setPhotoBoothOpen(true)}
         onOpenVending={(label) => {
           setVendingLabel(label);
           setVendingOpen(true);
@@ -1411,6 +1417,7 @@ function MahigoWorldApp() {
               !travelOpen &&
               !cinemaOpen &&
               !myLifeTvOpen &&
+              !photoBoothOpen &&
               !vendingOpen &&
               !settingsOpen &&
               !accountOpen
@@ -1584,6 +1591,13 @@ function MahigoWorldApp() {
         initialTab={myLifeTvTab}
         dayCycle={dayCycle}
         onClose={() => setMyLifeTvOpen(false)}
+      />
+
+      <PhotoBoothModal
+        open={photoBoothOpen}
+        avatar={avatar}
+        initialExpression={activeExpression}
+        onClose={() => setPhotoBoothOpen(false)}
       />
 
       <VendingMachineModal

@@ -45,7 +45,7 @@ export interface PlazaBillboardDef {
   interactRadius: number;
 }
 
-export const CURRENT_GAME_VERSION = 'v2.7.0';
+export const CURRENT_GAME_VERSION = 'v2.8.0';
 
 export const DAILY_ADS: DailyAdDef[] = [
   {
@@ -191,9 +191,32 @@ export const DAILY_ADS: DailyAdDef[] = [
     accent: '#fde68a',
     icon: '🏫',
   },
+  {
+    id: 'ad-photo-booth',
+    brand: 'Mahigo Photo Booth',
+    category: 'STUDIO & SNAPSHOTS',
+    headline: 'Pose, Pick a Backdrop & Save PNGs!',
+    tagline: 'Step inside our camera studio with tripod DSLRs, softbox lights & 46 expressions.',
+    promo: 'FREE INSTANT SNAPSHOTS',
+    locationNote: 'North-East Media District · NEW',
+    bgStart: '#701a75',
+    bgEnd: '#db2777',
+    accent: '#fbcfe8',
+    icon: '📸',
+  },
 ];
 
 export const LATEST_NEWS_CHANGELOG: ChangelogNewsItem[] = [
+  {
+    id: 'news-v280-photo-booth',
+    version: 'v2.8.0',
+    date: 'Dec 21, 2026',
+    category: 'FEATURE',
+    headline: 'New Mahigo Photo Booth: Poses, 46 Expressions & PNG Download!',
+    summary:
+      'Visit the brand-new Photo Booth studio on the North-East grassy lot featuring a seamless cyclorama backdrop, tripod cameras, and softbox lights. Choose poses, expressions, and custom backdrop colors, shutter the camera, and save instant PNGs!',
+    isBreaking: true,
+  },
   {
     id: 'news-v270-school-shwapno',
     version: 'v2.7.0',

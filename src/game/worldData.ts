@@ -792,6 +792,7 @@ export const OST_TRACKS: OstTrackInfo[] = [
   { id: 'music_cafe_jazz', title: 'Melody Café Acoustic Jazz', bpm: 96, mood: 'Warm Coffeehouse Rhodes' },
   { id: 'police_patrol', title: 'Metro Plaza Patrol Beat', bpm: 114, mood: 'Confident Civic Funk' },
   { id: 'school_days', title: 'Mahigo School Days', bpm: 112, mood: 'Bright Academy Bell & Marimba' },
+  { id: 'photo_studio', title: 'Snap! Photo Studio Groove', bpm: 120, mood: 'Upbeat Camera Flash Pop' },
 ];
 
 /**
@@ -931,6 +932,8 @@ export function getSyncedTrackForPhase(phase: DayCyclePhase, zone: WorldZone): O
       return 'police_patrol';
     case 'school':
       return 'school_days';
+    case 'photo_booth':
+      return 'photo_studio';
     default:
       return phase === 'night' || phase === 'midnight' ? 'market' : 'plaza';
   }
@@ -1480,6 +1483,24 @@ export const BUILDINGS: BuildingDefinition[] = [
     isHomeLike: false,
     accentColor: '#b91c1c',
     description: 'Neighborhood school with a classic bell tower, green chalkboard, student desks, and Ms. Nusrat teaching daily classes.',
+  },
+  {
+    id: 'photo_booth',
+    name: 'Mahigo Photo Booth',
+    subtitle: 'Portrait Studio & PNG Cam',
+    zone: 'photo_booth',
+    x: 58,
+    z: -56,
+    width: 12,
+    depth: 10,
+    height: 7.8,
+    doorX: 52.7,
+    doorZ: -56,
+    facingYaw: -Math.PI / 2,
+    price: 380,
+    isHomeLike: false,
+    accentColor: '#db2777',
+    description: 'Bright cyclorama camera studio with tripod DSLRs and softbox lights! Pick a pose, expression, and backdrop color to snap & save PNG portraits.',
   },
 ];
 
@@ -2045,6 +2066,25 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 20,
     category: 'stationery',
     description: 'Illustrated handbook celebrating SAARC, ASEAN, and Mahigo Plaza landmarks.',
+    carriedItemId: 'notebook_pen',
+  },
+  // Mahigo Photo Booth
+  {
+    id: 'photo-booth-camera',
+    buildingId: 'photo_booth',
+    name: 'Studio Snapshot Camera',
+    price: 42,
+    category: 'entertainment',
+    description: 'Compact studio camera tuned for portraits, smiles, and instant plaza snapshots.',
+    carriedItemId: 'camera',
+  },
+  {
+    id: 'photo-booth-album',
+    buildingId: 'photo_booth',
+    name: 'Instant Photo Album',
+    price: 18,
+    category: 'stationery',
+    description: 'Glossy keepsake album designed to collect all your favorite Photo Booth PNG shots.',
     carriedItemId: 'notebook_pen',
   },
 ];
@@ -3378,6 +3418,23 @@ export const NPCS: NpcDefinition[] = [
     defaultExpression: 1,
     greeting: 'Good day, student! Come inside Mahigo Academy to see our classroom chalkboard, bell tower, and grab your study notebook!',
   },
+  {
+    id: 'npc-photo-booth',
+    name: 'Rafi',
+    role: 'Photo Booth Studio Photographer',
+    country: 'Bangladesh',
+    buildingId: 'photo_booth',
+    zone: 'plaza',
+    x: 50.6,
+    z: -53.8,
+    yaw: -Math.PI / 2,
+    miiStoreData: MII_PRESETS[8 % MII_PRESETS.length].storeData,
+    shirtColor: '#db2777',
+    pantsColor: '#0f172a',
+    accessoryId: 'cap',
+    defaultExpression: 7,
+    greeting: 'Say cheese! Step inside Mahigo Photo Booth to choose your pose, expression, and backdrop color, then shutter & save a crisp PNG!',
+  },
   // 10 Brand-New Randomly Wandering Citizens for a Bustling Plaza
   {
     id: 'npc-wander-arjun',
@@ -3891,6 +3948,20 @@ export function getZoneColliders(zone: WorldZone): AABB[] {
     ];
   }
 
+  if (zone === 'photo_booth') {
+    return [
+      // Seamless backdrop curved sweep back wall
+      { minX: -5.6, maxX: 5.6, minZ: -6.6, maxZ: -5.1 },
+      // Tripod camera rigs facing central posing stage
+      { minX: -3.15, maxX: -2.15, minZ: 1.35, maxZ: 2.35 },
+      { minX: -0.5, maxX: 0.5, minZ: 1.95, maxZ: 2.95 },
+      { minX: 2.15, maxX: 3.15, minZ: 1.35, maxZ: 2.35 },
+      // Softbox studio light stands
+      { minX: -5.1, maxX: -4.1, minZ: -2.8, maxZ: -1.8 },
+      { minX: 4.1, maxX: 5.1, minZ: -2.8, maxZ: -1.8 },
+    ];
+  }
+
   // Shop interior counters, merchandise shelves & Employee Living Quarters bed/nightstand
   return [
     { minX: -2.5, maxX: 2.5, minZ: -4.2, maxZ: -2.8 },
@@ -4222,6 +4293,16 @@ export function getInteriorEmployeePlacements(zone: WorldZone): InteriorNpcPlace
     }));
   }
 
+  if (zone === 'photo_booth') {
+    return staff.map((npc, i) => ({
+      npc,
+      x: -4.1 + i * 1.2,
+      z: 2.1,
+      yaw: Math.PI / 4,
+      radius: 0.48,
+    }));
+  }
+
   return staff.map((npc, ei) => {
     const col = ei % 4;
     const row = Math.floor(ei / 4);
@@ -4364,7 +4445,8 @@ export type InteractTarget =
   | { type: 'travel_portal'; label: string }
   | { type: 'watch_cinema'; label: string }
   | { type: 'watch_mylife_tv'; label: string }
-  | { type: 'watch_billboard'; billboardId: string; label: string };
+  | { type: 'watch_billboard'; billboardId: string; label: string }
+  | { type: 'open_photo_booth'; label: string };
 
 export function findNearestInteractable(
   x: number,
@@ -4578,6 +4660,21 @@ export function findNearestInteractable(
       return {
         type: 'watch_mylife_tv',
         label: 'Watch Live MyLife TV Broadcast',
+      };
+    }
+  } else if (zone === 'photo_booth') {
+    const nearEmp = getInteriorEmployeePlacements(zone).find((p) => Math.hypot(x - p.x, z - p.z) < 1.9);
+    if (nearEmp && Math.hypot(x - 0, z - (-1.4)) > 2.4) {
+      return {
+        type: 'talk_npc',
+        npc: nearEmp.npc,
+        label: `Studio Gear (${nearEmp.npc.name})`,
+      };
+    }
+    if (z < 3.6) {
+      return {
+        type: 'open_photo_booth',
+        label: 'Open Photo Booth Camera (Pose & Save PNG)',
       };
     }
   } else if (zone === 'cinema') {

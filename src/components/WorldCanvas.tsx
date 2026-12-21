@@ -92,6 +92,7 @@ interface WorldCanvasProps {
   onOpenTravel: () => void;
   onOpenCinema: () => void;
   onOpenMyLifeTv: () => void;
+  onOpenPhotoBooth: () => void;
   onOpenVending: (machineLabel: string) => void;
   liveMapRef?: React.MutableRefObject<LiveMapSnapshot | null>;
   onActiveExpressionChange: (exp: number) => void;
@@ -676,6 +677,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           document.exitPointerLock?.();
         }
         propsRef.current.onOpenMyLifeTv();
+      } else if (target.type === 'open_photo_booth') {
+        switchAudio.playInteractChime();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock?.();
+        }
+        propsRef.current.onOpenPhotoBooth();
       }
     };
 

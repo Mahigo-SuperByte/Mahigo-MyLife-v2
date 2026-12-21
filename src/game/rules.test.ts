@@ -29,6 +29,12 @@ import {
   getMyLifeTvPlaylist,
 } from './mylifeMedia';
 import {
+  PHOTO_BOOTH_BACKDROPS,
+  PHOTO_BOOTH_POSES,
+  buildPhotoFileName,
+  computePhotoBoothPose,
+} from './photoBooth';
+import {
   ASEAN_COUNTRIES,
   BUILDINGS,
   CARRIED_ITEMS,
@@ -1051,19 +1057,20 @@ test('MyLife TV Daily Ads, Breaking News Changelog, and Plaza Billboards rotate 
 });
 
 test('New Mahigo Plaza buildings, OST tracks, 24/7 policy, wandering NPCs, and TV interactables work cleanly', () => {
-  assert.equal(BUILDINGS.length, 30);
-  for (const id of ['mylife_tv', 'tech_hub', 'music_cafe', 'police_station', 'school']) {
+  assert.equal(BUILDINGS.length, 31);
+  for (const id of ['mylife_tv', 'tech_hub', 'music_cafe', 'police_station', 'school', 'photo_booth']) {
     const b = BUILDINGS.find((item) => item.id === id);
     assert.ok(b, `Building ${id} must exist`);
     assert.ok(SHOP_ITEMS.some((s) => s.buildingId === id), `Building ${id} must have shop items`);
   }
 
-  // MyLife TV Studio & Metro Police stay open 24/7 at night/midnight; School closes at night
+  // MyLife TV Studio & Metro Police stay open 24/7 at night/midnight; School & Photo Booth close at night
   assert.equal(isBuildingClosedForSleep('mylife_tv', 'night'), false);
   assert.equal(isBuildingClosedForSleep('police_station', 'midnight'), false);
   assert.equal(isBuildingClosedForSleep('tech_hub', 'night'), true);
   assert.equal(isBuildingClosedForSleep('music_cafe', 'night'), true);
   assert.equal(isBuildingClosedForSleep('school', 'night'), true);
+  assert.equal(isBuildingClosedForSleep('photo_booth', 'night'), true);
 
   // Shwapno accent & Daily Ad use signature Red colors
   const shwapnoBldg = BUILDINGS.find((item) => item.id === 'shwapno')!;
@@ -1071,9 +1078,9 @@ test('New Mahigo Plaza buildings, OST tracks, 24/7 policy, wandering NPCs, and T
   const shwapnoAd = DAILY_ADS.find((a) => a.id === 'ad-shwapno')!;
   assert.equal(shwapnoAd.bgEnd, '#dc2626');
 
-  // 5 new OST tracks registered & synced
+  // 6 new OST tracks registered & synced
   const ostIds = OST_TRACKS.map((tr) => tr.id);
-  for (const track of ['mylife_tv_news', 'tech_hub_synth', 'music_cafe_jazz', 'police_patrol', 'school_days']) {
+  for (const track of ['mylife_tv_news', 'tech_hub_synth', 'music_cafe_jazz', 'police_patrol', 'school_days', 'photo_studio']) {
     assert.ok(ostIds.includes(track as typeof OST_TRACKS[number]['id']), `Missing OST ${track}`);
   }
   assert.equal(getSyncedTrackForPhase('day', 'mylife_tv'), 'mylife_tv_news');
@@ -1081,13 +1088,14 @@ test('New Mahigo Plaza buildings, OST tracks, 24/7 policy, wandering NPCs, and T
   assert.equal(getSyncedTrackForPhase('day', 'music_cafe'), 'music_cafe_jazz');
   assert.equal(getSyncedTrackForPhase('midnight', 'police_station'), 'police_patrol');
   assert.equal(getSyncedTrackForPhase('day', 'school'), 'school_days');
+  assert.equal(getSyncedTrackForPhase('day', 'photo_booth'), 'photo_studio');
 
-  // Expanded wandering plaza NPCs + School teacher Ms. Nusrat
-  assert.equal(NPCS.length, 68);
+  // Expanded wandering plaza NPCs + School teacher Ms. Nusrat + Photo Booth photographer Rafi
+  assert.equal(NPCS.length, 69);
   const wandering = NPCS.filter((n) => n.randomWander);
   assert.ok(wandering.length >= 16, 'Plaza must have plenty of random-wandering NPCs');
 
-  // Billboards, Home TV, and Studio TV are interactable
+  // Billboards, Home TV, Studio TV, and Photo Booth camera are interactable
   const bb = PLAZA_BILLBOARDS[0];
   const bbTarget = findNearestInteractable(bb.x, bb.z + 2.0, 'plaza', [], 'day');
   assert.equal(bbTarget?.type, 'watch_billboard');
@@ -1098,7 +1106,10 @@ test('New Mahigo Plaza buildings, OST tracks, 24/7 policy, wandering NPCs, and T
   const studioTvTarget = findNearestInteractable(0, 0.2, 'mylife_tv', [], 'day');
   assert.equal(studioTvTarget?.type, 'watch_mylife_tv');
 
-  // Verify all 5 new buildings sit cleanly on empty lots completely off roads & sidewalks
+  const boothTarget = findNearestInteractable(0, -1.2, 'photo_booth', [], 'day');
+  assert.equal(boothTarget?.type, 'open_photo_booth');
+
+  // Verify all 6 new buildings sit cleanly on empty lots completely off roads & sidewalks
   const roads = [
     { name: 'N-ring', minX: -46.1, maxX: 46.1, minZ: -43.5, maxZ: -34.5 },
     { name: 'S-ring', minX: -46.1, maxX: 46.1, minZ: 34.5, maxZ: 43.5 },
@@ -1109,7 +1120,7 @@ test('New Mahigo Plaza buildings, OST tracks, 24/7 policy, wandering NPCs, and T
     { name: 'W-blvd', minX: -68.1, maxX: -39.9, minZ: -4.35, maxZ: 4.35 },
     { name: 'E-blvd', minX: 39.9, maxX: 68.1, minZ: -4.35, maxZ: 4.35 },
   ];
-  for (const id of ['mylife_tv', 'tech_hub', 'music_cafe', 'police_station', 'school']) {
+  for (const id of ['mylife_tv', 'tech_hub', 'music_cafe', 'police_station', 'school', 'photo_booth']) {
     const b = BUILDINGS.find((item) => item.id === id)!;
     const rot = Math.abs(Math.sin(b.facingYaw)) > 0.5;
     const hw = (rot ? b.depth : b.width) / 2;
@@ -1151,4 +1162,21 @@ test('New Mahigo Plaza buildings, OST tracks, 24/7 policy, wandering NPCs, and T
       assert.equal(overlaps, false, `${bb.id} must not overlap building ${b.id}`);
     }
   }
+});
+
+test('Photo Booth supports 8 animated poses, backdrop swatches, and safe PNG filename generation', () => {
+  assert.ok(PHOTO_BOOTH_POSES.length >= 8);
+  assert.ok(PHOTO_BOOTH_BACKDROPS.length >= 8);
+  for (const pose of PHOTO_BOOTH_POSES) {
+    const t = computePhotoBoothPose(pose.id, 1.25);
+    assert.ok(Number.isFinite(t.hipsY), `Pose ${pose.id} hipsY must be finite`);
+    assert.ok(Number.isFinite(t.rightArmRotZ), `Pose ${pose.id} rightArmRotZ must be finite`);
+  }
+  const wave = computePhotoBoothPose('wave', 0.2);
+  assert.ok(wave.rightArmRotZ < -2, 'Wave pose should raise the right arm');
+  const jump = computePhotoBoothPose('jump', 0.0);
+  assert.ok(jump.hipsY > 0.85, 'Jump pose should lift character off the stage');
+
+  const name = buildPhotoFileName('Mahir 7532!', 'peace', 19);
+  assert.match(name, /^mahigo-photo-mahir-7532-peace-exp19-.*\.png$/);
 });

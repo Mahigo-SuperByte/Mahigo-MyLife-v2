@@ -34,7 +34,8 @@ export type WorldZone =
   | 'tech_hub'
   | 'music_cafe'
   | 'police_station'
-  | 'school';
+  | 'school'
+  | 'photo_booth';
 
 export type MiiImportMethod = 'pnid' | 'nnid' | 'cmoc' | 'raw' | 'preset';
 
@@ -244,7 +245,8 @@ export type StoreBuildingId =
   | 'tech_hub'
   | 'music_cafe'
   | 'police_station'
-  | 'school';
+  | 'school'
+  | 'photo_booth';
 
 export interface ShopItem {
   id: string;
@@ -328,7 +330,8 @@ export type OstTrackId =
   | 'tech_hub_synth'
   | 'music_cafe_jazz'
   | 'police_patrol'
-  | 'school_days';
+  | 'school_days'
+  | 'photo_studio';
 
 export interface OstTrackInfo {
   id: OstTrackId;

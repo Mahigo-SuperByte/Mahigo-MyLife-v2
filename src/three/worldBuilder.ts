@@ -188,6 +188,7 @@ function buildMultiPartBuilding(def: BuildingDefinition): {
     bakery: 0xfffbeb,
     cinema: 0x1e1b4b,
     school: 0xfef3c7,
+    photo_booth: 0xfdf2f8,
   };
   const roofColors: Record<string, number> = {
     home: 0xd97706,
@@ -216,6 +217,7 @@ function buildMultiPartBuilding(def: BuildingDefinition): {
     bakery: 0xb45309,
     cinema: 0xe11d48,
     school: 0xb91c1c,
+    photo_booth: 0xdb2777,
   };
 
   // 1. Stone foundation plinth
@@ -918,6 +920,63 @@ function buildMultiPartBuilding(def: BuildingDefinition): {
     );
     bellFinial.position.set(0, h + 5.85, d / 4);
     group.add(brickTrim, topCornice, porchRoof, towerBase, towerCap, clockFace, clockRim, clockHand1, clockHand2, spire, bellFinial);
+  } else if (def.id === 'photo_booth') {
+    // Mahigo Photo Booth: sleek studio cube with neon magenta shutter trim, giant rooftop DSLR camera emblem & strobe domes!
+    const magBand = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.36, 0.56, d + 0.36),
+      createToonMaterial(0xdb2777, { emissive: 0xbe185d, emissiveIntensity: 0.4 }),
+    );
+    magBand.position.set(0, h - 0.12, 0);
+    const baseBand = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.3, 0.58, d + 0.3),
+      createToonMaterial(0x0f172a),
+    );
+    baseBand.position.set(0, 0.64, 0);
+    const awning = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.84, 0.36, 1.8),
+      createToonMaterial(0x0f172a),
+    );
+    awning.position.set(0, 3.62, d / 2 + 0.85);
+    awning.rotation.x = 0.2;
+    const awningLed = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.86, 0.14, 0.14),
+      new THREE.MeshBasicMaterial({ color: 0xf472b6 }),
+    );
+    awningLed.position.set(0, 3.46, d / 2 + 1.7);
+    // Giant rooftop camera body & glowing lens ring
+    const camBody = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 2.2, 1.85),
+      createToonMaterial(0x1e293b),
+    );
+    camBody.position.set(0, h + 1.15, d / 5);
+    camBody.castShadow = true;
+    const camTopHump = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 0.65, 1.4),
+      createToonMaterial(0x0f172a),
+    );
+    camTopHump.position.set(-0.2, h + 2.55, d / 5);
+    const shutterKnob = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.28, 0.32, 12),
+      createToonMaterial(0xf43f5e, { emissive: 0xe11d48, emissiveIntensity: 0.7 }),
+    );
+    shutterKnob.position.set(1.35, h + 2.38, d / 5);
+    const lensRing = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.95, 1.05, 0.95, 24),
+      createToonMaterial(0x334155),
+    );
+    lensRing.rotation.x = Math.PI / 2;
+    lensRing.position.set(0, h + 1.15, d / 5 + 1.15);
+    const lensGlass = new THREE.Mesh(
+      new THREE.CircleGeometry(0.72, 24),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
+    );
+    lensGlass.position.set(0, h + 1.15, d / 5 + 1.64);
+    const flashDome = new THREE.Mesh(
+      new THREE.BoxGeometry(0.85, 0.45, 0.35),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+    );
+    flashDome.position.set(1.35, h + 1.75, d / 5 + 0.92);
+    group.add(magBand, baseBand, awning, awningLed, camBody, camTopHump, shutterKnob, lensRing, lensGlass, flashDome);
   }
 
   // 7. Crisp CanvasTexture Signboard
@@ -3950,6 +4009,14 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
           title: 'MAHIGO ACADEMY',
           sub: 'Classrooms & Learning',
         },
+        photo_booth: {
+          counter: 0xdb2777,
+          wall: 0xfdf2f8,
+          shelf: 0x0f172a,
+          accent: 0xf472b6,
+          title: 'MAHIGO PHOTO BOOTH',
+          sub: 'Poses · Expressions · PNG',
+        },
       };
       if (zone === 'mylife_tv') {
         // Custom MyLife TV Newsroom Broadcast Studio with Giant Live Screen & Anchor Desk!
@@ -4114,6 +4181,169 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
               noProceduralFallback: true,
             })
             .then(() => empRig.setExpression(emp.defaultExpression ?? 1));
+          interiorGroup.add(empRig.root);
+          interiorNpcRigs.push(empRig);
+          interiorNpcColliders.push({ x, z, radius });
+        });
+      } else if (zone === 'photo_booth') {
+        // Custom Distinct Photo Booth Studio Interior: bright seamless infinity backdrop, glowing posing stage, 3 tripod DSLR cameras, 2 softbox lights, overhead light rail!
+        wallMat.color.setHex(0xfdf2f8);
+        const studioFloor = new THREE.Mesh(
+          new THREE.BoxGeometry(13.6, 0.06, 13.6),
+          createToonMaterial(0xe2e8f0),
+        );
+        studioFloor.position.set(0, 0.03, 0);
+        studioFloor.receiveShadow = true;
+
+        // Curved cyclorama sweep backdrop panel on back wall (-Z)
+        const backdropPanel = new THREE.Mesh(
+          new THREE.BoxGeometry(10.8, 5.6, 0.25),
+          createToonMaterial(0x38bdf8, { emissive: 0x0284c7, emissiveIntensity: 0.12 }),
+        );
+        backdropPanel.position.set(0, 2.8, -6.15);
+        const backdropCurve = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.1, 1.1, 10.8, 20, 1, true, 0, Math.PI / 2),
+          createToonMaterial(0x38bdf8, { emissive: 0x0284c7, emissiveIntensity: 0.12 }),
+        );
+        backdropCurve.rotation.z = Math.PI / 2;
+        backdropCurve.rotation.x = Math.PI;
+        backdropCurve.position.set(0, 1.12, -5.08);
+        const backdropFloor = new THREE.Mesh(
+          new THREE.BoxGeometry(10.8, 0.09, 4.2),
+          createToonMaterial(0x7dd3fc),
+        );
+        backdropFloor.position.set(0, 0.045, -3.1);
+
+        // Glowing header banner above studio sweep
+        const boothSignTex = makeSignTexture(
+          '★ PHOTO BOOTH STUDIO ★',
+          'Press [E] · Pose, Expression & Save PNG',
+          '#701a75',
+          '#fbcfe8',
+        );
+        const boothBanner = new THREE.Mesh(
+          new THREE.PlaneGeometry(7.8, 1.25),
+          new THREE.MeshBasicMaterial({ map: boothSignTex }),
+        );
+        boothBanner.position.set(0, 5.05, -6.0);
+
+        // Raised circular posing stage with magenta glow ring
+        const stage = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.85, 2.0, 0.18, 32),
+          createToonMaterial(0xf8fafc),
+        );
+        stage.position.set(0, 0.09, -1.6);
+        stage.receiveShadow = true;
+        const stageRing = new THREE.Mesh(
+          new THREE.TorusGeometry(1.9, 0.08, 8, 36),
+          new THREE.MeshBasicMaterial({ color: 0xf472b6 }),
+        );
+        stageRing.rotation.x = Math.PI / 2;
+        stageRing.position.set(0, 0.18, -1.6);
+
+        // 3 Tripod DSLR Studio Cameras aimed at the central posing stage
+        const tripodPositions: Array<{ x: number; z: number; yaw: number }> = [
+          { x: -2.65, z: 1.85, yaw: -0.58 },
+          { x: 0, z: 2.45, yaw: 0 },
+          { x: 2.65, z: 1.85, yaw: 0.58 },
+        ];
+        const metalMat = createToonMaterial(0x334155);
+        const camDarkMat = createToonMaterial(0x0f172a);
+        const recRedMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+        const lensCyanMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+        tripodPositions.forEach((tp) => {
+          const camGroup = new THREE.Group();
+          camGroup.position.set(tp.x, 0, tp.z);
+          camGroup.rotation.y = tp.yaw;
+          for (let li = 0; li < 3; li++) {
+            const ang = (li / 3) * Math.PI * 2;
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.55, 6), metalMat);
+            leg.position.set(Math.cos(ang) * 0.24, 0.72, Math.sin(ang) * 0.24);
+            leg.rotation.z = Math.cos(ang) * 0.28;
+            leg.rotation.x = -Math.sin(ang) * 0.28;
+            camGroup.add(leg);
+          }
+          const camBody = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.48), camDarkMat);
+          camBody.position.set(0, 1.56, 0);
+          const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.38, 14), metalMat);
+          lens.rotation.x = Math.PI / 2;
+          lens.position.set(0, 1.56, -0.34);
+          const lensGlass = new THREE.Mesh(new THREE.CircleGeometry(0.14, 14), lensCyanMat);
+          lensGlass.position.set(0, 1.56, -0.54);
+          lensGlass.rotation.y = Math.PI;
+          const recDot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), recRedMat);
+          recDot.position.set(0.24, 1.72, -0.25);
+          const flashTop = new THREE.Mesh(
+            new THREE.BoxGeometry(0.28, 0.16, 0.18),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+          );
+          flashTop.position.set(0, 1.85, -0.05);
+          camGroup.add(camBody, lens, lensGlass, recDot, flashTop);
+          interiorGroup.add(camGroup);
+        });
+
+        // 2 Angled Softbox Studio Lights flanking the backdrop
+        for (const side of [-1, 1]) {
+          const sx = side * 4.6;
+          const sz = -2.3;
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.7, 8), metalMat);
+          pole.position.set(sx, 1.35, sz);
+          const baseDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.1, 12), camDarkMat);
+          baseDisc.position.set(sx, 0.05, sz);
+          const box = new THREE.Mesh(
+            new THREE.BoxGeometry(1.15, 1.45, 0.42),
+            createToonMaterial(0x1e293b),
+          );
+          box.position.set(sx - side * 0.25, 2.65, sz + 0.15);
+          box.rotation.y = side * 0.65;
+          const diffuser = new THREE.Mesh(
+            new THREE.PlaneGeometry(1.0, 1.3),
+            new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }),
+          );
+          diffuser.position.set(sx - side * 0.42, 2.65, sz + 0.3);
+          diffuser.rotation.y = side * 0.65;
+          interiorGroup.add(pole, baseDisc, box, diffuser);
+        }
+
+        const keyLight = new THREE.PointLight(0xffffff, 2.9, 20);
+        keyLight.position.set(0, 4.8, 1.8);
+        const pinkRim = new THREE.PointLight(0xf472b6, 1.2, 14);
+        pinkRim.position.set(0, 3.4, -3.8);
+        roomLampLight = keyLight;
+        interiorGroup.add(
+          studioFloor,
+          backdropPanel,
+          backdropCurve,
+          backdropFloor,
+          boothBanner,
+          stage,
+          stageRing,
+          keyLight,
+          pinkRim,
+        );
+
+        const boothStaff = getInteriorEmployeePlacements('photo_booth');
+        boothStaff.forEach(({ npc: emp, x, z, yaw, radius }) => {
+          const empRig = createCharacterRig({
+            shirtColor: emp.shirtColor,
+            pantsColor: emp.pantsColor,
+            accessoryId: emp.accessoryId ?? 'cap',
+          });
+          empRig.root.position.set(x, 0, z);
+          empRig.root.rotation.y = yaw;
+          empRig.setNametag(emp.name, emp.role);
+          empRig.setSpeechBubble('Say cheese! Step on stage & press [E]!');
+          empRig.setExpression(emp.defaultExpression ?? 7);
+          void empRig
+            .setHeadFromOptions({
+              storeData: emp.miiStoreData,
+              shaderType: 'mylife',
+              texResolution: 256,
+              initialExpression: emp.defaultExpression ?? 7,
+              preloadExpressions: false,
+              noProceduralFallback: true,
+            })
+            .then(() => empRig.setExpression(emp.defaultExpression ?? 7));
           interiorGroup.add(empRig.root);
           interiorNpcRigs.push(empRig);
           interiorNpcColliders.push({ x, z, radius });
