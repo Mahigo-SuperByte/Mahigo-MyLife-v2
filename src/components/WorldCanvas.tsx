@@ -1337,6 +1337,8 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         if (tf) {
           headYawOffset = computeVehicleHeadYawOffset(sim.yaw, tf.yaw);
         }
+      } else if (sim.playgroundRide?.activity === 'swing') {
+        headYawOffset = sim.yaw - Math.PI;
       }
 
       localRig.animate({

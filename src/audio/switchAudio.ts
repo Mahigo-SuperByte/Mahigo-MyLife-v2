@@ -733,16 +733,16 @@ class SwitchAudioEngine {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = sprinting ? 'triangle' : 'sine';
-    const base = sprinting ? 128 : 96;
-    osc.frequency.setValueAtTime(base + Math.random() * 20, now);
-    osc.frequency.exponentialRampToValueAtTime(42, now + (sprinting ? 0.065 : 0.05));
-    gain.gain.setValueAtTime(sprinting ? 0.14 : 0.08, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (sprinting ? 0.075 : 0.058));
+    const base = sprinting ? 110 : 85;
+    osc.frequency.setValueAtTime(base + Math.random() * 14, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + (sprinting ? 0.055 : 0.045));
+    gain.gain.setValueAtTime(sprinting ? 0.09 : 0.05, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (sprinting ? 0.06 : 0.048));
     osc.connect(gain);
     gain.connect(this.sfxBus);
     this.cleanupNodes(osc, [gain]);
     osc.start(now);
-    osc.stop(now + 0.08);
+    osc.stop(now + 0.07);
 
     // Subtle crisp shoe scrape texture
     if (this.noiseBuffer) {
@@ -750,17 +750,17 @@ class SwitchAudioEngine {
       noise.buffer = this.noiseBuffer;
       const filter = ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(sprinting ? 1200 : 850, now);
-      filter.Q.value = 1.4;
+      filter.frequency.setValueAtTime(sprinting ? 1100 : 750, now);
+      filter.Q.value = 1.2;
       const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(sprinting ? 0.065 : 0.032, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      nGain.gain.setValueAtTime(sprinting ? 0.04 : 0.02, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
       noise.connect(filter);
       filter.connect(nGain);
       nGain.connect(this.sfxBus);
       this.cleanupNodes(noise, [filter, nGain]);
       noise.start(now);
-      noise.stop(now + 0.05);
+      noise.stop(now + 0.04);
     }
   }
 

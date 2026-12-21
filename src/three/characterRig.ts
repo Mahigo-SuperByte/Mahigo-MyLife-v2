@@ -734,10 +734,11 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
         });
       }
 
-      // Smooth head tracking toward look-at / movement target
+      // Smooth head tracking toward look-at / movement target (allowing 360 rotation on swing or full look)
+      const maxHeadYaw = Math.abs(headYawOffset) > 2.0 ? Math.PI * 2 : 0.75;
       neckSocket.rotation.y = THREE.MathUtils.damp(
         neckSocket.rotation.y,
-        THREE.MathUtils.clamp(headYawOffset + shakeYaw, -0.75, 0.75),
+        THREE.MathUtils.clamp(headYawOffset + shakeYaw, -maxHeadYaw, maxHeadYaw),
         12,
         dt,
       );
