@@ -726,42 +726,8 @@ class SwitchAudioEngine {
     }
   }
 
-  public playFootstep(sprinting = false) {
-    const ctx = this.ensureContext();
-    if (!ctx || !this.sfxBus || this.muted || ctx.state !== 'running') return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = sprinting ? 'triangle' : 'sine';
-    const base = sprinting ? 110 : 85;
-    osc.frequency.setValueAtTime(base + Math.random() * 14, now);
-    osc.frequency.exponentialRampToValueAtTime(36, now + (sprinting ? 0.055 : 0.045));
-    gain.gain.setValueAtTime(sprinting ? 0.09 : 0.05, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (sprinting ? 0.06 : 0.048));
-    osc.connect(gain);
-    gain.connect(this.sfxBus);
-    this.cleanupNodes(osc, [gain]);
-    osc.start(now);
-    osc.stop(now + 0.07);
-
-    // Subtle crisp shoe scrape texture
-    if (this.noiseBuffer) {
-      const noise = ctx.createBufferSource();
-      noise.buffer = this.noiseBuffer;
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(sprinting ? 1100 : 750, now);
-      filter.Q.value = 1.2;
-      const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(sprinting ? 0.04 : 0.02, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
-      noise.connect(filter);
-      filter.connect(nGain);
-      nGain.connect(this.sfxBus);
-      this.cleanupNodes(noise, [filter, nGain]);
-      noise.start(now);
-      noise.stop(now + 0.04);
-    }
+  public playFootstep(_sprinting = false) {
+    // Footstep audio bypassed to ensure background music playback remains 100% glitch-free during walk/run/sprint.
   }
 
   public playLaugh() {
