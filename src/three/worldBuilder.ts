@@ -2288,6 +2288,505 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         wheels.push(w);
         g.add(w);
       });
+    } else if (kind === 'rickshaw') {
+      // Authentic Dhaka Cycle Rickshaw:
+      // Front bicycle wheel + fork + handlebar + puller cyclist saddle;
+      // Rear passenger carriage with colorful footboard, plush bench seat, and iconic arched foldable hood!
+      const frameMat = createToonMaterial(0xdc2626);
+      const goldMat = createToonMaterial(0xfacc15);
+      const hoodMat = createToonMaterial(0x16a34a);
+      const hoodRibMat = createToonMaterial(0xf59e0b);
+
+      const frontStem = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.85, 6), ironMat);
+      frontStem.position.set(0, 0.72, 1.15);
+      frontStem.rotation.x = -0.15;
+      const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.72, 6), ironMat);
+      handlebar.position.set(0, 1.08, 1.05);
+      handlebar.rotation.z = Math.PI / 2;
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), goldMat);
+      bell.position.set(0.24, 1.12, 1.05);
+      const headlamp = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.12, 8), goldMat);
+      headlamp.position.set(0, 0.92, 1.25);
+      headlamp.rotation.x = Math.PI / 2;
+      const headGlass = new THREE.Mesh(new THREE.CircleGeometry(0.075, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      headGlass.position.set(0, 0.92, 1.32);
+
+      const chassisTube = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 6), frameMat);
+      chassisTube.position.set(0, 0.42, 0.35);
+      chassisTube.rotation.x = Math.PI / 2;
+
+      const saddlePost = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.35, 6), ironMat);
+      saddlePost.position.set(0, 0.45, 0.76);
+      const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.08, 0.34), createToonMaterial(0x0f172a));
+      saddle.position.set(0, 0.62, 0.76);
+
+      const footDeck = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.08, 0.82), createToonMaterial(0x1e293b));
+      footDeck.position.set(0, 0.34, -0.2);
+      const footTrim = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.06, 0.86), goldMat);
+      footTrim.position.set(0, 0.31, -0.2);
+
+      const hoodGroup = new THREE.Group();
+      const hoodArch = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.68, 0.68, 1.28, 12, 1, false, 0, Math.PI),
+        hoodMat,
+      );
+      hoodArch.rotation.z = Math.PI / 2;
+      hoodArch.rotation.y = Math.PI / 2;
+      hoodArch.position.set(0, 1.55, -0.45);
+      hoodArch.scale.set(1.1, 0.95, 0.9);
+
+      const hoodRibF = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.032, 6, 16, Math.PI), hoodRibMat);
+      hoodRibF.rotation.y = Math.PI / 2;
+      hoodRibF.position.set(0, 1.55, 0.12);
+      const hoodRibB = hoodRibF.clone();
+      hoodRibB.position.z = -0.72;
+      hoodGroup.add(hoodArch, hoodRibF, hoodRibB);
+
+      const artBoard = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.18, 0.44),
+        createToonMaterial(0xf59e0b, { emissive: 0xd97706, emissiveIntensity: 0.15 }),
+      );
+      artBoard.position.set(0, 0.88, -0.85);
+
+      addCabinSeatCushion(g, layout.playerSeat, 0x0ea5e9, 0x0284c7, 0.58);
+      addCabinSeatCushion(g, layout.npcSeats[1], 0xbe123c, 0x9f1239, 0.58);
+
+      const puller = makeRiderAvatar('#f97316', 7, 0.85);
+      puller.position.set(layout.npcSeats[0].x, layout.npcSeats[0].y, layout.npcSeats[0].z);
+      const companion = makeRiderAvatar('#ec4899', 4, 0.82);
+      companion.position.set(layout.npcSeats[1].x, layout.npcSeats[1].y, layout.npcSeats[1].z);
+      g.add(puller, companion);
+
+      g.add(
+        frontStem,
+        handlebar,
+        bell,
+        headlamp,
+        headGlass,
+        chassisTube,
+        saddlePost,
+        saddle,
+        footDeck,
+        footTrim,
+        hoodGroup,
+        artBoard,
+      );
+
+      const frontW = makeWheel(0.36);
+      frontW.position.set(0, 0.36, 1.15);
+      const rearWL = makeWheel(0.38);
+      rearWL.position.set(-0.66, 0.38, -0.62);
+      const rearWR = makeWheel(0.38);
+      rearWR.position.set(0.66, 0.38, -0.62);
+      wheels.push(frontW, rearWL, rearWR);
+      g.add(frontW, rearWL, rearWR);
+    } else if (kind === 'car') {
+      // Modern compact city sedan in cherry red with panoramic sunroof opening for high visibility
+      const bodyColor = 0xe11d48;
+      const bodyMat = createToonMaterial(bodyColor);
+      const darkTrimMat = createToonMaterial(0x0f172a);
+      const glassMat = new THREE.MeshToonMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+      });
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.32, 3.9), darkTrimMat);
+      chassis.position.set(0, 0.34, 0);
+      chassis.receiveShadow = true;
+
+      const bodyLower = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.44, 3.86), bodyMat);
+      bodyLower.position.set(0, 0.62, 0);
+      bodyLower.castShadow = true;
+
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.26, 1.2), bodyMat);
+      hood.position.set(0, 0.84, 1.24);
+      hood.rotation.x = -0.08;
+
+      const trunk = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.3, 0.85), bodyMat);
+      trunk.position.set(0, 0.86, -1.35);
+
+      const roofGroup = new THREE.Group();
+      const roofBeams = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.1, 1.8), bodyMat);
+      roofBeams.position.set(0, 1.76, -0.05);
+      const sunroof = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.04, 1.2), glassMat);
+      sunroof.position.set(0, 1.78, -0.05);
+      roofGroup.add(roofBeams, sunroof);
+
+      for (const px of [-0.82, 0.82]) {
+        for (const [pz, ang] of [[0.78, 0.42], [0, 0], [-0.88, -0.38]]) {
+          const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.82, 0.08), bodyMat);
+          pillar.position.set(px, 1.34, pz);
+          pillar.rotation.x = ang;
+          g.add(pillar);
+        }
+      }
+
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.72, 0.04), glassMat);
+      windshield.position.set(0, 1.32, 0.88);
+      windshield.rotation.x = 0.45;
+      const rearWindow = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.68, 0.04), glassMat);
+      rearWindow.position.set(0, 1.32, -0.92);
+      rearWindow.rotation.x = -0.42;
+
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.35, 0.45), darkTrimMat);
+      dash.position.set(0, 0.95, 0.72);
+      const steeringCol = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.38, 6), darkTrimMat);
+      steeringCol.position.set(layout.npcSeats[0].x, 1.05, 0.52);
+      steeringCol.rotation.x = 0.6;
+      const steeringWheel = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.028, 6, 12), darkTrimMat);
+      steeringWheel.position.set(layout.npcSeats[0].x, 1.18, 0.44);
+      steeringWheel.rotation.x = 0.6;
+
+      const headL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.08), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      headL.position.set(-0.65, 0.76, 1.94);
+      const headR = headL.clone();
+      headR.position.x = 0.65;
+      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.08), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      tailL.position.set(-0.65, 0.78, -1.94);
+      const tailR = tailL.clone();
+      tailR.position.x = 0.65;
+
+      addCabinSeatCushion(g, layout.npcSeats[0], 0x1e293b, 0x0f172a, 0.64);
+      addCabinSeatCushion(g, layout.npcSeats[1], 0x334155, 0x1e293b, 0.64);
+      addCabinSeatCushion(g, layout.playerSeat, 0x0ea5e9, 0x0284c7, 0.64);
+
+      const driver = makeRiderAvatar('#3b82f6', 2, 0.84);
+      driver.position.set(layout.npcSeats[0].x, layout.npcSeats[0].y, layout.npcSeats[0].z);
+      const rearRider = makeRiderAvatar('#10b981', 8, 0.82);
+      rearRider.position.set(layout.npcSeats[1].x, layout.npcSeats[1].y, layout.npcSeats[1].z);
+      g.add(driver, rearRider);
+
+      g.add(
+        chassis,
+        bodyLower,
+        hood,
+        trunk,
+        roofGroup,
+        windshield,
+        rearWindow,
+        dash,
+        steeringCol,
+        steeringWheel,
+        headL,
+        headR,
+        tailL,
+        tailR,
+      );
+
+      [[-0.92, 0.34, 1.25], [0.92, 0.34, 1.25], [-0.92, 0.34, -1.25], [0.92, 0.34, -1.25]].forEach(([wx, wy, wz]) => {
+        const w = makeWheel(0.34);
+        w.position.set(wx, wy, wz);
+        wheels.push(w);
+        g.add(w);
+      });
+    } else if (kind === 'microbus') {
+      // Classic South Asian commuter microbus / Toyota HiAce style van in pearl white with dual blue/gold side stripes
+      const bodyMat = createToonMaterial(0xf8fafc);
+      const darkTrimMat = createToonMaterial(0x1e293b);
+      const stripeBlue = createToonMaterial(0x0284c7);
+      const stripeGold = createToonMaterial(0xf59e0b);
+      const glassMat = new THREE.MeshToonMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.18,
+        depthWrite: false,
+      });
+
+      const cabinFloor = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.16, 4.6), darkTrimMat);
+      cabinFloor.position.set(0, 0.52, 0);
+      cabinFloor.receiveShadow = true;
+
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.54, 4.62), bodyMat);
+      skirt.position.set(0, 0.82, 0);
+      skirt.castShadow = true;
+
+      const stripeL1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 4.64), stripeBlue);
+      stripeL1.position.set(-1.09, 0.88, 0);
+      const stripeL2 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 4.64), stripeGold);
+      stripeL2.position.set(-1.09, 0.74, 0);
+      const stripeR1 = stripeL1.clone();
+      stripeR1.position.x = 1.09;
+      const stripeR2 = stripeL2.clone();
+      stripeR2.position.x = 1.09;
+
+      const roofGroup = new THREE.Group();
+      const roofShell = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.16, 4.62), bodyMat);
+      roofShell.position.set(0, 2.38, 0);
+      const sunroof = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.05, 3.2), glassMat);
+      sunroof.position.set(0, 2.4, 0);
+      const railL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 3.6), darkTrimMat);
+      railL.position.set(-0.95, 2.52, 0);
+      const railR = railL.clone();
+      railR.position.x = 0.95;
+      roofGroup.add(roofShell, sunroof, railL, railR);
+
+      for (const px of [-1.06, 1.06]) {
+        for (const pz of [-2.18, -0.72, 0.72, 2.18]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.05, 0.1), bodyMat);
+          post.position.set(px, 1.78, pz);
+          g.add(post);
+        }
+      }
+
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.98, 0.04), glassMat);
+      windshield.position.set(0, 1.76, 2.22);
+      windshield.rotation.x = 0.22;
+      const rearWindow = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.98, 0.04), glassMat);
+      rearWindow.position.set(0, 1.76, -2.22);
+      const sideGlassL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.96, 4.2), glassMat);
+      sideGlassL.position.set(-1.07, 1.76, 0);
+      const sideGlassR = sideGlassL.clone();
+      sideGlassR.position.x = 1.07;
+
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.32, 0.06), createToonMaterial(0x94a3b8));
+      grille.position.set(0, 0.78, 2.33);
+      const headL = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      headL.position.set(-0.76, 0.88, 2.32);
+      const headR = headL.clone();
+      headR.position.x = 0.76;
+      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.38, 0.06), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      tailL.position.set(-0.84, 0.88, -2.33);
+      const tailR = tailL.clone();
+      tailR.position.x = 0.84;
+
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.45, 0.45), darkTrimMat);
+      dash.position.set(0, 1.1, 1.85);
+      const steeringCol = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.55, 6), darkTrimMat);
+      steeringCol.position.set(layout.npcSeats[0].x, 1.25, 1.62);
+      steeringCol.rotation.x = 0.5;
+      const steeringWheel = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.032, 6, 12), darkTrimMat);
+      steeringWheel.position.set(layout.npcSeats[0].x, 1.42, 1.5);
+      steeringWheel.rotation.x = 0.5;
+
+      layout.npcSeats.forEach((seat, sIdx) => {
+        addCabinSeatCushion(g, seat, sIdx === 0 ? 0x1e293b : 0x334155, sIdx === 0 ? 0x0f172a : 0x1e293b, 0.68);
+      });
+      addCabinSeatCushion(g, layout.playerSeat, 0x0ea5e9, 0x0284c7, 0.68);
+
+      const riderColors = ['#f43f5e', '#f59e0b', '#8b5cf6'];
+      layout.npcSeats.forEach((seat, sIdx) => {
+        const rider = makeRiderAvatar(riderColors[sIdx % riderColors.length], 10 + sIdx, 0.84);
+        rider.position.set(seat.x, seat.y, seat.z);
+        g.add(rider);
+      });
+
+      g.add(
+        cabinFloor,
+        skirt,
+        stripeL1,
+        stripeL2,
+        stripeR1,
+        stripeR2,
+        roofGroup,
+        windshield,
+        rearWindow,
+        sideGlassL,
+        sideGlassR,
+        grille,
+        headL,
+        headR,
+        tailL,
+        tailR,
+        dash,
+        steeringCol,
+        steeringWheel,
+      );
+
+      [[-1.02, 0.38, 1.48], [1.02, 0.38, 1.48], [-1.02, 0.38, -1.48], [1.02, 0.38, -1.48]].forEach(([wx, wy, wz]) => {
+        const w = makeWheel(0.38);
+        w.position.set(wx, wy, wz);
+        wheels.push(w);
+        g.add(w);
+      });
+    } else if (kind === 'shuttlebus') {
+      // Open-air airport/resort shuttle bus in emerald green & white with full open-side panoramic sightseeing!
+      const bodyMat = createToonMaterial(0x059669);
+      const whiteMat = createToonMaterial(0xf8fafc);
+      const chromeMat = createToonMaterial(0xe2e8f0);
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.16, 5.1), createToonMaterial(0x1e293b));
+      deck.position.set(0, 0.48, 0);
+      deck.receiveShadow = true;
+
+      const frontCowling = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.75, 0.8), bodyMat);
+      frontCowling.position.set(0, 0.88, 2.15);
+      const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.55, 0.25), bodyMat);
+      rearBumper.position.set(0, 0.78, -2.42);
+
+      const sideSillL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.32, 4.8), bodyMat);
+      sideSillL.position.set(-1.14, 0.65, 0);
+      const sideSillR = sideSillL.clone();
+      sideSillR.position.x = 1.14;
+
+      for (const px of [-1.1, 1.1]) {
+        for (const pz of [-2.35, -0.85, 0.85, 2.35]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 1.75, 8), chromeMat);
+          post.position.set(px, 1.62, pz);
+          g.add(post);
+        }
+      }
+
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.14, 5.15), whiteMat);
+      roof.position.set(0, 2.48, 0);
+      const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.08, 5.18), bodyMat);
+      roofTrim.position.set(0, 2.54, 0);
+
+      const marqueeTex = makeSignTexture('SHUTTLE EXPRESS', 'Terminal · Plaza Loop', '#0f172a', '#10b981');
+      const marquee = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.44), new THREE.MeshBasicMaterial({ map: marqueeTex }));
+      marquee.position.set(0, 2.34, 2.59);
+
+      const windshield = new THREE.Mesh(
+        new THREE.BoxGeometry(2.18, 0.85, 0.04),
+        new THREE.MeshToonMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.22, depthWrite: false }),
+      );
+      windshield.position.set(0, 1.65, 2.38);
+
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.45, 0.4), bodyMat);
+      dash.position.set(0, 0.95, 1.95);
+      const steeringCol = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.58, 6), createToonMaterial(0x0f172a));
+      steeringCol.position.set(layout.npcSeats[0].x, 1.25, 1.78);
+      steeringCol.rotation.x = 0.55;
+      const steeringWheel = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 6, 12), createToonMaterial(0x334155));
+      steeringWheel.position.set(layout.npcSeats[0].x, 1.45, 1.66);
+      steeringWheel.rotation.x = 0.55;
+
+      const headL = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      headL.position.set(-0.84, 0.82, 2.56);
+      const headR = headL.clone();
+      headR.position.x = 0.84;
+      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.06), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      tailL.position.set(-0.84, 0.82, -2.55);
+      const tailR = tailL.clone();
+      tailR.position.x = 0.84;
+
+      layout.npcSeats.forEach((seat, sIdx) => {
+        addCabinSeatCushion(g, seat, sIdx === 0 ? 0x1e293b : 0x047857, sIdx === 0 ? 0x0f172a : 0x065f46, 0.72);
+      });
+      addCabinSeatCushion(g, layout.playerSeat, 0x0ea5e9, 0x0284c7, 0.72);
+
+      const riderColors = ['#10b981', '#06b6d4', '#f59e0b'];
+      layout.npcSeats.forEach((seat, sIdx) => {
+        const rider = makeRiderAvatar(riderColors[sIdx % riderColors.length], 14 + sIdx, 0.84);
+        rider.position.set(seat.x, seat.y, seat.z);
+        g.add(rider);
+      });
+
+      g.add(
+        deck,
+        frontCowling,
+        rearBumper,
+        sideSillL,
+        sideSillR,
+        roof,
+        roofTrim,
+        marquee,
+        windshield,
+        dash,
+        steeringCol,
+        steeringWheel,
+        headL,
+        headR,
+        tailL,
+        tailR,
+      );
+
+      [[-1.08, 0.38, 1.6], [1.08, 0.38, 1.6], [-1.08, 0.38, -1.6], [1.08, 0.38, -1.6]].forEach(([wx, wy, wz]) => {
+        const w = makeWheel(0.38);
+        w.position.set(wx, wy, wz);
+        wheels.push(w);
+        g.add(w);
+      });
+    } else if (kind === 'transport_truck') {
+      // Heavy-duty multi-passenger transportation flatbed truck in royal blue & amber yellow with front cabin and open multi-Mii flatbed cargo bed!
+      const cabMat = createToonMaterial(0x2563eb);
+      const bedMat = createToonMaterial(0x1e293b);
+      const sideRailMat = createToonMaterial(0xf59e0b);
+      const glassMat = new THREE.MeshToonMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+      });
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.22, 5.2), bedMat);
+      chassis.position.set(0, 0.44, 0);
+      chassis.receiveShadow = true;
+
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.25, 1.6), cabMat);
+      cab.position.set(0, 1.12, 1.35);
+      cab.castShadow = true;
+
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.82, 0.04), glassMat);
+      windshield.position.set(0, 1.35, 2.14);
+      windshield.rotation.x = 0.28;
+
+      const flatbed = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.28, 3.1), bedMat);
+      flatbed.position.set(0, 0.72, -0.75);
+
+      for (const px of [-1.12, 1.12]) {
+        for (const pz of [-2.3, -1.25, -0.2, 0.75]) {
+          const stake = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.65, 0.08), sideRailMat);
+          stake.position.set(px, 1.15, pz);
+          g.add(stake);
+        }
+      }
+      const railL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 3.15), sideRailMat);
+      railL.position.set(-1.12, 1.42, -0.75);
+      const railR = railL.clone();
+      railR.position.x = 1.12;
+
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.38, 0.06), createToonMaterial(0xfacc15));
+      grille.position.set(0, 0.92, 2.16);
+      const headL = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      headL.position.set(-0.86, 1.02, 2.16);
+      const headR = headL.clone();
+      headR.position.x = 0.86;
+      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.06), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      tailL.position.set(-1.02, 0.82, -2.32);
+      const tailR = tailL.clone();
+      tailR.position.x = 1.02;
+
+      // Add seat cushions for driver, cabin passenger, player seat, and multiple Mii bed riders
+      layout.npcSeats.forEach((seat, sIdx) => {
+        addCabinSeatCushion(
+          g,
+          seat,
+          sIdx < 2 ? 0x1e293b : 0x0284c7,
+          sIdx < 2 ? 0x0f172a : 0x0369a1,
+          sIdx < 2 ? 0.64 : 0.62,
+        );
+      });
+      addCabinSeatCushion(g, layout.playerSeat, 0x0ea5e9, 0x0284c7, 0.62);
+
+      const riderColors = ['#f97316', '#ec4899', '#22c55e', '#a855f7', '#06b6d4', '#eab308'];
+      layout.npcSeats.forEach((seat, sIdx) => {
+        const rider = makeRiderAvatar(riderColors[sIdx % riderColors.length], 20 + sIdx, 0.84);
+        rider.position.set(seat.x, seat.y, seat.z);
+        g.add(rider);
+      });
+
+      g.add(
+        chassis,
+        cab,
+        windshield,
+        flatbed,
+        railL,
+        railR,
+        grille,
+        headL,
+        headR,
+        tailL,
+        tailR,
+      );
+
+      [[-1.08, 0.38, 1.65], [1.08, 0.38, 1.65], [-1.08, 0.38, -1.55], [1.08, 0.38, -1.55]].forEach(([wx, wy, wz]) => {
+        const w = makeWheel(0.42);
+        w.position.set(wx, wy, wz);
+        wheels.push(w);
+        g.add(w);
+      });
     } else {
       // Spacious Dhaka CNG Auto / Bangkok Tuk-Tuk with open side canopy, front driver Mii + spacious 2-seat passenger bench!
       const bodyColor = kind === 'cng' ? 0x16a34a : 0x2563eb;
@@ -2377,8 +2876,8 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       kind: 'bus',
       name: 'Mahigo City Bus',
       ...buildVehicle('bus'),
-      progress: 0.08,
-      speed: 0.018,
+      progress: 0.04,
+      speed: 0.019,
       radius: 2.0,
       playerSeat: VEHICLE_SEAT_LAYOUTS.bus.playerSeat,
       x: 0,
@@ -2386,12 +2885,38 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       yaw: Math.PI / 2,
     },
     {
+      id: 'rickshaw-01',
+      kind: 'rickshaw',
+      name: 'Dhaka Cycle Rickshaw',
+      ...buildVehicle('rickshaw'),
+      progress: 0.18,
+      speed: 0.019,
+      radius: 1.35,
+      playerSeat: VEHICLE_SEAT_LAYOUTS.rickshaw.playerSeat,
+      x: 0,
+      z: -39,
+      yaw: Math.PI / 2,
+    },
+    {
+      id: 'car-01',
+      kind: 'car',
+      name: 'Mahigo Compact Car',
+      ...buildVehicle('car'),
+      progress: 0.32,
+      speed: 0.019,
+      radius: 1.6,
+      playerSeat: VEHICLE_SEAT_LAYOUTS.car.playerSeat,
+      x: 41,
+      z: 0,
+      yaw: 0,
+    },
+    {
       id: 'cng-01',
       kind: 'cng',
       name: 'Dhaka CNG Auto',
       ...buildVehicle('cng'),
-      progress: 0.42,
-      speed: 0.025,
+      progress: 0.46,
+      speed: 0.019,
       radius: 1.45,
       playerSeat: VEHICLE_SEAT_LAYOUTS.cng.playerSeat,
       x: 41,
@@ -2399,14 +2924,53 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       yaw: 0,
     },
     {
+      id: 'microbus-01',
+      kind: 'microbus',
+      name: 'Mahigo Express Microbus',
+      ...buildVehicle('microbus'),
+      progress: 0.60,
+      speed: 0.019,
+      radius: 1.9,
+      playerSeat: VEHICLE_SEAT_LAYOUTS.microbus.playerSeat,
+      x: 0,
+      z: 39,
+      yaw: -Math.PI / 2,
+    },
+    {
       id: 'tuktuk-01',
       kind: 'tuktuk',
       name: 'Bangkok Tuk-Tuk',
       ...buildVehicle('tuktuk'),
       progress: 0.74,
-      speed: 0.023,
+      speed: 0.019,
       radius: 1.45,
       playerSeat: VEHICLE_SEAT_LAYOUTS.tuktuk.playerSeat,
+      x: -41,
+      z: 0,
+      yaw: Math.PI,
+    },
+    {
+      id: 'shuttlebus-01',
+      kind: 'shuttlebus',
+      name: 'Plaza Airport Shuttle',
+      ...buildVehicle('shuttlebus'),
+      progress: 0.78,
+      speed: 0.019,
+      radius: 2.0,
+      playerSeat: VEHICLE_SEAT_LAYOUTS.shuttlebus.playerSeat,
+      x: -41,
+      z: 0,
+      yaw: Math.PI,
+    },
+    {
+      id: 'transport_truck-01',
+      kind: 'transport_truck',
+      name: 'Mahigo Transportation Truck',
+      ...buildVehicle('transport_truck'),
+      progress: 0.90,
+      speed: 0.019,
+      radius: 2.2,
+      playerSeat: VEHICLE_SEAT_LAYOUTS.transport_truck.playerSeat,
       x: -41,
       z: 0,
       yaw: Math.PI,

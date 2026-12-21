@@ -4155,7 +4155,15 @@ export function getBuildingFrontSpawn(zone: WorldZone, index: number): { x: numb
   };
 }
 
-export type VehicleKind = 'bus' | 'cng' | 'tuktuk';
+export type VehicleKind =
+  | 'bus'
+  | 'cng'
+  | 'tuktuk'
+  | 'rickshaw'
+  | 'car'
+  | 'microbus'
+  | 'shuttlebus'
+  | 'transport_truck';
 
 export interface VehicleSeatOffset {
   x: number;
@@ -4190,6 +4198,48 @@ export const VEHICLE_SEAT_LAYOUTS: Record<VehicleKind, VehicleSeatLayout> = {
     npcSeats: [
       { x: 0, y: 0.36, z: 0.72, label: 'Driver Seat' },
       { x: -0.46, y: 0.36, z: -0.58, label: 'Left Canopy Passenger Seat' },
+    ],
+  },
+  rickshaw: {
+    playerSeat: { x: 0.38, y: 0.36, z: -0.42, label: 'Rickshaw Right Passenger Seat' },
+    npcSeats: [
+      { x: 0, y: 0.48, z: 0.76, label: 'Rickshaw Puller Saddle' },
+      { x: -0.38, y: 0.36, z: -0.42, label: 'Rickshaw Left Passenger Seat' },
+    ],
+  },
+  car: {
+    playerSeat: { x: 0.44, y: 0.34, z: 0.18, label: 'Front Passenger Seat' },
+    npcSeats: [
+      { x: -0.44, y: 0.34, z: 0.18, label: 'Driver Seat' },
+      { x: 0, y: 0.34, z: -0.86, label: 'Rear Passenger Seat' },
+    ],
+  },
+  microbus: {
+    playerSeat: { x: 0.52, y: 0.44, z: -0.72, label: 'Rear Window Seat' },
+    npcSeats: [
+      { x: -0.52, y: 0.44, z: 1.25, label: 'Driver Seat' },
+      { x: 0.52, y: 0.44, z: 0.28, label: 'Mid Window Seat' },
+      { x: -0.52, y: 0.44, z: -0.72, label: 'Rear Left Passenger Seat' },
+    ],
+  },
+  shuttlebus: {
+    playerSeat: { x: 0.54, y: 0.44, z: -0.92, label: 'Rear Canopy Bench Seat' },
+    npcSeats: [
+      { x: -0.54, y: 0.44, z: 1.55, label: 'Driver Seat' },
+      { x: 0.54, y: 0.44, z: 0.35, label: 'Mid Bench Seat' },
+      { x: -0.54, y: 0.44, z: -0.92, label: 'Rear Left Bench Seat' },
+    ],
+  },
+  transport_truck: {
+    playerSeat: { x: 0.48, y: 0.72, z: -1.24, label: 'Truck Bed Right Passenger Seat' },
+    npcSeats: [
+      { x: -0.52, y: 0.52, z: 1.62, label: 'Truck Driver Seat' },
+      { x: 0.52, y: 0.52, z: 1.62, label: 'Cabin Passenger Seat' },
+      { x: -0.48, y: 0.72, z: -0.42, label: 'Truck Bed Left Row 1' },
+      { x: 0.48, y: 0.72, z: -0.42, label: 'Truck Bed Right Row 1' },
+      { x: -0.48, y: 0.72, z: -1.24, label: 'Truck Bed Left Row 2' },
+      { x: 0.48, y: 0.72, z: -2.06, label: 'Truck Bed Rear Right' },
+      { x: -0.48, y: 0.72, z: -2.06, label: 'Truck Bed Rear Left' },
     ],
   },
 };

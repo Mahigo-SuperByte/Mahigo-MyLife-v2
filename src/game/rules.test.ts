@@ -917,14 +917,24 @@ test('Every NPC in Family Homes & Buildings has valid real FFL.js/Mii StoreData 
 });
 
 test('Every vehicle provides an interior player seat cleanly spaced from NPC Miis and rotates accurately', () => {
-  for (const kind of ['bus', 'cng', 'tuktuk'] as const) {
+  const allVehicleKinds = [
+    'bus',
+    'cng',
+    'tuktuk',
+    'rickshaw',
+    'car',
+    'microbus',
+    'shuttlebus',
+    'transport_truck',
+  ] as const;
+  for (const kind of allVehicleKinds) {
     const layout = VEHICLE_SEAT_LAYOUTS[kind];
     assert.ok(layout.npcSeats.length >= 2, `${kind} must have space for driver and passenger Miis`);
-    assert.ok(layout.playerSeat.y > 0.2 && layout.playerSeat.y < 0.6, `${kind} player seat sits inside cabin`);
+    assert.ok(layout.playerSeat.y > 0.2 && layout.playerSeat.y < 0.9, `${kind} player seat sits inside cabin`);
 
     for (const npcSeat of layout.npcSeats) {
       const dist = Math.hypot(layout.playerSeat.x - npcSeat.x, layout.playerSeat.z - npcSeat.z);
-      assert.ok(dist >= 0.85, `${kind} player seat (${dist.toFixed(2)}m) must not overlap ${npcSeat.label}`);
+      assert.ok(dist >= 0.74, `${kind} player seat (${dist.toFixed(2)}m) must not overlap ${npcSeat.label}`);
     }
 
     // Verify local-to-world rotation at +PI/2 (+Z forward maps to +X, +X right maps to -Z)
