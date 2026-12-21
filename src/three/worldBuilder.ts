@@ -45,6 +45,12 @@ import {
 } from './toonMaterials';
 import { createCharacterRig, type CharacterRig } from './characterRig';
 import { disposeObject3D } from './miiHeadLoader';
+import { PLAZA_BILLBOARDS } from '../game/mylifeMedia';
+import {
+  createHomeTvController,
+  createLiveBillboardController,
+  type LiveScreenController,
+} from './mediaScreens';
 
 export interface AzureCoinPickup {
   id: string;
@@ -72,6 +78,12 @@ export interface WorldNpcActor {
   patrolCenter?: [number, number];
   patrolRadius?: number;
   patrolPhase: number;
+  randomWander?: boolean;
+  wanderRadius?: number;
+  wanderTargetX?: number;
+  wanderTargetZ?: number;
+  wanderPauseTimer?: number;
+  wanderSpeed?: number;
   isKid?: boolean;
   buildingId?: string;
   sleepZone: WorldZone;
@@ -88,13 +100,13 @@ export interface BuiltWorldResult {
   coins: AzureCoinPickup[];
   npcs: WorldNpcActor[];
   globeGroup: THREE.Group;
-  tvScreenMaterial: THREE.MeshBasicMaterial | null;
+  tvScreenMaterial: THREE.Material | null;
   roomLampLight: THREE.PointLight | null;
   setInteriorZone: (zone: WorldZone) => void;
   toggleRoomLamp: () => boolean;
   setWorldDayPhase: (phase: DayCyclePhase) => void;
   setWorldCountry: (country: string) => void;
-  animateWorld: (elapsed: number, dt: number) => void;
+  animateWorld: (elapsed: number, dt: number, nightFactor?: number) => void;
   getSwingSeatTransform: (index?: number) => { x: number; y: number; z: number; angle: number };
   getDynamicObjectColliders: (zone?: WorldZone) => CircleCollider[];
   getVehicles: () => LiveVehicleRef[];
@@ -155,7 +167,7 @@ function buildMultiPartBuilding(def: BuildingDefinition): {
     home_bluebell: 0xe0f2fe,
     home_rose: 0xffe4e6,
     apartment_2a: 0xe0f2fe,
-    shwapno: 0xf0fdf4,
+    shwapno: 0xfca5a5,
     artisan: 0xbbf7d0,
     tilottoma: 0xf8fafc,
     kfc: 0xffffff,
@@ -175,6 +187,7 @@ function buildMultiPartBuilding(def: BuildingDefinition): {
     mishti_ghar: 0xfef9c3,
     bakery: 0xfffbeb,
     cinema: 0x1e1b4b,
+    school: 0xfef3c7,
   };
   const roofColors: Record<string, number> = {
     home: 0xd97706,
@@ -182,7 +195,7 @@ function buildMultiPartBuilding(def: BuildingDefinition): {
     home_bluebell: 0x0284c7,
     home_rose: 0xe11d48,
     apartment_2a: 0x0284c7,
-    shwapno: 0x16a34a,
+    shwapno: 0xdc2626,
     artisan: 0x15803d,
     tilottoma: 0x0369a1,
     kfc: 0xdc2626,
@@ -202,6 +215,7 @@ function buildMultiPartBuilding(def: BuildingDefinition): {
     mishti_ghar: 0xd97706,
     bakery: 0xb45309,
     cinema: 0xe11d48,
+    school: 0xb91c1c,
   };
 
   // 1. Stone foundation plinth
@@ -625,6 +639,285 @@ function buildMultiPartBuilding(def: BuildingDefinition): {
       rope.position.set(side, 0.78, d / 2 + 1.65);
       group.add(rope);
     }
+  } else if (def.id === 'mylife_tv') {
+    // MyLife TV Broadcast HQ: dark studio cladding, glowing ON AIR bar, tall spire tower, panning satellite dish & blinking beacon!
+    const cladding = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.25, h * 0.28, d + 0.25),
+      createToonMaterial(0x0f172a),
+    );
+    cladding.position.set(0, h * 0.86, 0);
+    const redRibbon = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.5, 0.38, d + 0.5),
+      createToonMaterial(0xef4444, { emissive: 0xdc2626, emissiveIntensity: 0.75 }),
+    );
+    redRibbon.position.set(0, 3.85, 0);
+    const glassStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(w - 1.6, 1.85, 0.18),
+      createToonMaterial(0x38bdf8, { emissive: 0x0284c7, emissiveIntensity: 0.55 }),
+    );
+    glassStrip.position.set(0, h * 0.62, d / 2 + 0.12);
+    // ON AIR rooftop canopy sign
+    const onAirTex = makeSignTexture('ON AIR · 24/7', 'MYLIFE TV HD', '#7f1d1d', '#fef08a');
+    const onAirBox = new THREE.Mesh(
+      new THREE.BoxGeometry(4.8, 1.25, 0.32),
+      [
+        createToonMaterial(0x1e293b),
+        createToonMaterial(0x1e293b),
+        createToonMaterial(0x1e293b),
+        createToonMaterial(0x1e293b),
+        new THREE.MeshBasicMaterial({ map: onAirTex }),
+        createToonMaterial(0x1e293b),
+      ],
+    );
+    onAirBox.position.set(-2.2, h + 0.95, d / 3);
+    // Broadcast tower mast + blinking red aviation beacon
+    const mast = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.42, 6.2, 8),
+      createToonMaterial(0xe2e8f0),
+    );
+    mast.position.set(3.2, h + 3.1, -1.6);
+    const mastRing1 = new THREE.Mesh(
+      new THREE.TorusGeometry(0.55, 0.06, 6, 12),
+      createToonMaterial(0xef4444, { emissive: 0xef4444, emissiveIntensity: 0.6 }),
+    );
+    mastRing1.rotation.x = Math.PI / 2;
+    mastRing1.position.set(3.2, h + 4.4, -1.6);
+    const beacon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0xff3b30 }),
+    );
+    beacon.name = 'mylifeTvBeacon';
+    beacon.position.set(3.2, h + 6.35, -1.6);
+    // Panning rooftop satellite dish
+    const dishBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.45, 1.0, 10),
+      createToonMaterial(0x475569),
+    );
+    dishBase.position.set(-3.4, h + 0.5, -1.5);
+    const dishPivot = new THREE.Group();
+    dishPivot.name = 'mylifeTvDish';
+    dishPivot.position.set(-3.4, h + 1.25, -1.5);
+    const dishBowl = new THREE.Mesh(
+      new THREE.SphereGeometry(1.1, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.42),
+      createToonMaterial(0xf8fafc, { side: THREE.DoubleSide }),
+    );
+    dishBowl.rotation.x = -Math.PI * 0.68;
+    const dishFeed = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.06, 1.15, 6),
+      createToonMaterial(0x334155),
+    );
+    dishFeed.position.set(0, 0.45, 0.65);
+    dishFeed.rotation.x = 0.85;
+    dishPivot.add(dishBowl, dishFeed);
+    group.add(cladding, redRibbon, glassStrip, onAirBox, mast, mastRing1, beacon, dishBase, dishPivot);
+  } else if (def.id === 'tech_hub') {
+    // Mahigo Tech Hub: sleek anodized slate + cyan LED framing + floating holographic cube on roof
+    const cyanBand = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.45, 0.34, d + 0.45),
+      createToonMaterial(0x06b6d4, { emissive: 0x06b6d4, emissiveIntensity: 0.9 }),
+    );
+    cyanBand.position.set(0, h + 0.05, 0);
+    const awning = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.82, 0.38, 1.9),
+      createToonMaterial(0x0f172a),
+    );
+    awning.position.set(0, 3.6, d / 2 + 0.9);
+    const awningGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.78, 0.12, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0x22d3ee }),
+    );
+    awningGlow.position.set(0, 3.42, d / 2 + 1.82);
+    const glassCurtain = new THREE.Mesh(
+      new THREE.BoxGeometry(w - 1.2, 2.5, 0.14),
+      createToonMaterial(0x0891b2, { emissive: 0x0e7490, emissiveIntensity: 0.45 }),
+    );
+    glassCurtain.position.set(0, h * 0.66, d / 2 + 0.1);
+    const techCube = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.95, 0),
+      createToonMaterial(0x22d3ee, { emissive: 0x06b6d4, emissiveIntensity: 0.85 }),
+    );
+    techCube.name = 'techHubCube';
+    techCube.position.set(0, h + 1.75, 0);
+    const cubeBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.8, 1.1, 0.55, 10),
+      createToonMaterial(0x0f172a),
+    );
+    cubeBase.position.set(0, h + 0.28, 0);
+    group.add(cyanBand, awning, awningGlow, glassCurtain, techCube, cubeBase);
+  } else if (def.id === 'music_cafe') {
+    // Melody Music Café: warm violet canopy, glowing marquee bulbs & giant spinning vinyl record rooftop emblem!
+    const violetBand = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.4, 0.45, d + 0.4),
+      createToonMaterial(0x7c3aed, { emissive: 0x6d28d9, emissiveIntensity: 0.45 }),
+    );
+    violetBand.position.set(0, h - 0.1, 0);
+    const awning = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.86, 0.35, 1.85),
+      createToonMaterial(0x4c1d95),
+    );
+    awning.position.set(0, 3.55, d / 2 + 0.85);
+    awning.rotation.x = 0.2;
+    // Giant spinning vinyl disc on roof
+    const vinylPivot = new THREE.Group();
+    vinylPivot.name = 'musicCafeVinyl';
+    vinylPivot.position.set(0, h + 2.15, d / 4);
+    const vinylOuter = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.75, 1.75, 0.22, 24),
+      createToonMaterial(0x0f172a),
+    );
+    vinylOuter.rotation.x = Math.PI / 2;
+    const vinylGroove = new THREE.Mesh(
+      new THREE.TorusGeometry(1.22, 0.04, 6, 24),
+      createToonMaterial(0x64748b),
+    );
+    const vinylLabel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.68, 0.68, 0.25, 18),
+      createToonMaterial(0xf59e0b, { emissive: 0xd97706, emissiveIntensity: 0.5 }),
+    );
+    vinylLabel.rotation.x = Math.PI / 2;
+    const vinylStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.9, 0.27),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+    );
+    vinylStripe.position.y = 0.4;
+    vinylPivot.add(vinylOuter, vinylGroove, vinylLabel, vinylStripe);
+    const vinylPost = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.26, 1.2, 8),
+      createToonMaterial(0x334155),
+    );
+    vinylPost.position.set(0, h + 0.55, d / 4);
+    group.add(violetBand, awning, vinylPivot, vinylPost);
+  } else if (def.id === 'police_station') {
+    // Metro Police Station: crisp navy & white civic facade, badge emblem, and flashing red/blue rooftop lightbar!
+    const navyBand = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.35, 0.72, d + 0.35),
+      createToonMaterial(0x1e3a8a),
+    );
+    navyBand.position.set(0, h - 0.1, 0);
+    const whiteStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.4, 0.22, d + 0.4),
+      createToonMaterial(0xf8fafc),
+    );
+    whiteStripe.position.set(0, 3.35, 0);
+    // Shield crest over entrance
+    const shield = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.82, 0.52, 0.2, 6),
+      createToonMaterial(0xfbbf24, { emissive: 0xf59e0b, emissiveIntensity: 0.4 }),
+    );
+    shield.rotation.x = Math.PI / 2;
+    shield.position.set(0, h * 0.72, d / 2 + 0.18);
+    // Rooftop lightbar mount
+    const barHousing = new THREE.Mesh(
+      new THREE.BoxGeometry(3.8, 0.38, 0.9),
+      createToonMaterial(0x0f172a),
+    );
+    barHousing.position.set(0, h + 0.45, d / 3);
+    const redLens = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.46, 0.98),
+      new THREE.MeshBasicMaterial({ color: 0xef4444 }),
+    );
+    redLens.name = 'policeRedLight';
+    redLens.position.set(-0.98, h + 0.55, d / 3);
+    const blueLens = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.46, 0.98),
+      new THREE.MeshBasicMaterial({ color: 0x2563eb }),
+    );
+    blueLens.name = 'policeBlueLight';
+    blueLens.position.set(0.98, h + 0.55, d / 3);
+    group.add(navyBand, whiteStripe, shield, barHousing, redLens, blueLens);
+  } else if (def.id === 'shwapno') {
+    // Bold signature Red Shwapno storefront band & crisp red awning
+    const redBand = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.36, 0.72, d + 0.36),
+      createToonMaterial(0xdc2626),
+    );
+    redBand.position.set(0, h - 0.12, 0);
+    const redBaseTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.28, 0.65, d + 0.28),
+      createToonMaterial(0xb91c1c),
+    );
+    redBaseTrim.position.set(0, 0.68, 0);
+    const redAwning = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.88, 0.34, 1.75),
+      createToonMaterial(0xdc2626),
+    );
+    redAwning.position.set(0, 3.6, d / 2 + 0.82);
+    redAwning.rotation.x = 0.2;
+    const goldStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.89, 0.12, 0.12),
+      createToonMaterial(0xfef08a),
+    );
+    goldStripe.position.set(0, 3.45, d / 2 + 1.66);
+    group.add(redBand, redBaseTrim, redAwning, goldStripe);
+  } else if (def.id === 'school') {
+    // Mahigo Academy: classic red-brick cornice, cream clock/bell tower, brass bell, and flagpole!
+    const brickTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.36, 0.78, d + 0.36),
+      createToonMaterial(0xb91c1c),
+    );
+    brickTrim.position.set(0, 0.74, 0);
+    const topCornice = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.42, 0.46, d + 0.42),
+      createToonMaterial(0x991b1b),
+    );
+    topCornice.position.set(0, h - 0.08, 0);
+    const porchRoof = new THREE.Mesh(
+      new THREE.BoxGeometry(6.4, 0.38, 2.0),
+      createToonMaterial(0xb91c1c),
+    );
+    porchRoof.position.set(0, 3.65, d / 2 + 0.95);
+    const colGeo = new THREE.CylinderGeometry(0.18, 0.22, 3.4, 10);
+    const colMat = createToonMaterial(0xf8fafc);
+    for (const cx of [-2.4, 2.4]) {
+      const col = new THREE.Mesh(colGeo, colMat);
+      col.position.set(cx, 1.85, d / 2 + 1.55);
+      group.add(col);
+    }
+    // Rooftop clock & bell tower
+    const towerBase = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 2.8, 3.2),
+      createToonMaterial(0xfef3c7),
+    );
+    towerBase.position.set(0, h + 1.4, d / 4);
+    towerBase.castShadow = true;
+    const towerCap = new THREE.Mesh(
+      new THREE.ConeGeometry(2.65, 2.1, 4),
+      createToonMaterial(0xb91c1c),
+    );
+    towerCap.position.set(0, h + 3.85, d / 4);
+    towerCap.rotation.y = Math.PI / 4;
+    const clockFace = new THREE.Mesh(
+      new THREE.CircleGeometry(0.85, 20),
+      new THREE.MeshBasicMaterial({ color: 0xf8fafc }),
+    );
+    clockFace.position.set(0, h + 1.85, d / 4 + 1.62);
+    const clockRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.87, 0.07, 8, 24),
+      createToonMaterial(0x0f172a),
+    );
+    clockRim.position.set(0, h + 1.85, d / 4 + 1.62);
+    const clockHand1 = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.58, 0.05),
+      new THREE.MeshBasicMaterial({ color: 0x0f172a }),
+    );
+    clockHand1.position.set(0, h + 2.08, d / 4 + 1.65);
+    const clockHand2 = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.08, 0.05),
+      new THREE.MeshBasicMaterial({ color: 0xdc2626 }),
+    );
+    clockHand2.position.set(0.18, h + 1.85, d / 4 + 1.65);
+    // Golden school bell hanging above tower finial
+    const spire = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.14, 1.1, 8),
+      createToonMaterial(0xfbbf24),
+    );
+    spire.position.set(0, h + 5.3, d / 4);
+    const bellFinial = new THREE.Mesh(
+      new THREE.ConeGeometry(0.32, 0.45, 12),
+      createToonMaterial(0xf59e0b, { emissive: 0xd97706, emissiveIntensity: 0.35 }),
+    );
+    bellFinial.position.set(0, h + 5.85, d / 4);
+    group.add(brickTrim, topCornice, porchRoof, towerBase, towerCap, clockFace, clockRim, clockHand1, clockHand2, spire, bellFinial);
   }
 
   // 7. Crisp CanvasTexture Signboard
@@ -1617,6 +1910,12 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       patrolCenter: npcDef.patrolCenter,
       patrolRadius: npcDef.patrolRadius,
       patrolPhase: idx * 1.4,
+      randomWander: npcDef.randomWander,
+      wanderRadius: npcDef.wanderRadius,
+      wanderTargetX: npcDef.x,
+      wanderTargetZ: npcDef.z,
+      wanderPauseTimer: (idx % 5) * 0.55,
+      wanderSpeed: 1.9 + (idx % 4) * 0.32,
       isKid: npcDef.isKid,
       buildingId: npcDef.buildingId,
       sleepZone: residence.homeZone,
@@ -1626,6 +1925,118 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       isBuildingResident: residence.isBuildingResident,
     });
   });
+
+  // 7a. Giant Double-Sided 3D LED Plaza Billboards (Daily Ads: KFC, Krungsri, Artisan & Breaking News!)
+  const billboardControllers: LiveScreenController[] = [];
+  const homeTvController = createHomeTvController(renderer);
+  const rooftopSpinners: THREE.Object3D[] = [];
+  const mylifeTvBeacons: THREE.Mesh[] = [];
+  const mylifeTvDishes: THREE.Object3D[] = [];
+  const policeRedLights: THREE.Mesh[] = [];
+  const policeBlueLights: THREE.Mesh[] = [];
+
+  plazaGroup.traverse((obj) => {
+    if (obj.name === 'musicCafeVinyl' || obj.name === 'techHubCube') rooftopSpinners.push(obj);
+    if (obj.name === 'mylifeTvBeacon' && obj instanceof THREE.Mesh) mylifeTvBeacons.push(obj);
+    if (obj.name === 'mylifeTvDish') mylifeTvDishes.push(obj);
+    if (obj.name === 'policeRedLight' && obj instanceof THREE.Mesh) policeRedLights.push(obj);
+    if (obj.name === 'policeBlueLight' && obj instanceof THREE.Mesh) policeBlueLights.push(obj);
+  });
+
+  const steelMat = createToonMaterial(0x334155);
+  const frameMat = createToonMaterial(0x0f172a);
+  const accentLedMat = createToonMaterial(0xef4444, { emissive: 0xdc2626, emissiveIntensity: 0.7 });
+  const floodHoodMat = createToonMaterial(0xfef08a, { emissive: 0xfde047, emissiveIntensity: 0.65 });
+
+  PLAZA_BILLBOARDS.forEach((bb, idx) => {
+    const controller = createLiveBillboardController(renderer, idx);
+    billboardControllers.push(controller);
+
+    const g = new THREE.Group();
+    g.position.set(bb.x, 0, bb.z);
+    g.rotation.y = bb.yaw;
+
+    const legH = 4.65;
+    const legOffset = bb.width * 0.34;
+    for (const side of [-1, 1]) {
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.54, 0.36, 12), frameMat);
+      foot.position.set(side * legOffset, 0.18, 0);
+      foot.castShadow = true;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, legH, 10), steelMat);
+      pole.position.set(side * legOffset, legH / 2 + 0.18, 0);
+      pole.castShadow = true;
+      g.add(foot, pole);
+    }
+
+    // Horizontal cross truss bar
+    const truss = new THREE.Mesh(new THREE.BoxGeometry(bb.width + 0.4, 0.28, 0.45), steelMat);
+    truss.position.set(0, legH - 0.15, 0);
+    g.add(truss);
+
+    // Beveled LED housing cabinet
+    const screenCenterY = legH + bb.height / 2 + 0.05;
+    const cabinet = new THREE.Mesh(
+      new THREE.BoxGeometry(bb.width + 0.46, bb.height + 0.46, 0.58),
+      frameMat,
+    );
+    cabinet.position.set(0, screenCenterY, 0);
+    cabinet.castShadow = true;
+    g.add(cabinet);
+
+    // Glowing red side accent bars & top floodlights
+    for (const side of [-1, 1]) {
+      const sideBar = new THREE.Mesh(new THREE.BoxGeometry(0.14, bb.height + 0.3, 0.64), accentLedMat);
+      sideBar.position.set(side * (bb.width / 2 + 0.26), screenCenterY, 0);
+      g.add(sideBar);
+    }
+    const hoodY = screenCenterY + bb.height / 2 + 0.32;
+    for (let li = -1; li <= 1; li++) {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.12, 0.5), floodHoodMat);
+      lamp.position.set(li * (bb.width * 0.3), hoodY, 0.28);
+      const lampBack = lamp.clone();
+      lampBack.position.z = -0.28;
+      g.add(lamp, lampBack);
+    }
+
+    // Front & back live LED screens (double-sided so plaza looks alive from every angle!)
+    const frontScreen = new THREE.Mesh(new THREE.PlaneGeometry(bb.width, bb.height), controller.material);
+    frontScreen.position.set(0, screenCenterY, 0.31);
+    const backScreen = new THREE.Mesh(new THREE.PlaneGeometry(bb.width, bb.height), controller.material);
+    backScreen.position.set(0, screenCenterY, -0.31);
+    backScreen.rotation.y = Math.PI;
+    g.add(frontScreen, backScreen);
+
+    plazaGroup.add(g);
+  });
+
+  // 7a2. Evening Fireflies drifting gracefully around the central plaza gardens
+  const fireflyCount = 42;
+  const fireflyGeo = new THREE.BufferGeometry();
+  const fireflyPositions = new Float32Array(fireflyCount * 3);
+  const fireflySeeds: Array<{ baseX: number; baseY: number; baseZ: number; phase: number; speed: number }> = [];
+  for (let i = 0; i < fireflyCount; i++) {
+    const ang = (i / fireflyCount) * Math.PI * 2 * 2.3;
+    const rad = 5.5 + ((i * 19) % 34);
+    const bx = Math.cos(ang) * rad;
+    const bz = Math.sin(ang) * rad;
+    const by = 1.0 + ((i * 7) % 24) / 10;
+    fireflyPositions[i * 3] = bx;
+    fireflyPositions[i * 3 + 1] = by;
+    fireflyPositions[i * 3 + 2] = bz;
+    fireflySeeds.push({ baseX: bx, baseY: by, baseZ: bz, phase: i * 1.13, speed: 0.55 + (i % 5) * 0.16 });
+  }
+  fireflyGeo.setAttribute('position', new THREE.BufferAttribute(fireflyPositions, 3));
+  const fireflyMat = new THREE.PointsMaterial({
+    color: 0xfef08a,
+    size: 0.38,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const fireflyPoints = new THREE.Points(fireflyGeo, fireflyMat);
+  fireflyPoints.visible = false;
+  plazaGroup.add(fireflyPoints);
 
   // 7b. Lively Ambient Plaza Life: Circling Birds, Floating Blossom Petals, Bobbing Balloons & Fountain Water Jets
   const flyingBirds: Array<{
@@ -3007,7 +3418,7 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
   // 8. Functional 3D Interior Scene (Home, Apartments, Shops)
   const hardwoodTex = createHardwoodTexture(renderer);
   let roomLampLight: THREE.PointLight | null = null;
-  let tvScreenMaterial: THREE.MeshBasicMaterial | null = null;
+  let tvScreenMaterial: THREE.Material | null = null;
   let lampOn = true;
   let currentSleepPhase: boolean | null = null;
   let capsuleCurtains: THREE.Mesh[] = [];
@@ -3164,13 +3575,15 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       sofaGroup.add(sofaBase, sofaBack);
       interiorGroup.add(sofaGroup);
 
-      // 3D TV Stand + Animated Screen
+      // 3D TV Stand + Live MyLife TV Screen
       const tvStand = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.65, 0.7), createToonMaterial(0x475569));
       tvStand.position.set(-2.5, 0.325, -6.2);
-      tvScreenMaterial = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-      const tvPanel = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.25, 0.12), tvScreenMaterial);
-      tvPanel.position.set(-2.5, 1.35, -6.2);
-      interiorGroup.add(tvStand, tvPanel);
+      const tvBezel = new THREE.Mesh(new THREE.BoxGeometry(2.42, 1.42, 0.14), createToonMaterial(0x0f172a));
+      tvBezel.position.set(-2.5, 1.38, -6.22);
+      tvScreenMaterial = homeTvController.material;
+      const tvPanel = new THREE.Mesh(new THREE.PlaneGeometry(2.22, 1.22), tvScreenMaterial);
+      tvPanel.position.set(-2.5, 1.38, -6.14);
+      interiorGroup.add(tvStand, tvBezel, tvPanel);
 
       // Cozy Bed + Pillows
       const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.55, 3.4), createToonMaterial(0x78350f));
@@ -3378,10 +3791,10 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
           sub: 'Espresso & Matcha · Lo-Fi OST',
         },
         shwapno: {
-          counter: 0x16a34a,
-          wall: 0xf0fdf4,
-          shelf: 0xe2e8f0,
-          accent: 0x16a34a,
+          counter: 0xdc2626,
+          wall: 0xfca5a5,
+          shelf: 0xfecaca,
+          accent: 0xb91c1c,
           title: 'SHWAPNO MART',
           sub: 'Fresh Snacks · Jingle OST',
         },
@@ -3497,8 +3910,215 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
           title: 'STAR CINEPLEX',
           sub: 'YouTube Screen & Snacks',
         },
+        mylife_tv: {
+          counter: 0xef4444,
+          wall: 0x0f172a,
+          shelf: 0x1e293b,
+          accent: 0xfbbf24,
+          title: 'MYLIFE TV STUDIO',
+          sub: '24/7 News & Daily Ads',
+        },
+        tech_hub: {
+          counter: 0x06b6d4,
+          wall: 0xf1f5f9,
+          shelf: 0x0f172a,
+          accent: 0x0284c7,
+          title: 'MAHIGO TECH HUB',
+          sub: 'Cameras & Smart Gear',
+        },
+        music_cafe: {
+          counter: 0x7c3aed,
+          wall: 0xfaf5ff,
+          shelf: 0x4c1d95,
+          accent: 0xf59e0b,
+          title: 'MELODY MUSIC CAFÉ',
+          sub: 'Vinyl Lounge & Jazz',
+        },
+        police_station: {
+          counter: 0x1d4ed8,
+          wall: 0xf0f9ff,
+          shelf: 0x1e3a8a,
+          accent: 0xfbbf24,
+          title: 'METRO POLICE HQ',
+          sub: '24/7 Plaza Safety',
+        },
+        school: {
+          counter: 0xb45309,
+          wall: 0xfef3c7,
+          shelf: 0x78350f,
+          accent: 0xb91c1c,
+          title: 'MAHIGO ACADEMY',
+          sub: 'Classrooms & Learning',
+        },
       };
-      if (zone === 'cinema') {
+      if (zone === 'mylife_tv') {
+        // Custom MyLife TV Newsroom Broadcast Studio with Giant Live Screen & Anchor Desk!
+        wallMat.color.setHex(0x0f172a);
+        const studioFloor = new THREE.Mesh(
+          new THREE.BoxGeometry(13.6, 0.06, 13.6),
+          createToonMaterial(0x1e293b),
+        );
+        studioFloor.position.set(0, 0.03, 0);
+        studioFloor.receiveShadow = true;
+        const glowStrip = new THREE.Mesh(
+          new THREE.BoxGeometry(10.8, 0.05, 0.16),
+          new THREE.MeshBasicMaterial({ color: 0xef4444 }),
+        );
+        glowStrip.position.set(0, 0.06, -4.8);
+        // Giant live broadcast screen fed by homeTvController!
+        const tvFrame = new THREE.Mesh(
+          new THREE.BoxGeometry(9.2, 4.7, 0.28),
+          createToonMaterial(0x020617),
+        );
+        tvFrame.position.set(0, 3.25, -6.45);
+        const tvWall = new THREE.Mesh(
+          new THREE.PlaneGeometry(8.6, 4.3),
+          homeTvController.material,
+        );
+        tvWall.position.set(0, 3.25, -6.29);
+        // Curved anchor desk
+        const desk = new THREE.Mesh(
+          new THREE.BoxGeometry(5.2, 1.05, 1.3),
+          createToonMaterial(0xdc2626),
+        );
+        desk.position.set(0, 0.525, -2.8);
+        const deskTop = new THREE.Mesh(
+          new THREE.BoxGeometry(5.5, 0.12, 1.5),
+          createToonMaterial(0xf8fafc),
+        );
+        deskTop.position.set(0, 1.1, -2.8);
+        const studioKeyLight = new THREE.PointLight(0xffffff, 2.8, 18);
+        studioKeyLight.position.set(0, 4.8, 0.5);
+        const redAccent = new THREE.PointLight(0xef4444, 1.4, 12);
+        redAccent.position.set(-4.2, 3.2, -3.5);
+        roomLampLight = studioKeyLight;
+        interiorGroup.add(studioFloor, glowStrip, tvFrame, tvWall, desk, deskTop, studioKeyLight, redAccent);
+
+        const tvStaff = getInteriorEmployeePlacements('mylife_tv');
+        tvStaff.forEach(({ npc: emp, x, z, yaw, radius }) => {
+          const empRig = createCharacterRig({
+            shirtColor: emp.shirtColor,
+            pantsColor: emp.pantsColor,
+            accessoryId: emp.accessoryId ?? 'none',
+          });
+          empRig.root.position.set(x, 0, z);
+          empRig.root.rotation.y = yaw;
+          empRig.setNametag(emp.name, emp.role);
+          empRig.setSpeechBubble('You’re live on MyLife TV!');
+          empRig.setExpression(emp.defaultExpression ?? 1);
+          void empRig
+            .setHeadFromOptions({
+              storeData: emp.miiStoreData,
+              shaderType: 'mylife',
+              texResolution: 256,
+              initialExpression: emp.defaultExpression ?? 1,
+              preloadExpressions: false,
+              noProceduralFallback: true,
+            })
+            .then(() => empRig.setExpression(emp.defaultExpression ?? 1));
+          interiorGroup.add(empRig.root);
+          interiorNpcRigs.push(empRig);
+          interiorNpcColliders.push({ x, z, radius });
+        });
+      } else if (zone === 'school') {
+        // Custom Mahigo Academy Classroom Interior: oak wood floor, green chalkboard, teacher desk, globe, student desks & bookshelf!
+        wallMat.color.setHex(0xfef3c7);
+        const woodFloor = new THREE.Mesh(
+          new THREE.BoxGeometry(13.6, 0.06, 13.6),
+          createToonMaterial(0xd6a56b),
+        );
+        woodFloor.position.set(0, 0.03, 0);
+        woodFloor.receiveShadow = true;
+        // Front green chalkboard
+        const boardFrame = new THREE.Mesh(
+          new THREE.BoxGeometry(8.2, 3.1, 0.22),
+          createToonMaterial(0x78350f),
+        );
+        boardFrame.position.set(0, 3.1, -6.58);
+        const chalkTex = makeSignTexture(
+          'MAHIGO ACADEMY',
+          'Welcome to Class · 2+2=4 · Learn & Play!',
+          '#14532d',
+          '#fef08a',
+        );
+        const chalkBoard = new THREE.Mesh(
+          new THREE.PlaneGeometry(7.7, 2.65),
+          new THREE.MeshBasicMaterial({ map: chalkTex }),
+        );
+        chalkBoard.position.set(0, 3.1, -6.45);
+        // Teacher desk
+        const tDesk = new THREE.Mesh(
+          new THREE.BoxGeometry(3.2, 0.92, 1.15),
+          createToonMaterial(0x92400e),
+        );
+        tDesk.position.set(0, 0.46, -3.65);
+        const tGlobe = new THREE.Mesh(
+          new THREE.SphereGeometry(0.28, 12, 12),
+          createToonMaterial(0x0284c7),
+        );
+        tGlobe.position.set(1.05, 1.25, -3.65);
+        const tGlobeStand = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.06, 0.16, 0.22, 8),
+          createToonMaterial(0xfbbf24),
+        );
+        tGlobeStand.position.set(1.05, 0.98, -3.65);
+        // 4 pairs of student desks & chairs
+        const deskMat = createToonMaterial(0xf59e0b);
+        const legMat = createToonMaterial(0x334155);
+        const chairMat = createToonMaterial(0x2563eb);
+        for (const dx of [-3.3, 3.3]) {
+          for (const dz of [-0.95, 1.55]) {
+            const top = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 0.95), deskMat);
+            top.position.set(dx, 0.78, dz);
+            const legL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.75, 0.85), legMat);
+            legL.position.set(dx - 0.92, 0.375, dz);
+            const legR = legL.clone();
+            legR.position.x = dx + 0.92;
+            const seat = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 0.46), chairMat);
+            seat.position.set(dx, 0.48, dz + 0.72);
+            const back = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 0.09), chairMat);
+            back.position.set(dx, 0.76, dz + 0.93);
+            interiorGroup.add(top, legL, legR, seat, back);
+          }
+        }
+        // Classroom wall clock & bright ceiling light
+        const wallClock = new THREE.Mesh(
+          new THREE.CircleGeometry(0.48, 20),
+          new THREE.MeshBasicMaterial({ color: 0xf8fafc }),
+        );
+        wallClock.position.set(5.2, 4.2, -6.48);
+        const schoolLight = new THREE.PointLight(0xfffbeb, 2.5, 18);
+        schoolLight.position.set(0, 5.2, 0.2);
+        roomLampLight = schoolLight;
+        interiorGroup.add(woodFloor, boardFrame, chalkBoard, tDesk, tGlobe, tGlobeStand, wallClock, schoolLight);
+
+        const schoolStaff = getInteriorEmployeePlacements('school');
+        schoolStaff.forEach(({ npc: emp, x, z, yaw, radius }) => {
+          const empRig = createCharacterRig({
+            shirtColor: emp.shirtColor,
+            pantsColor: emp.pantsColor,
+            accessoryId: emp.accessoryId ?? 'backpack',
+          });
+          empRig.root.position.set(x, 0, z);
+          empRig.root.rotation.y = yaw;
+          empRig.setNametag(emp.name, emp.role);
+          empRig.setSpeechBubble('Welcome to Mahigo Academy!');
+          empRig.setExpression(emp.defaultExpression ?? 1);
+          void empRig
+            .setHeadFromOptions({
+              storeData: emp.miiStoreData,
+              shaderType: 'mylife',
+              texResolution: 256,
+              initialExpression: emp.defaultExpression ?? 1,
+              preloadExpressions: false,
+              noProceduralFallback: true,
+            })
+            .then(() => empRig.setExpression(emp.defaultExpression ?? 1));
+          interiorGroup.add(empRig.root);
+          interiorNpcRigs.push(empRig);
+          interiorNpcColliders.push({ x, z, radius });
+        });
+      } else if (zone === 'cinema') {
         // Custom Star Cineplex Auditorium Interior: dark theater, giant glowing screen, velvet seats, glowing aisles, popcorn/Fanta/chicken pop stand!
         wallMat.color.setHex(0x0f172a);
         const carpetFloor = new THREE.Mesh(
@@ -3910,7 +4530,53 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       displayScreenMat.needsUpdate = true;
       oldTex?.dispose();
     },
-    animateWorld: (elapsed: number, dt: number) => {
+    animateWorld: (elapsed: number, dt: number, nightFactor = 0) => {
+      // Update live MyLife TV billboard & home TV shaders / Canvas2D textures
+      billboardControllers.forEach((ctrl) => ctrl.update(elapsed, nightFactor));
+      homeTvController.update(elapsed, nightFactor);
+
+      // Animate rooftop spinning vinyl record, floating tech cube, satellite dish & blinking aviation/police beacons
+      for (const s of rooftopSpinners) {
+        if (s.name === 'musicCafeVinyl') {
+          s.rotation.z = -elapsed * 1.15;
+        } else {
+          s.rotation.y = elapsed * 0.9;
+          s.rotation.x = Math.sin(elapsed * 0.7) * 0.25;
+        }
+      }
+      for (const dish of mylifeTvDishes) {
+        dish.rotation.y = Math.sin(elapsed * 0.42) * 0.55;
+      }
+      const beaconOn = Math.floor(elapsed * 2.2) % 2 === 0;
+      for (const b of mylifeTvBeacons) {
+        (b.material as THREE.MeshBasicMaterial).color.setHex(beaconOn ? 0xff3b30 : 0x450a0a);
+      }
+      const flashPolice = Math.floor(elapsed * 4.5) % 2 === 0;
+      for (const r of policeRedLights) {
+        (r.material as THREE.MeshBasicMaterial).color.setHex(flashPolice ? 0xff2d20 : 0x450a0a);
+      }
+      for (const bl of policeBlueLights) {
+        (bl.material as THREE.MeshBasicMaterial).color.setHex(flashPolice ? 0x172554 : 0x3b82f6);
+      }
+
+      // Evening Fireflies appear softly during sunset / night / midnight
+      const fireflyActive = nightFactor > 0.22;
+      fireflyPoints.visible = fireflyActive;
+      if (fireflyActive) {
+        fireflyMat.opacity = Math.min(0.9, (nightFactor - 0.15) * 1.1) * (0.72 + Math.sin(elapsed * 3.2) * 0.25);
+        const posAttr = fireflyGeo.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < fireflySeeds.length; i++) {
+          const s = fireflySeeds[i];
+          posAttr.setXYZ(
+            i,
+            s.baseX + Math.sin(elapsed * s.speed + s.phase) * 1.4,
+            s.baseY + Math.cos(elapsed * s.speed * 1.3 + s.phase) * 0.55,
+            s.baseZ + Math.cos(elapsed * s.speed * 0.9 + s.phase) * 1.4,
+          );
+        }
+        posAttr.needsUpdate = true;
+      }
+
       // Wind wave flutter animation on flags
       animatedFlags.forEach(({ mesh, speed }, idx) => {
         mesh.rotation.y = Math.sin(elapsed * speed + idx * 0.8) * 0.08;
@@ -4113,8 +4779,59 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
           return;
         }
 
-        // Normal daytime behavior: playful hopping kids, patrol walking, or gentle shopkeeper sway
-        if (npc.patrolCenter && npc.patrolRadius && npc.patrolRadius > 0) {
+        // Normal daytime behavior: true random-waypoint plaza wandering, patrol walking, or gentle shopkeeper sway
+        if (npc.randomWander) {
+          const radius = npc.wanderRadius ?? 18;
+          const pause = npc.wanderPauseTimer ?? 0;
+          if (pause > 0) {
+            npc.wanderPauseTimer = pause - dt;
+            npc.speed = 0;
+            npc.rig.root.rotation.y = npc.yaw + Math.sin(elapsed * 1.4 + idx) * 0.18;
+          } else {
+            const tx = npc.wanderTargetX ?? npc.homeX;
+            const tz = npc.wanderTargetZ ?? npc.homeZ;
+            const dx = tx - npc.x;
+            const dz = tz - npc.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist < 0.85) {
+              // Pick a new open random waypoint inside plaza (avoid fountain core)
+              for (let tries = 0; tries < 6; tries++) {
+                const ang = Math.random() * Math.PI * 2;
+                const rad = 5.2 + Math.random() * Math.min(radius, 30);
+                const candX = Math.max(-34, Math.min(34, npc.homeX * 0.35 + Math.cos(ang) * rad));
+                const candZ = Math.max(-34, Math.min(36, npc.homeZ * 0.35 + Math.sin(ang) * rad));
+                if (Math.hypot(candX, candZ) > 5.2) {
+                  npc.wanderTargetX = candX;
+                  npc.wanderTargetZ = candZ;
+                  break;
+                }
+              }
+              npc.wanderPauseTimer = 1.2 + Math.random() * 2.6;
+              npc.speed = 0;
+            } else {
+              const walkSpeed = npc.wanderSpeed ?? 2.1;
+              const step = Math.min(dist, walkSpeed * dt);
+              const moveX = (dx / dist) * step;
+              const moveZ = (dz / dist) * step;
+              const resolvedNpc = resolveMovement(npc.x, npc.z, moveX, moveZ, 'plaza', 0.48);
+              const moved = Math.hypot(resolvedNpc.x - npc.x, resolvedNpc.z - npc.z);
+              if (moved < step * 0.25) {
+                // Hit an obstacle or building — quickly re-route to a fresh waypoint!
+                npc.wanderTargetX = npc.homeX + (Math.random() - 0.5) * radius;
+                npc.wanderTargetZ = npc.homeZ + (Math.random() - 0.5) * radius;
+                npc.wanderPauseTimer = 0.45 + Math.random() * 0.7;
+                npc.speed = 0;
+              } else {
+                npc.x = resolvedNpc.x;
+                npc.z = resolvedNpc.z;
+                npc.yaw = Math.atan2(resolvedNpc.x - (tx - dx), resolvedNpc.z - (tz - dz));
+                npc.speed = dt > 0.0001 ? Math.min(3.2, moved / dt) : walkSpeed;
+                npc.rig.root.position.set(npc.x, 0, npc.z);
+                npc.rig.root.rotation.y = npc.yaw;
+              }
+            }
+          }
+        } else if (npc.patrolCenter && npc.patrolRadius && npc.patrolRadius > 0) {
           const [cx, cz] = npc.patrolCenter;
           const angularSpeed = npc.isKid ? 0.95 + (idx % 4) * 0.14 : 0.36 + (idx % 5) * 0.08;
           const angle = elapsed * angularSpeed + npc.patrolPhase;
@@ -4190,6 +4907,8 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       };
     },
     dispose: () => {
+      billboardControllers.forEach((ctrl) => ctrl.dispose());
+      homeTvController.dispose();
       for (const n of npcs) n.rig.dispose();
       for (const r of vehicleRiderRigs) r.dispose();
       for (const r of interiorNpcRigs) r.dispose();

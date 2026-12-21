@@ -29,7 +29,12 @@ export type WorldZone =
   | 'book_bazaar'
   | 'mishti_ghar'
   | 'bakery'
-  | 'cinema';
+  | 'cinema'
+  | 'mylife_tv'
+  | 'tech_hub'
+  | 'music_cafe'
+  | 'police_station'
+  | 'school';
 
 export type MiiImportMethod = 'pnid' | 'nnid' | 'cmoc' | 'raw' | 'preset';
 
@@ -234,7 +239,12 @@ export type StoreBuildingId =
   | 'book_bazaar'
   | 'mishti_ghar'
   | 'bakery'
-  | 'cinema';
+  | 'cinema'
+  | 'mylife_tv'
+  | 'tech_hub'
+  | 'music_cafe'
+  | 'police_station'
+  | 'school';
 
 export interface ShopItem {
   id: string;
@@ -279,6 +289,8 @@ export interface NpcDefinition {
   defaultExpression?: number;
   patrolCenter?: [number, number];
   patrolRadius?: number;
+  randomWander?: boolean;
+  wanderRadius?: number;
   greeting: string;
   isKid?: boolean;
   scale?: number;
@@ -311,7 +323,12 @@ export type OstTrackId =
   | 'book_library'
   | 'mishti_fest'
   | 'bakery_waltz'
-  | 'cinema_premiere';
+  | 'cinema_premiere'
+  | 'mylife_tv_news'
+  | 'tech_hub_synth'
+  | 'music_cafe_jazz'
+  | 'police_patrol'
+  | 'school_days';
 
 export interface OstTrackInfo {
   id: OstTrackId;

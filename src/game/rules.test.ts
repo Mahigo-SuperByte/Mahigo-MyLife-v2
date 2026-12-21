@@ -20,6 +20,15 @@ import {
 } from './miiUtils';
 import { isMobileTouchDeviceSignals } from './device';
 import {
+  CURRENT_GAME_VERSION,
+  DAILY_ADS,
+  LATEST_NEWS_CHANGELOG,
+  PLAZA_BILLBOARDS,
+  getBillboardSlideAtTime,
+  getBreakingNewsTickerText,
+  getMyLifeTvPlaylist,
+} from './mylifeMedia';
+import {
   ASEAN_COUNTRIES,
   BUILDINGS,
   CARRIED_ITEMS,
@@ -27,17 +36,20 @@ import {
   MAHIGO_INTERNATIONALS_COUNTRIES,
   NPCS,
   NPC_APARTMENT_DOOR,
+  OST_TRACKS,
   PLAYGROUND_ACTIVITIES,
   PLAYGROUND_WARP_POINT,
   PLAZA_VENDING_MACHINES,
   SAARC_COUNTRIES,
   SHOP_ITEMS,
+  SWING_SEAT_CAMERA_YAW,
   VEHICLE_SEAT_LAYOUTS,
   VENDING_ITEMS,
   advanceEwcClockMinutes,
   areVehiclesActiveInPhase,
   clampVehicleLookPitch,
   computeAngleDelta,
+  computeSwingHeadYawOffset,
   computeVehicleHeadYawOffset,
   computeVehicleSeatWorldPosition,
   findNearestInteractable,
@@ -306,8 +318,8 @@ test('plaza movement resolves collisions and detects building door & interior ex
   assert.equal(moved.collided, true);
 
   // Plaza includes circle colliders for fountain (1) + 8 SAARC + 10 ASEAN flagpoles + 8 lanterns + 26 outer trees
-  // + 16 extra trees/palms/sakura + 8 cafe patios + 12 planters + 6 trash bins + 12 avenue lamps + 16 bollards + 6 playground columns = 129
-  assert.equal(getZoneCircleColliders('plaza').length, 129);
+  // + 16 extra trees/palms/sakura + 8 cafe patios + 12 planters + 6 trash bins + 12 avenue lamps + 16 bollards + 6 playground columns + 8 billboard legs = 137
+  assert.equal(getZoneCircleColliders('plaza').length, 137);
 
   // Moving into Jasmine NPC dynamic circle collider pushes player outside
   const npcHit = resolveMovement(0, 0, 0.2, 0, 'plaza', 0.55, [{ x: 0.4, z: 0, radius: 0.48 }]);
@@ -624,9 +636,9 @@ test('NPC-staffed buildings lock closed against thieves at night/midnight while 
 
   for (const b of BUILDINGS) {
     assert.equal(isBuildingClosedForSleep(b, 'day'), false, `${b.id} open in day`);
-    if (b.isHomeLike) {
-      assert.equal(isBuildingClosedForSleep(b, 'night'), false, `${b.id} home stays open at night`);
-      assert.equal(isBuildingClosedForSleep(b, 'midnight'), false, `${b.id} home stays open at midnight`);
+    if (b.isHomeLike || b.id === 'mylife_tv' || b.id === 'police_station') {
+      assert.equal(isBuildingClosedForSleep(b, 'night'), false, `${b.id} stays open 24/7 at night`);
+      assert.equal(isBuildingClosedForSleep(b, 'midnight'), false, `${b.id} stays open 24/7 at midnight`);
     } else {
       assert.equal(isBuildingClosedForSleep(b, 'night'), true, `${b.id} locks at night`);
       assert.equal(isBuildingClosedForSleep(b, 'midnight'), true, `${b.id} locks at midnight`);
@@ -984,5 +996,159 @@ test('Vehicle look mechanics allow horizontal and vertical view with turn tracki
   assert.equal(Math.abs(extremeHead), 0.75, 'Head clamps to natural neck limit');
 });
 
+test('Playground swing head rotation supports full 360-degree smooth wrap-around without clamping', () => {
+  // Looking straight forward on the swing (+Z -> cameraYaw = Math.PI)
+  assert.ok(Math.abs(computeSwingHeadYawOffset(SWING_SEAT_CAMERA_YAW)) < 1e-6);
 
+  // Looking left 90 deg (+PI/2) and right 90 deg (-PI/2) exceed vehicle neck clamp (0.75 rad)
+  const left90 = computeSwingHeadYawOffset(SWING_SEAT_CAMERA_YAW + Math.PI / 2);
+  const right90 = computeSwingHeadYawOffset(SWING_SEAT_CAMERA_YAW - Math.PI / 2);
+  assert.ok(Math.abs(left90 - Math.PI / 2) < 1e-6);
+  assert.ok(Math.abs(right90 + Math.PI / 2) < 1e-6);
 
+  // Looking 150 deg over the shoulder stays smooth and unclamped
+  const overShoulder = computeSwingHeadYawOffset(SWING_SEAT_CAMERA_YAW + (Math.PI * 5) / 6);
+  assert.ok(Math.abs(overShoulder - (Math.PI * 5) / 6) < 1e-6);
+
+  // Looking completely behind (180 deg) wraps cleanly to +/-PI
+  const behind = computeSwingHeadYawOffset(SWING_SEAT_CAMERA_YAW + Math.PI);
+  assert.ok(Math.abs(Math.abs(behind) - Math.PI) < 1e-6);
+
+  // Full 360-degree turn returns cleanly to forward (0 rad)
+  const fullSpin = computeSwingHeadYawOffset(SWING_SEAT_CAMERA_YAW + Math.PI * 2);
+  assert.ok(Math.abs(fullSpin) < 1e-6);
+});
+
+test('MyLife TV Daily Ads, Breaking News Changelog, and Plaza Billboards rotate cleanly', () => {
+  assert.ok(DAILY_ADS.length >= 8);
+  const brands = DAILY_ADS.map((a) => a.brand);
+  assert.ok(brands.includes('KFC'), 'Must advertise KFC');
+  assert.ok(brands.includes('Krungsri'), 'Must advertise Krungsri');
+  assert.ok(brands.includes('Artisan'), 'Must advertise Artisan');
+
+  assert.ok(LATEST_NEWS_CHANGELOG.length >= 5);
+  assert.equal(LATEST_NEWS_CHANGELOG[0].version, CURRENT_GAME_VERSION);
+  assert.ok(LATEST_NEWS_CHANGELOG.some((n) => n.isBreaking));
+
+  const seenKinds = new Set<string>();
+  const seenSlides = new Set<number>();
+  for (let t = 0; t < 120; t += 6) {
+    const slide = getBillboardSlideAtTime(t, 0, 6);
+    seenKinds.add(slide.kind);
+    seenSlides.add(slide.slideIndex);
+  }
+  assert.ok(seenKinds.has('ad'), 'Billboards must display Daily Ads');
+  assert.ok(seenKinds.has('news'), 'Billboards must display Breaking News');
+  assert.ok(seenSlides.size >= 8, 'Billboards must cycle across ads & news');
+
+  const ticker = getBreakingNewsTickerText();
+  assert.match(ticker, /BREAKING/);
+  assert.match(ticker, new RegExp(CURRENT_GAME_VERSION));
+
+  const playlist = getMyLifeTvPlaylist();
+  assert.ok(playlist.some((p) => p.kind === 'ad'));
+  assert.ok(playlist.some((p) => p.kind === 'news'));
+});
+
+test('New Mahigo Plaza buildings, OST tracks, 24/7 policy, wandering NPCs, and TV interactables work cleanly', () => {
+  assert.equal(BUILDINGS.length, 30);
+  for (const id of ['mylife_tv', 'tech_hub', 'music_cafe', 'police_station', 'school']) {
+    const b = BUILDINGS.find((item) => item.id === id);
+    assert.ok(b, `Building ${id} must exist`);
+    assert.ok(SHOP_ITEMS.some((s) => s.buildingId === id), `Building ${id} must have shop items`);
+  }
+
+  // MyLife TV Studio & Metro Police stay open 24/7 at night/midnight; School closes at night
+  assert.equal(isBuildingClosedForSleep('mylife_tv', 'night'), false);
+  assert.equal(isBuildingClosedForSleep('police_station', 'midnight'), false);
+  assert.equal(isBuildingClosedForSleep('tech_hub', 'night'), true);
+  assert.equal(isBuildingClosedForSleep('music_cafe', 'night'), true);
+  assert.equal(isBuildingClosedForSleep('school', 'night'), true);
+
+  // Shwapno accent & Daily Ad use signature Red colors
+  const shwapnoBldg = BUILDINGS.find((item) => item.id === 'shwapno')!;
+  assert.equal(shwapnoBldg.accentColor, '#dc2626');
+  const shwapnoAd = DAILY_ADS.find((a) => a.id === 'ad-shwapno')!;
+  assert.equal(shwapnoAd.bgEnd, '#dc2626');
+
+  // 5 new OST tracks registered & synced
+  const ostIds = OST_TRACKS.map((tr) => tr.id);
+  for (const track of ['mylife_tv_news', 'tech_hub_synth', 'music_cafe_jazz', 'police_patrol', 'school_days']) {
+    assert.ok(ostIds.includes(track as typeof OST_TRACKS[number]['id']), `Missing OST ${track}`);
+  }
+  assert.equal(getSyncedTrackForPhase('day', 'mylife_tv'), 'mylife_tv_news');
+  assert.equal(getSyncedTrackForPhase('night', 'tech_hub'), 'tech_hub_synth');
+  assert.equal(getSyncedTrackForPhase('day', 'music_cafe'), 'music_cafe_jazz');
+  assert.equal(getSyncedTrackForPhase('midnight', 'police_station'), 'police_patrol');
+  assert.equal(getSyncedTrackForPhase('day', 'school'), 'school_days');
+
+  // Expanded wandering plaza NPCs + School teacher Ms. Nusrat
+  assert.equal(NPCS.length, 68);
+  const wandering = NPCS.filter((n) => n.randomWander);
+  assert.ok(wandering.length >= 16, 'Plaza must have plenty of random-wandering NPCs');
+
+  // Billboards, Home TV, and Studio TV are interactable
+  const bb = PLAZA_BILLBOARDS[0];
+  const bbTarget = findNearestInteractable(bb.x, bb.z + 2.0, 'plaza', [], 'day');
+  assert.equal(bbTarget?.type, 'watch_billboard');
+
+  const homeTvTarget = findNearestInteractable(-2.5, -5.2, 'home', [], 'day');
+  assert.equal(homeTvTarget?.type, 'watch_mylife_tv');
+
+  const studioTvTarget = findNearestInteractable(0, 0.2, 'mylife_tv', [], 'day');
+  assert.equal(studioTvTarget?.type, 'watch_mylife_tv');
+
+  // Verify all 5 new buildings sit cleanly on empty lots completely off roads & sidewalks
+  const roads = [
+    { name: 'N-ring', minX: -46.1, maxX: 46.1, minZ: -43.5, maxZ: -34.5 },
+    { name: 'S-ring', minX: -46.1, maxX: 46.1, minZ: 34.5, maxZ: 43.5 },
+    { name: 'W-ring', minX: -45.5, maxX: -36.5, minZ: -43.1, maxZ: 43.1 },
+    { name: 'E-ring', minX: 36.5, maxX: 45.5, minZ: -43.1, maxZ: 43.1 },
+    { name: 'N-blvd', minX: -4.6, maxX: 4.6, minZ: -62.1, maxZ: -37.9 },
+    { name: 'S-blvd', minX: -4.6, maxX: 4.6, minZ: 37.9, maxZ: 62.1 },
+    { name: 'W-blvd', minX: -68.1, maxX: -39.9, minZ: -4.35, maxZ: 4.35 },
+    { name: 'E-blvd', minX: 39.9, maxX: 68.1, minZ: -4.35, maxZ: 4.35 },
+  ];
+  for (const id of ['mylife_tv', 'tech_hub', 'music_cafe', 'police_station', 'school']) {
+    const b = BUILDINGS.find((item) => item.id === id)!;
+    const rot = Math.abs(Math.sin(b.facingYaw)) > 0.5;
+    const hw = (rot ? b.depth : b.width) / 2;
+    const hd = (rot ? b.width : b.depth) / 2;
+    for (const r of roads) {
+      const overlaps =
+        b.x + hw > r.minX && b.x - hw < r.maxX && b.z + hd > r.minZ && b.z - hd < r.maxZ;
+      assert.equal(overlaps, false, `${b.id} must sit on empty land, not ${r.name}`);
+    }
+  }
+
+  // Verify all 4 giant LED billboards sit on grassy empty lots outside the r=38 plaza tile, roads & buildings
+  for (const bb of PLAZA_BILLBOARDS) {
+    const cos = Math.cos(bb.yaw);
+    const sin = Math.sin(bb.yaw);
+    const hw = bb.width / 2;
+    const hd = 0.5;
+    const aabbHW = Math.abs(cos) * hw + Math.abs(sin) * hd;
+    const aabbHD = Math.abs(sin) * hw + Math.abs(cos) * hd;
+    const distFromPlaza = Math.hypot(bb.x, bb.z) - Math.max(hw, hd);
+    assert.ok(distFromPlaza > 38.5, `${bb.id} must sit on outer grass, not the central plaza tile`);
+    for (const r of roads) {
+      const overlaps =
+        bb.x + aabbHW > r.minX &&
+        bb.x - aabbHW < r.maxX &&
+        bb.z + aabbHD > r.minZ &&
+        bb.z - aabbHD < r.maxZ;
+      assert.equal(overlaps, false, `${bb.id} must sit on grassy land, not ${r.name}`);
+    }
+    for (const b of BUILDINGS) {
+      const rot = Math.abs(Math.sin(b.facingYaw)) > 0.5;
+      const bhw = (rot ? b.depth : b.width) / 2;
+      const bhd = (rot ? b.width : b.depth) / 2;
+      const overlaps =
+        bb.x + aabbHW > b.x - bhw &&
+        bb.x - aabbHW < b.x + bhw &&
+        bb.z + aabbHD > b.z - bhd &&
+        bb.z - aabbHD < b.z + bhd;
+      assert.equal(overlaps, false, `${bb.id} must not overlap building ${b.id}`);
+    }
+  }
+});

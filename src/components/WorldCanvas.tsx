@@ -22,7 +22,10 @@ import {
   NPCS,
   PLAYGROUND_ACTIVITIES,
   PLAYGROUND_CENTER,
+  SWING_SEAT_CAMERA_YAW,
   clampVehicleLookPitch,
+  computeAngleDelta,
+  computeSwingHeadYawOffset,
   computeVehicleHeadYawOffset,
   findNearestInteractable,
   getSpawnForZone,
@@ -88,6 +91,7 @@ interface WorldCanvasProps {
   onTalkNpc: (npcId: string) => void;
   onOpenTravel: () => void;
   onOpenCinema: () => void;
+  onOpenMyLifeTv: () => void;
   onOpenVending: (machineLabel: string) => void;
   liveMapRef?: React.MutableRefObject<LiveMapSnapshot | null>;
   onActiveExpressionChange: (exp: number) => void;
@@ -405,6 +409,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         sim.z = PLAYGROUND_CENTER.z + 2.3;
       }
       localRig.torso.rotation.x = 0;
+      localRig.neckSocket.rotation.y = computeAngleDelta(localRig.neckSocket.rotation.y, 0);
       if (!keepJump) {
         localRig.root.position.set(sim.x, sim.y, sim.z);
       }
@@ -550,6 +555,10 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         } else {
           sim.playgroundRide = { activity: target.activity, timer: 0 };
           sim.sitting = target.activity !== 'merry_go_round';
+          if (target.activity === 'swing') {
+            sim.yaw = SWING_SEAT_CAMERA_YAW;
+            sim.pitch = 0;
+          }
           triggerAction('play', 2.2);
           switchAudio.playLaugh();
           propsRef.current.onPlayPlayground(target.activity);
@@ -661,6 +670,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           document.exitPointerLock?.();
         }
         propsRef.current.onOpenCinema();
+      } else if (target.type === 'watch_mylife_tv' || target.type === 'watch_billboard') {
+        switchAudio.playInteractChime();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock?.();
+        }
+        propsRef.current.onOpenMyLifeTv();
       }
     };
 
@@ -758,7 +773,23 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (propsRef.current.screenState !== 'playing') return;
 
+      if (!switchAudio.isRunning()) {
+        switchAudio.unlock();
+      }
+
       const code = e.code;
+      if (
+        code === 'ShiftLeft' ||
+        code === 'ShiftRight' ||
+        code === 'ControlLeft' ||
+        code === 'ControlRight' ||
+        code === 'KeyW' ||
+        code === 'KeyA' ||
+        code === 'KeyS' ||
+        code === 'KeyD'
+      ) {
+        switchAudio.keepAlive();
+      }
       keys.add(code);
 
       if (code === 'Space' && !e.repeat) {
@@ -822,10 +853,11 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
 
     const onPointerMove = (e: PointerEvent) => {
       if (propsRef.current.screenState !== 'playing') return;
+      const freeVerticalLook = Boolean(sim.vehicleRide || sim.playgroundRide?.activity === 'swing');
       if (document.pointerLockElement === renderer.domElement) {
         sim.yaw -= e.movementX * 0.0026;
         const nextPitch = sim.pitch - e.movementY * 0.0022;
-        sim.pitch = sim.vehicleRide
+        sim.pitch = freeVerticalLook
           ? clampVehicleLookPitch(nextPitch)
           : THREE.MathUtils.clamp(nextPitch, -0.65, 0.72);
       } else if (sim.draggingLook) {
@@ -835,7 +867,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         sim.lastPointerY = e.clientY;
         sim.yaw -= dx * 0.0055;
         const nextPitch = sim.pitch - dy * 0.0045;
-        sim.pitch = sim.vehicleRide
+        sim.pitch = freeVerticalLook
           ? clampVehicleLookPitch(nextPitch)
           : THREE.MathUtils.clamp(nextPitch, -0.65, 0.72);
       }
@@ -868,6 +900,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       sim.draggingLook = false;
     };
 
+    const onFocus = () => {
+      if (propsRef.current.screenState === 'playing') {
+        switchAudio.keepAlive();
+      }
+    };
+
     const onResize = () => {
       if (!container) return;
       const w = container.clientWidth || window.innerWidth;
@@ -880,6 +918,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
     window.addEventListener('resize', onResize);
     document.addEventListener('pointerlockchange', onPointerLockChange);
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
@@ -993,15 +1032,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       const { screenState, pov, manualExpression } = propsRef.current;
       const zone = liveZoneRef.current;
 
-      // Animate world ambient elements (Toon sky, flags, fountain water, globe, TV, coins)
+      // Animate world ambient elements (Toon sky, flags, fountain water, globe, live billboards, TV, fireflies, coins)
       skyDome.material.uniforms.uTime.value = elapsed;
+      const currentNightFactor = Number(skyDome.material.uniforms.uNightFactor.value ?? 0);
       world.waterMaterial.uniforms.uTime.value = elapsed;
       world.globeGroup.rotation.y = elapsed * 0.45;
-      world.animateWorld(elapsed, dt);
-      if (world.tvScreenMaterial) {
-        const hue = (elapsed * 0.08) % 1;
-        world.tvScreenMaterial.color.setHSL(hue, 0.65, 0.6);
-      }
+      world.animateWorld(elapsed, dt, currentNightFactor);
 
       for (const npc of world.npcs) {
         npc.rig.root.visible = zone === 'plaza' && !npc.insideApartment;
@@ -1039,16 +1075,22 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       let speed = 0;
       let isSprinting = false;
       let isSneaking = false;
+      let swingSeatAngle: number | null = null;
 
       if (screenState === 'playing') {
         const mob = propsRef.current.mobileInputRef.current;
         let forwardInput = 0;
         let strafeInput = 0;
+        const onSwing = sim.playgroundRide?.activity === 'swing';
 
-        if (sim.vehicleRide) {
-          // Horizontal look view (Yaw): ArrowLeft / ArrowRight, KeyJ / KeyL, or mobile joystick X
-          if (keys.has('KeyJ') || keys.has('ArrowLeft')) sim.yaw += 2.4 * dt;
-          if (keys.has('KeyL') || keys.has('ArrowRight')) sim.yaw -= 2.4 * dt;
+        if (sim.vehicleRide || onSwing) {
+          // Horizontal look view (Yaw): ArrowLeft / ArrowRight, KeyJ / KeyL, (KeyA / KeyD on swing), or mobile joystick X
+          if (keys.has('KeyJ') || keys.has('ArrowLeft') || (onSwing && keys.has('KeyA'))) {
+            sim.yaw += 2.4 * dt;
+          }
+          if (keys.has('KeyL') || keys.has('ArrowRight') || (onSwing && keys.has('KeyD'))) {
+            sim.yaw -= 2.4 * dt;
+          }
           if (Math.abs(mob.moveX) > 0.08) {
             sim.yaw -= mob.moveX * 2.6 * dt;
           }
@@ -1085,17 +1127,21 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         if (sim.playgroundRide) {
           const ride = sim.playgroundRide;
           ride.timer += dt;
-          if (ride.activity !== 'slide' && (inputLen > 0.25 || jumpQueued || sim.jumpBufferTimer > 0)) {
+          const swingDismount = keys.has('KeyW') || keys.has('KeyS') || jumpQueued || sim.jumpBufferTimer > 0;
+          const shouldDismount =
+            ride.activity === 'swing'
+              ? swingDismount
+              : ride.activity !== 'slide' && (inputLen > 0.25 || jumpQueued || sim.jumpBufferTimer > 0);
+          if (shouldDismount) {
             dismountPlayground(jumpQueued || sim.jumpBufferTimer > 0);
           } else if (ride.activity === 'swing') {
             const seatTf = world.getSwingSeatTransform(0);
             sim.x = seatTf.x;
             sim.y = seatTf.y - 0.42;
             sim.z = seatTf.z;
-            sim.yaw = Math.PI;
             sim.sitting = true;
             sim.isGrounded = true;
-            localRig.torso.rotation.x = seatTf.angle;
+            swingSeatAngle = seatTf.angle;
           } else if (ride.activity === 'seesaw') {
             const tilt = Math.sin(elapsed * 1.8) * 0.24;
             sim.x = PLAYGROUND_CENTER.x - 2.15;
@@ -1321,11 +1367,15 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       );
 
       // Update local rig transform
+      const isOnSwing = sim.playgroundRide?.activity === 'swing';
       localRig.root.position.set(sim.x, sim.y, sim.z);
       if (sim.vehicleRide) {
         // When seated inside a vehicle, the body remains seated facing forward in the vehicle
         const tf = world.getVehicleTransform(sim.vehicleRide.id);
         localRig.root.rotation.y = tf ? tf.yaw : (sim.yaw + Math.PI);
+      } else if (isOnSwing) {
+        // When riding the swing, the body stays seated facing +Z while the head rotates full 360 degrees
+        localRig.root.rotation.y = 0;
       } else {
         localRig.root.rotation.y = sim.yaw + Math.PI; // Model faces -Z forward in world
       }
@@ -1337,8 +1387,8 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         if (tf) {
           headYawOffset = computeVehicleHeadYawOffset(sim.yaw, tf.yaw);
         }
-      } else if (sim.playgroundRide?.activity === 'swing') {
-        headYawOffset = sim.yaw - Math.PI;
+      } else if (isOnSwing) {
+        headYawOffset = computeSwingHeadYawOffset(sim.yaw);
       }
 
       localRig.animate({
@@ -1350,9 +1400,14 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         isSneaking,
         itemActionTimer: sim.itemActionTimer,
         headYawOffset,
-        headPitch: -sim.pitch * 0.65,
+        headPitch: isOnSwing ? -sim.pitch * 0.85 : -sim.pitch * 0.65,
+        allowFullHeadRotation: isOnSwing,
         squashY: sim.squashY,
       });
+
+      if (isOnSwing && swingSeatAngle !== null) {
+        localRig.torso.rotation.x = swingSeatAngle;
+      }
 
       // Camera POV Transitions (1st POV cockpit / 2nd POV front selfie / 3rd POV follow orbit)
       const sinY = Math.sin(sim.yaw);
@@ -1548,6 +1603,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);

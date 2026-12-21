@@ -46,6 +46,7 @@ export interface CharacterRig {
     itemActionTimer?: number;
     headYawOffset?: number;
     headPitch?: number;
+    allowFullHeadRotation?: boolean;
     squashY: number;
   }) => void;
   dispose: () => void;
@@ -613,6 +614,7 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
       itemActionTimer = 0,
       headYawOffset = 0,
       headPitch = 0,
+      allowFullHeadRotation = false,
       squashY,
     }) => {
       // Smooth squash & stretch on body root
@@ -734,20 +736,33 @@ export function createCharacterRig(initialAppearance: RigAppearance): CharacterR
         });
       }
 
-      // Smooth head tracking toward look-at / movement target (allowing 360 rotation on swing or full look)
-      const maxHeadYaw = Math.abs(headYawOffset) > 2.0 ? Math.PI * 2 : 0.75;
-      neckSocket.rotation.y = THREE.MathUtils.damp(
-        neckSocket.rotation.y,
-        THREE.MathUtils.clamp(headYawOffset + shakeYaw, -maxHeadYaw, maxHeadYaw),
-        12,
-        dt,
-      );
-      neckSocket.rotation.x = THREE.MathUtils.damp(
-        neckSocket.rotation.x,
-        THREE.MathUtils.clamp(headPitch, -0.45, 0.45),
-        12,
-        dt,
-      );
+      // Smooth head tracking toward look-at / movement target (full wrap-free 360 rotation when allowFullHeadRotation is true)
+      if (allowFullHeadRotation) {
+        const targetHeadYaw = headYawOffset + shakeYaw;
+        let diff = targetHeadYaw - neckSocket.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        neckSocket.rotation.y += diff * (1 - Math.exp(-14 * dt));
+        neckSocket.rotation.x = THREE.MathUtils.damp(
+          neckSocket.rotation.x,
+          THREE.MathUtils.clamp(headPitch, -0.8, 0.8),
+          14,
+          dt,
+        );
+      } else {
+        neckSocket.rotation.y = THREE.MathUtils.damp(
+          neckSocket.rotation.y,
+          THREE.MathUtils.clamp(headYawOffset + shakeYaw, -0.75, 0.75),
+          12,
+          dt,
+        );
+        neckSocket.rotation.x = THREE.MathUtils.damp(
+          neckSocket.rotation.x,
+          THREE.MathUtils.clamp(headPitch, -0.45, 0.45),
+          12,
+          dt,
+        );
+      }
     },
     dispose: () => {
       disposed = true;

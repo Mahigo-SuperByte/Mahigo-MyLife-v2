@@ -13,6 +13,7 @@ import type {
   WorldZone,
 } from './types';
 import { MII_PRESETS } from './miiUtils';
+import { PLAZA_BILLBOARDS } from './mylifeMedia';
 
 export const SAARC_COUNTRIES = [
   'Afghanistan',
@@ -786,6 +787,11 @@ export const OST_TRACKS: OstTrackInfo[] = [
   { id: 'mishti_fest', title: 'Mishti Ghar Celebration', bpm: 114, mood: 'Sweet Marimba & Chimes' },
   { id: 'bakery_waltz', title: 'Bakery Morning Waltz', bpm: 108, mood: 'Pastries & Warm Synth' },
   { id: 'cinema_premiere', title: 'Star Cineplex Premiere', bpm: 110, mood: 'Cinematic Orchestral Strings' },
+  { id: 'mylife_tv_news', title: 'MyLife TV Live Broadcast', bpm: 124, mood: 'Crisp Newsroom Brass & Pulse' },
+  { id: 'tech_hub_synth', title: 'Mahigo Tech Hub Synth', bpm: 118, mood: 'Bright Future Chiptune' },
+  { id: 'music_cafe_jazz', title: 'Melody Café Acoustic Jazz', bpm: 96, mood: 'Warm Coffeehouse Rhodes' },
+  { id: 'police_patrol', title: 'Metro Plaza Patrol Beat', bpm: 114, mood: 'Confident Civic Funk' },
+  { id: 'school_days', title: 'Mahigo School Days', bpm: 112, mood: 'Bright Academy Bell & Marimba' },
 ];
 
 /**
@@ -915,6 +921,16 @@ export function getSyncedTrackForPhase(phase: DayCyclePhase, zone: WorldZone): O
       return 'bakery_waltz';
     case 'cinema':
       return 'cinema_premiere';
+    case 'mylife_tv':
+      return 'mylife_tv_news';
+    case 'tech_hub':
+      return 'tech_hub_synth';
+    case 'music_cafe':
+      return 'music_cafe_jazz';
+    case 'police_station':
+      return 'police_patrol';
+    case 'school':
+      return 'school_days';
     default:
       return phase === 'night' || phase === 'midnight' ? 'market' : 'plaza';
   }
@@ -972,7 +988,7 @@ export const BUILDINGS: BuildingDefinition[] = [
     facingYaw: Math.PI / 2,
     price: 320,
     isHomeLike: false,
-    accentColor: '#16a34a',
+    accentColor: '#dc2626',
     description: 'Fresh snacks, drinks, and international groceries. Own the store deed to earn plaza dividends!',
   },
   {
@@ -1374,6 +1390,96 @@ export const BUILDINGS: BuildingDefinition[] = [
     isHomeLike: false,
     accentColor: '#e11d48',
     description: 'Premier Cinema Hall to watch YouTube videos on the giant screen with fresh popcorn, chicken pop, and chilled Fanta!',
+  },
+  {
+    id: 'mylife_tv',
+    name: 'MyLife TV Studio',
+    subtitle: '24/7 News & Ads Broadcast HQ',
+    zone: 'mylife_tv',
+    x: 56,
+    z: -42,
+    width: 13,
+    depth: 10,
+    height: 11.5,
+    doorX: 56,
+    doorZ: -36.7,
+    facingYaw: 0,
+    price: 550,
+    isHomeLike: false,
+    accentColor: '#ef4444',
+    description: 'The live broadcast headquarters of MyLife TV! Step inside the newsroom to watch daily ads, breaking news, and the game changelog.',
+  },
+  {
+    id: 'tech_hub',
+    name: 'Mahigo Tech Hub',
+    subtitle: 'Gadgets, Cameras & Gear',
+    zone: 'tech_hub',
+    x: 15,
+    z: 52,
+    width: 12,
+    depth: 9,
+    height: 8.5,
+    doorX: 15,
+    doorZ: 47.2,
+    facingYaw: Math.PI,
+    price: 480,
+    isHomeLike: false,
+    accentColor: '#06b6d4',
+    description: 'Bright flagship electronics store stocked with Mii cameras, wireless studio gear, and futuristic accessories.',
+  },
+  {
+    id: 'music_cafe',
+    name: 'Melody Music Café',
+    subtitle: 'Acoustic Lounge & Vinyl Bar',
+    zone: 'music_cafe',
+    x: 28,
+    z: -55,
+    width: 11,
+    depth: 9,
+    height: 7.5,
+    doorX: 28,
+    doorZ: -50.2,
+    facingYaw: 0,
+    price: 360,
+    isHomeLike: false,
+    accentColor: '#8b5cf6',
+    description: 'Cozy live music café crowned by a giant spinning vinyl record! Enjoy warm jazz, matcha, and acoustic guitars.',
+  },
+  {
+    id: 'police_station',
+    name: 'Metro Police Station',
+    subtitle: '24/7 Plaza Safety HQ',
+    zone: 'police_station',
+    x: -60,
+    z: -42,
+    width: 12,
+    depth: 10,
+    height: 8.0,
+    doorX: -53.7,
+    doorZ: -42,
+    facingYaw: Math.PI / 2,
+    price: 500,
+    isHomeLike: false,
+    accentColor: '#1d4ed8',
+    description: 'Friendly 24/7 civic safety headquarters watching over Mahigo Plaza with rotating blue-and-red rooftop beacons.',
+  },
+  {
+    id: 'school',
+    name: 'Mahigo Academy',
+    subtitle: 'School & Learning Hall',
+    zone: 'school',
+    x: -58,
+    z: 56,
+    width: 13,
+    depth: 10,
+    height: 8.4,
+    doorX: -58,
+    doorZ: 50.7,
+    facingYaw: Math.PI,
+    price: 420,
+    isHomeLike: false,
+    accentColor: '#b91c1c',
+    description: 'Neighborhood school with a classic bell tower, green chalkboard, student desks, and Ms. Nusrat teaching daily classes.',
   },
 ];
 
@@ -1837,6 +1943,110 @@ export const SHOP_ITEMS: ShopItem[] = [
     description: 'VIP Gold screening pass for the best velvet recliner seats in the Cinema Hall.',
     carriedItemId: 'gold_bar',
   },
+  // MyLife TV Studio
+  {
+    id: 'tv-studio-press-cam',
+    buildingId: 'mylife_tv',
+    name: 'MyLife TV Broadcast Camera',
+    price: 42,
+    category: 'entertainment',
+    description: 'Compact press camera used by MyLife TV street reporters across Mahigo Plaza.',
+    carriedItemId: 'camera',
+  },
+  {
+    id: 'tv-studio-vip-pass',
+    buildingId: 'mylife_tv',
+    name: 'On-Air Producer Badge',
+    price: 28,
+    category: 'heritage',
+    description: 'Golden studio pass granting front-row access to every live Breaking News desk.',
+    carriedItemId: 'gold_bar',
+  },
+  // Mahigo Tech Hub
+  {
+    id: 'tech-hub-camera',
+    buildingId: 'tech_hub',
+    name: 'Mirrorless Street Camera',
+    price: 48,
+    category: 'entertainment',
+    description: 'Ultra-crisp Mii snapshot camera with instant sunset color grading.',
+    carriedItemId: 'camera',
+  },
+  {
+    id: 'tech-hub-lantern',
+    buildingId: 'tech_hub',
+    name: 'Smart Solar Glow Lantern',
+    price: 24,
+    category: 'stationery',
+    description: 'USB-charged plaza lantern tuned for bright evening strolls.',
+    carriedItemId: 'lantern',
+  },
+  // Melody Music Café
+  {
+    id: 'music-cafe-guitar',
+    buildingId: 'music_cafe',
+    name: 'Acoustic Café Guitar',
+    price: 45,
+    category: 'entertainment',
+    description: 'Warm spruce acoustic guitar ready for open-mic evenings under the lights.',
+    carriedItemId: 'guitar',
+  },
+  {
+    id: 'music-cafe-matcha',
+    buildingId: 'music_cafe',
+    name: 'Vinyl Lounge Iced Matcha',
+    price: 16,
+    category: 'food',
+    description: 'Silky iced matcha whisked fresh during live jazz sets at Melody Café.',
+    carriedItemId: 'iced_matcha',
+  },
+  // Metro Police Station
+  {
+    id: 'police-first-aid',
+    buildingId: 'police_station',
+    name: 'Civic Safety First Aid Kit',
+    price: 18,
+    category: 'medical',
+    description: 'Handy neighborhood care kit stocked by the friendly Metro Police team.',
+    carriedItemId: 'first_aid',
+  },
+  {
+    id: 'police-lantern',
+    buildingId: 'police_station',
+    name: 'Night Patrol Flashlight',
+    price: 22,
+    category: 'stationery',
+    description: 'Bright safety beam for evening walks around the ring road and park.',
+    carriedItemId: 'lantern',
+  },
+  // Mahigo Academy (School)
+  {
+    id: 'school-notebook-set',
+    buildingId: 'school',
+    name: 'Academy Study Notebook Set',
+    price: 15,
+    category: 'stationery',
+    description: 'Crisp lined notebooks and smooth gel pens for daily lessons at Mahigo Academy.',
+    carriedItemId: 'notebook_pen',
+  },
+  {
+    id: 'school-campus-lassi',
+    buildingId: 'school',
+    name: 'School Canteen Mango Lassi',
+    price: 12,
+    category: 'food',
+    description: 'Chilled sweet mango lassi served during recess at the school canteen.',
+    carriedItemId: 'mango_lassi',
+  },
+  {
+    id: 'school-reading-guide',
+    buildingId: 'school',
+    name: 'Plaza History Reader',
+    price: 20,
+    category: 'stationery',
+    description: 'Illustrated handbook celebrating SAARC, ASEAN, and Mahigo Plaza landmarks.',
+    carriedItemId: 'notebook_pen',
+  },
 ];
 
 export const CARRIED_ITEMS: CarriedItemDef[] = [
@@ -2282,6 +2492,8 @@ export const NPCS: NpcDefinition[] = [
     defaultExpression: 30,
     patrolCenter: [6.8, -1.5],
     patrolRadius: 1.8,
+    randomWander: true,
+    wanderRadius: 15,
     greeting: 'Namaste! Listen to the music sync: sunny days play Mahigo Plaza Breeze, and nights switch automatically to Night Market Lanterns!',
   },
   {
@@ -2300,6 +2512,8 @@ export const NPCS: NpcDefinition[] = [
     defaultExpression: 20,
     patrolCenter: [10.4, 6.5],
     patrolRadius: 1.9,
+    randomWander: true,
+    wanderRadius: 16,
     greeting: 'Khushamdeed! Every jump, sprint, coin pickup, and purchase syncs your Mii face expression in real time.',
   },
   {
@@ -2435,6 +2649,8 @@ export const NPCS: NpcDefinition[] = [
     defaultExpression: 7,
     patrolCenter: [5.8, 10.5],
     patrolRadius: 1.8,
+    randomWander: true,
+    wanderRadius: 14,
     greeting: 'Assalamu Alaikum! I love grabbing gel pens at Muji before studying near the plaza fountain!',
   },
   {
@@ -2453,6 +2669,8 @@ export const NPCS: NpcDefinition[] = [
     defaultExpression: 30,
     patrolCenter: [-6.8, 12.2],
     patrolRadius: 1.7,
+    randomWander: true,
+    wanderRadius: 15,
     greeting: 'Bangladesh Tigers forever! Want to sprint around the plaza or grab a hot KFC bucket with me?',
   },
   {
@@ -2471,6 +2689,8 @@ export const NPCS: NpcDefinition[] = [
     defaultExpression: 16,
     patrolCenter: [6.5, 6.8],
     patrolRadius: 1.2,
+    randomWander: true,
+    wanderRadius: 18,
     greeting: 'Say cheese! The sunlight on the Mahigo MyLife flag looks amazing right now.',
   },
   {
@@ -2489,6 +2709,8 @@ export const NPCS: NpcDefinition[] = [
     defaultExpression: 22,
     patrolCenter: [-8.5, 4.0],
     patrolRadius: 1.6,
+    randomWander: true,
+    wanderRadius: 16,
     greeting: 'Salam! Between Shwapno mango lassi and KFC Zinger burgers, this plaza has the best food!',
   },
   {
@@ -2507,6 +2729,8 @@ export const NPCS: NpcDefinition[] = [
     defaultExpression: 40,
     patrolCenter: [9.0, 12.8],
     patrolRadius: 1.6,
+    randomWander: true,
+    wanderRadius: 15,
     greeting: 'Namaste! The breeze and music here make me want to dance all afternoon!',
   },
   {
@@ -2525,6 +2749,8 @@ export const NPCS: NpcDefinition[] = [
     defaultExpression: 1,
     patrolCenter: [-6.2, -7.2],
     patrolRadius: 1.5,
+    randomWander: true,
+    wanderRadius: 14,
     greeting: 'Kuzuzangpo! Every SAARC country changes the hills, globe, and plaza banner when you travel!',
   },
   {
@@ -2543,6 +2769,8 @@ export const NPCS: NpcDefinition[] = [
     defaultExpression: 19,
     patrolCenter: [12.5, -5.2],
     patrolRadius: 1.6,
+    randomWander: true,
+    wanderRadius: 16,
     greeting: 'Hello from the sunny Maldives! Step into Krungsri Bank for smooth lounge music!',
   },
   {
@@ -3064,6 +3292,269 @@ export const NPCS: NpcDefinition[] = [
     defaultExpression: 1,
     greeting: 'Mingalaba from Myanmar! Check the World Clock to see live local times across Asia!',
   },
+  // 4 New Building Hosts (MyLife TV Studio, Tech Hub, Melody Music Café, Metro Police)
+  {
+    id: 'npc-mylife-tv',
+    name: 'Tasnim',
+    role: 'MyLife TV Lead Anchor',
+    country: 'Bangladesh',
+    buildingId: 'mylife_tv',
+    zone: 'plaza',
+    x: 53.6,
+    z: -34.8,
+    yaw: 0,
+    miiStoreData: MII_PRESETS[2].storeData,
+    shirtColor: '#dc2626',
+    pantsColor: '#0f172a',
+    accessoryId: 'headphones',
+    defaultExpression: 1,
+    greeting: 'Live from MyLife TV! Catch daily KFC, Krungsri & Artisan ads plus every game changelog headline right on our plaza billboards!',
+  },
+  {
+    id: 'npc-tech-hub',
+    name: 'Kaito',
+    role: 'Mahigo Tech Hub Specialist',
+    country: 'Japan',
+    buildingId: 'tech_hub',
+    zone: 'plaza',
+    x: 12.6,
+    z: 45.4,
+    yaw: Math.PI,
+    miiStoreData: MII_PRESETS[3].storeData,
+    shirtColor: '#0284c7',
+    pantsColor: '#1e293b',
+    accessoryId: 'cap',
+    defaultExpression: 21,
+    greeting: 'Welcome to Mahigo Tech Hub! Come test our mirrorless street cameras and solar plaza lanterns.',
+  },
+  {
+    id: 'npc-music-cafe',
+    name: 'Nila',
+    role: 'Melody Café Acoustic Host',
+    country: 'India',
+    buildingId: 'music_cafe',
+    zone: 'plaza',
+    x: 25.8,
+    z: -48.2,
+    yaw: 0,
+    miiStoreData: MII_PRESETS[4].storeData,
+    shirtColor: '#7c3aed',
+    pantsColor: '#1e293b',
+    accessoryId: 'headphones',
+    defaultExpression: 19,
+    greeting: 'Hear the giant vinyl spinning? Step inside Melody Music Café for warm acoustic jazz & iced matcha!',
+  },
+  {
+    id: 'npc-police',
+    name: 'Officer Kabir',
+    role: 'Metro Police Safety Officer',
+    country: 'Bangladesh',
+    buildingId: 'police_station',
+    zone: 'plaza',
+    x: -51.2,
+    z: -40.2,
+    yaw: Math.PI / 2,
+    miiStoreData: MII_PRESETS[5].storeData,
+    shirtColor: '#1d4ed8',
+    pantsColor: '#0f172a',
+    accessoryId: 'cap',
+    defaultExpression: 7,
+    greeting: 'Welcome to Mahigo Plaza! Metro Police Station stays open 24/7 keeping the ring road and parks safe for everyone.',
+  },
+  {
+    id: 'npc-school',
+    name: 'Ms. Nusrat',
+    role: 'Mahigo Academy Teacher',
+    country: 'Bangladesh',
+    buildingId: 'school',
+    zone: 'plaza',
+    x: -55.6,
+    z: 48.8,
+    yaw: Math.PI,
+    miiStoreData: MII_PRESETS[7].storeData,
+    shirtColor: '#b91c1c',
+    pantsColor: '#1e293b',
+    accessoryId: 'backpack',
+    defaultExpression: 1,
+    greeting: 'Good day, student! Come inside Mahigo Academy to see our classroom chalkboard, bell tower, and grab your study notebook!',
+  },
+  // 10 Brand-New Randomly Wandering Citizens for a Bustling Plaza
+  {
+    id: 'npc-wander-arjun',
+    name: 'Arjun',
+    role: 'Plaza Stroller',
+    country: 'India',
+    zone: 'plaza',
+    x: -3.5,
+    z: 20.5,
+    yaw: 0.4,
+    miiStoreData: MII_PRESETS[6].storeData,
+    shirtColor: '#0ea5e9',
+    pantsColor: '#1e293b',
+    defaultExpression: 1,
+    randomWander: true,
+    wanderRadius: 20,
+    greeting: 'Have you seen the giant LED billboards? They cycle KFC, Krungsri, Artisan, and live Breaking News!',
+  },
+  {
+    id: 'npc-wander-mei',
+    name: 'Mei Ling',
+    role: 'City Photographer',
+    country: 'Singapore',
+    zone: 'plaza',
+    x: 8.5,
+    z: -14.2,
+    yaw: 2.1,
+    miiStoreData: MII_PRESETS[7].storeData,
+    shirtColor: '#ec4899',
+    pantsColor: '#334155',
+    accessoryId: 'backpack',
+    defaultExpression: 16,
+    randomWander: true,
+    wanderRadius: 22,
+    greeting: 'I love snapping the birds overhead in the morning and the glowing fireflies after sunset!',
+  },
+  {
+    id: 'npc-wander-tariq',
+    name: 'Tariq',
+    role: 'Foodie Explorer',
+    country: 'Pakistan',
+    zone: 'plaza',
+    x: -11.5,
+    z: 18.8,
+    yaw: -0.6,
+    miiStoreData: MII_PRESETS[8].storeData,
+    shirtColor: '#dc2626',
+    pantsColor: '#0f172a',
+    defaultExpression: 22,
+    randomWander: true,
+    wanderRadius: 19,
+    greeting: 'Just saw the 20% off KFC ad on the North Billboard—heading there after my iced matcha!',
+  },
+  {
+    id: 'npc-wander-sora',
+    name: 'Sora',
+    role: 'Tech Fanatic',
+    country: 'South Korea',
+    zone: 'plaza',
+    x: -15.5,
+    z: -24.5,
+    yaw: 1.0,
+    miiStoreData: MII_PRESETS[9].storeData,
+    shirtColor: '#06b6d4',
+    pantsColor: '#1e293b',
+    accessoryId: 'headphones',
+    defaultExpression: 30,
+    randomWander: true,
+    wanderRadius: 18,
+    greeting: 'The new Mahigo Tech Hub up north has sleek cyan displays and awesome street cameras!',
+  },
+  {
+    id: 'npc-wander-lamia',
+    name: 'Lamia',
+    role: 'Fashion Blogger',
+    country: 'Bangladesh',
+    zone: 'plaza',
+    x: 14.5,
+    z: 4.5,
+    yaw: -1.8,
+    miiStoreData: MII_PRESETS[10].storeData,
+    shirtColor: '#16a34a',
+    pantsColor: '#1e293b',
+    accessoryId: 'crown',
+    defaultExpression: 31,
+    randomWander: true,
+    wanderRadius: 17,
+    greeting: 'Did you check out Artisan’s green theme makeover? Their emerald streetwear drop is trending on MyLife TV!',
+  },
+  {
+    id: 'npc-wander-somboon',
+    name: 'Somboon',
+    role: 'Evening Walker',
+    country: 'Thailand',
+    zone: 'plaza',
+    x: 2.5,
+    z: -26.5,
+    yaw: 3.0,
+    miiStoreData: MII_PRESETS[11].storeData,
+    shirtColor: '#eab308',
+    pantsColor: '#1e293b',
+    defaultExpression: 1,
+    randomWander: true,
+    wanderRadius: 21,
+    greeting: 'The Krungsri ad reminded me to save more MhAC before grabbing a souvenir at Melody Music Café!',
+  },
+  {
+    id: 'npc-wander-rehan',
+    name: 'Rehan',
+    role: 'News Reader',
+    country: 'Bangladesh',
+    zone: 'plaza',
+    x: 15.2,
+    z: 24.5,
+    yaw: -2.4,
+    miiStoreData: MII_PRESETS[0].storeData,
+    shirtColor: '#3b82f6',
+    pantsColor: '#0f172a',
+    accessoryId: 'backpack',
+    defaultExpression: 4,
+    randomWander: true,
+    wanderRadius: 18,
+    greeting: 'Every game update is now posted straight to MyLife TV Breaking News and the in-game Changelog!',
+  },
+  {
+    id: 'npc-wander-dara',
+    name: 'Dara',
+    role: 'Musician',
+    country: 'Cambodia',
+    zone: 'plaza',
+    x: 29.2,
+    z: 2.5,
+    yaw: -0.9,
+    miiStoreData: MII_PRESETS[1].storeData,
+    shirtColor: '#8b5cf6',
+    pantsColor: '#1e293b',
+    accessoryId: 'headphones',
+    defaultExpression: 19,
+    randomWander: true,
+    wanderRadius: 16,
+    greeting: 'Heading over to Melody Music Café soon—their acoustic jazz soundtrack is so relaxing!',
+  },
+  {
+    id: 'npc-wander-nishant',
+    name: 'Nishant',
+    role: 'Jogger',
+    country: 'Nepal',
+    zone: 'plaza',
+    x: -24.2,
+    z: 24.5,
+    yaw: 0.7,
+    miiStoreData: MII_PRESETS[2].storeData,
+    shirtColor: '#f97316',
+    pantsColor: '#1e293b',
+    accessoryId: 'cap',
+    defaultExpression: 7,
+    randomWander: true,
+    wanderRadius: 20,
+    greeting: 'Sprinting around Mahigo Plaza is way more fun now that the music never cuts out!',
+  },
+  {
+    id: 'npc-wander-ayu',
+    name: 'Ayu',
+    role: 'Weekend Visitor',
+    country: 'Indonesia',
+    zone: 'plaza',
+    x: 4.2,
+    z: 30.2,
+    yaw: 2.8,
+    miiStoreData: MII_PRESETS[3].storeData,
+    shirtColor: '#14b8a6',
+    pantsColor: '#0f172a',
+    defaultExpression: 20,
+    randomWander: true,
+    wanderRadius: 20,
+    greeting: 'Mahigo Plaza feels like a real living city! So many people strolling, buses cruising, and live TV everywhere.',
+  },
 ];
 
 export interface AABB {
@@ -3380,6 +3871,26 @@ export function getZoneColliders(zone: WorldZone): AABB[] {
     ];
   }
 
+  if (zone === 'mylife_tv') {
+    return [
+      // Anchor broadcast desk & giant studio wall monitor
+      { minX: -2.8, maxX: 2.8, minZ: -3.6, maxZ: -2.0 },
+      { minX: -5.0, maxX: 5.0, minZ: -6.4, maxZ: -5.35 },
+    ];
+  }
+
+  if (zone === 'school') {
+    return [
+      // Teacher desk at front of classroom
+      { minX: -1.65, maxX: 1.65, minZ: -4.25, maxZ: -3.05 },
+      // Left & right rows of student desks
+      { minX: -4.4, maxX: -2.2, minZ: -1.5, maxZ: -0.4 },
+      { minX: 2.2, maxX: 4.4, minZ: -1.5, maxZ: -0.4 },
+      { minX: -4.4, maxX: -2.2, minZ: 1.0, maxZ: 2.1 },
+      { minX: 2.2, maxX: 4.4, minZ: 1.0, maxZ: 2.1 },
+    ];
+  }
+
   // Shop interior counters, merchandise shelves & Employee Living Quarters bed/nightstand
   return [
     { minX: -2.5, maxX: 2.5, minZ: -4.2, maxZ: -2.8 },
@@ -3448,6 +3959,14 @@ export function getZoneCircleColliders(zone: WorldZone): CircleCollider[] {
     circles.push({ x: PLAYGROUND_CENTER.x + 1.8, z: PLAYGROUND_CENTER.z + 3.8, radius: 0.28 });
     circles.push({ x: PLAYGROUND_CENTER.x + 6.6, z: PLAYGROUND_CENTER.z + 3.8, radius: 0.28 });
     circles.push({ x: PLAYGROUND_CENTER.x - 1.8, z: PLAYGROUND_CENTER.z - 8.2, radius: 0.22 });
+    // Plaza LED Billboard steel support legs (walk freely underneath!)
+    for (const bb of PLAZA_BILLBOARDS) {
+      const legOffset = bb.width * 0.34;
+      const cosY = Math.cos(bb.yaw);
+      const sinY = Math.sin(bb.yaw);
+      circles.push({ x: bb.x - cosY * legOffset, z: bb.z + sinY * legOffset, radius: 0.36 });
+      circles.push({ x: bb.x + cosY * legOffset, z: bb.z - sinY * legOffset, radius: 0.36 });
+    }
     circles.push({ x: PLAYGROUND_CENTER.x + 1.8, z: PLAYGROUND_CENTER.z - 8.2, radius: 0.22 });
     return circles;
   }
@@ -3693,6 +4212,16 @@ export function getInteriorEmployeePlacements(zone: WorldZone): InteriorNpcPlace
     });
   }
 
+  if (zone === 'school') {
+    return staff.map((npc, i) => ({
+      npc,
+      x: i === 0 ? 0 : -2.2 + i * 1.6,
+      z: -4.95,
+      yaw: 0,
+      radius: 0.48,
+    }));
+  }
+
   return staff.map((npc, ei) => {
     const col = ei % 4;
     const row = Math.floor(ei / 4);
@@ -3833,7 +4362,9 @@ export type InteractTarget =
       z: number;
     }
   | { type: 'travel_portal'; label: string }
-  | { type: 'watch_cinema'; label: string };
+  | { type: 'watch_cinema'; label: string }
+  | { type: 'watch_mylife_tv'; label: string }
+  | { type: 'watch_billboard'; billboardId: string; label: string };
 
 export function findNearestInteractable(
   x: number,
@@ -3947,6 +4478,19 @@ export function findNearestInteractable(
       }
     }
 
+    // 5.5 Plaza MyLife TV LED Billboards
+    for (const bb of PLAZA_BILLBOARDS) {
+      const d = Math.hypot(x - bb.x, z - bb.z);
+      if (d < bb.interactRadius && d < bestDist) {
+        bestDist = d;
+        best = {
+          type: 'watch_billboard',
+          billboardId: bb.id,
+          label: 'Watch MyLife TV · Ads & Breaking News',
+        };
+      }
+    }
+
     for (const b of BUILDINGS) {
       const d = Math.hypot(x - b.doorX, z - b.doorZ);
       if (d < bestDist) {
@@ -4010,6 +4554,31 @@ export function findNearestInteractable(
     }
     if (Math.hypot(x - (-2.5), z - (-2.2)) < 2.2) {
       return { type: 'sit_sofa', label: 'Relax on Sofa' };
+    }
+    if (Math.hypot(x - (-2.5), z - (-5.2)) < 2.3) {
+      return { type: 'watch_mylife_tv', label: 'Watch MyLife TV (Daily Ads & News)' };
+    }
+  } else if (zone === 'mylife_tv') {
+    const matchingNpc = NPCS.find((n) => n.buildingId === 'mylife_tv');
+    if (matchingNpc && Math.hypot(x - 0, z - (-2.0)) < 2.6) {
+      return {
+        type: 'watch_mylife_tv',
+        label: 'Watch Live MyLife TV & Changelog',
+      };
+    }
+    const nearEmp = getInteriorEmployeePlacements(zone).find((p) => Math.hypot(x - p.x, z - p.z) < 2.2);
+    if (nearEmp) {
+      return {
+        type: 'talk_npc',
+        npc: nearEmp.npc,
+        label: `Shop with ${nearEmp.npc.name}`,
+      };
+    }
+    if (z < 2.2) {
+      return {
+        type: 'watch_mylife_tv',
+        label: 'Watch Live MyLife TV Broadcast',
+      };
     }
   } else if (zone === 'cinema') {
     // Inside Star Cineplex: concession counter at (-3.5, -1.8) or Giant YouTube Screen in front/center
@@ -4101,6 +4670,8 @@ export function isBuildingClosedForSleep(
       ? BUILDINGS.find((item) => item.zone === buildingOrZone || item.id === buildingOrZone)
       : buildingOrZone;
   if (!b || b.isHomeLike) return false;
+  // MyLife TV Studio (24/7 newsroom) & Metro Police Station stay open all night!
+  if (b.id === 'mylife_tv' || b.id === 'police_station') return false;
   return buildingHasAssignedNpc(b.id);
 }
 
@@ -4294,6 +4865,16 @@ export function computeVehicleHeadYawOffset(cameraYaw: number, vehicleYaw: numbe
   const rel = computeAngleDelta(cameraYaw - Math.PI, vehicleYaw);
   // Clamp head rotation to realistic human neck range (-0.75 rad to 0.75 rad = ~43 deg)
   return Math.max(-0.75, Math.min(0.75, -rel));
+}
+
+export const SWING_SEAT_CAMERA_YAW = Math.PI; // Facing +Z out from the swing set
+
+export function computeSwingHeadYawOffset(
+  cameraYaw: number,
+  seatCameraYaw: number = SWING_SEAT_CAMERA_YAW,
+): number {
+  // Full 360-degree head yaw delta relative to the swing seat's forward direction (+Z).
+  return computeAngleDelta(cameraYaw, seatCameraYaw);
 }
 
 

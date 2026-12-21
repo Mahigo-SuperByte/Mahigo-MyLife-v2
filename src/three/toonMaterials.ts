@@ -97,28 +97,42 @@ export function createAmbientToonSkyDome(): {
         float h = clamp(dir.y, 0.0, 1.0);
 
         // Quantized Toon sky bands with smooth transition
-        float band1 = smoothstep(0.02, 0.28, h);
-        float band2 = smoothstep(0.26, 0.72, h);
+        float band1 = smoothstep(0.0, 0.26, h);
+        float band2 = smoothstep(0.24, 0.76, h);
         vec3 sky = mix(uHorizonColor, uMidColor, band1);
         sky = mix(sky, uTopColor, band2);
 
-        // Cel-shaded drifting clouds (fade during deep night)
-        if (dir.y > 0.05) {
-          vec2 uv = dir.xz / (dir.y + 0.22) * 1.4 + vec2(uTime * 0.015, uTime * 0.008);
-          float c = noise(uv * 2.0) * 0.65 + noise(uv * 4.2) * 0.35;
-          float cloudMask = step(0.62, c) * smoothstep(0.05, 0.2, dir.y);
-          float cloudHighlight = step(0.71, c);
-          vec3 cloudCol = mix(vec3(0.90, 0.96, 1.0), vec3(1.0), cloudHighlight);
-          vec3 cloudTint = mix(cloudCol, vec3(0.15, 0.22, 0.35), uNightFactor);
-          sky = mix(sky, cloudTint, cloudMask * (0.88 - uNightFactor * 0.45));
+        // Atmospheric horizon glow + warm sun-direction scattering
+        float sunDot = dot(dir, uSunDir);
+        float horizonGlow = pow(1.0 - h, 4.0);
+        float scatterAmt = pow(max(sunDot, 0.0), 5.0) * (1.0 - uNightFactor);
+        vec3 warmScatter = mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 0.56, 0.32), smoothstep(0.45, 0.05, uSunDir.y));
+        sky += warmScatter * (scatterAmt * 0.28 * horizonGlow + scatterAmt * 0.12);
+        sky += mix(vec3(0.82, 0.92, 1.0), vec3(0.08, 0.16, 0.30), uNightFactor) * horizonGlow * 0.18;
+
+        // Cel-shaded drifting cumulus clouds with sunlit crown & soft shadow underside
+        if (dir.y > 0.04) {
+          vec2 uv = dir.xz / (dir.y + 0.22) * 1.45 + vec2(uTime * 0.014, uTime * 0.007);
+          float n1 = noise(uv * 2.1);
+          float n2 = noise(uv * 4.4 + vec2(uTime * 0.006, -uTime * 0.004));
+          float n3 = noise(uv * 8.5);
+          float c = n1 * 0.56 + n2 * 0.30 + n3 * 0.14;
+          float cloudMask = smoothstep(0.57, 0.62, c) * smoothstep(0.04, 0.20, dir.y);
+          float cloudTop = smoothstep(0.66, 0.72, c);
+          float sunEdge = smoothstep(0.4, 0.95, sunDot) * (1.0 - uNightFactor);
+          vec3 cloudShadow = mix(vec3(0.80, 0.89, 0.98), vec3(0.12, 0.18, 0.30), uNightFactor);
+          vec3 cloudBright = mix(vec3(1.0, 0.99, 0.97), vec3(0.24, 0.32, 0.48), uNightFactor);
+          cloudBright = mix(cloudBright, warmScatter, sunEdge * 0.45);
+          vec3 cloudCol = mix(cloudShadow, cloudBright, cloudTop);
+          sky = mix(sky, cloudCol, cloudMask * (0.90 - uNightFactor * 0.42));
         }
 
-        // Night stars cosmos (crisp circular stars on spherical sky coordinates)
-        if (uNightFactor > 0.35 && dir.y > 0.08) {
+        // Night stars cosmos (crisp circular stars + subtle galactic band)
+        if (uNightFactor > 0.3 && dir.y > 0.07) {
           float az = atan(dir.x, dir.z);
           float el = asin(clamp(dir.y, -1.0, 1.0));
           float ringScale = max(0.35, cos(el));
-          vec2 starUv = vec2(az * ringScale, el) * 28.0;
+          vec2 starUv = vec2(az * ringScale, el) * 32.0;
           vec2 cell = floor(starUv);
           vec2 local = fract(starUv) - 0.5;
           float rnd = hash21(cell);
@@ -126,23 +140,25 @@ export function createAmbientToonSkyDome(): {
           float rndY = hash21(cell + 41.3) - 0.5;
           vec2 offset = vec2(rndX, rndY) * 0.55;
           float dist = length(local - offset);
-          float star = smoothstep(0.16, 0.04, dist) * step(0.92, rnd) * smoothstep(0.08, 0.25, dir.y);
-          float twinkle = 0.65 + 0.35 * sin(uTime * 2.4 + rnd * 40.0);
-          float nightAlpha = smoothstep(0.35, 0.75, uNightFactor);
-          sky += vec3(0.92, 0.96, 1.0) * (star * twinkle * nightAlpha);
+          float star = smoothstep(0.16, 0.03, dist) * step(0.90, rnd) * smoothstep(0.07, 0.24, dir.y);
+          float twinkle = 0.62 + 0.38 * sin(uTime * 2.6 + rnd * 46.0);
+          float nightAlpha = smoothstep(0.30, 0.72, uNightFactor);
+          float bandGlow = exp(-pow((dir.x * 0.6 + dir.z * 0.4 - dir.y * 0.3) * 3.0, 2.0)) * 0.08;
+          vec3 starTint = mix(vec3(0.86, 0.94, 1.0), vec3(1.0, 0.93, 0.78), step(0.96, rnd));
+          sky += starTint * (star * twinkle * nightAlpha);
+          sky += vec3(0.32, 0.45, 0.72) * bandGlow * nightAlpha;
         }
 
         // Crisp Toon sun disc (active during day / sunset / dawn / sunrise)
-        float sunDot = dot(dir, uSunDir);
-        float sunDisc = step(0.9965, sunDot);
-        float sunHalo = smoothstep(0.975, 0.9965, sunDot) * 0.32;
-        sky += vec3(1.0, 0.96, 0.82) * ((sunDisc + sunHalo) * (1.0 - uNightFactor));
+        float sunDisc = step(0.9962, sunDot);
+        float sunHalo = smoothstep(0.970, 0.9962, sunDot) * 0.38;
+        sky += vec3(1.0, 0.96, 0.80) * ((sunDisc + sunHalo) * (1.0 - uNightFactor));
 
         // Crisp Toon moon disc (active during night / midnight)
         if (uNightFactor > 0.1) {
           float moonDot = dot(dir, uMoonDir);
-          float moonDisc = step(0.9972, moonDot);
-          float moonHalo = smoothstep(0.982, 0.9972, moonDot) * 0.35;
+          float moonDisc = step(0.9970, moonDot);
+          float moonHalo = smoothstep(0.980, 0.9970, moonDot) * 0.38;
           sky += vec3(0.88, 0.94, 1.0) * ((moonDisc + moonHalo) * uNightFactor);
         }
 
@@ -157,38 +173,68 @@ export function createAmbientToonSkyDome(): {
 }
 
 /**
- * Custom Toon Water Shader for the Mahigo Internationals Central Fountain.
+ * Upgraded Custom Toon Water Shader for the Mahigo Plaza Central Fountain:
+ * dual intersecting ripples, Fresnel edge sparkle, and shimmering caustic foam.
  */
 export function createToonWaterMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     uniforms: {
       uTime: { value: 0 },
-      uBaseColor: { value: new THREE.Color('#0ea5e9') },
+      uBaseColor: { value: new THREE.Color('#0284c7') },
+      uDeepColor: { value: new THREE.Color('#0369a1') },
       uFoamColor: { value: new THREE.Color('#e0f2fe') },
     },
     vertexShader: `
       uniform float uTime;
       varying vec2 vUv;
+      varying vec3 vNormalWorld;
+      varying vec3 vViewDir;
       void main() {
         vUv = uv;
         vec3 pos = position;
-        pos.z += sin(pos.x * 4.0 + uTime * 2.6) * 0.03 + cos(pos.y * 4.0 + uTime * 2.1) * 0.03;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+        float w1 = sin(pos.x * 4.2 + uTime * 2.7) * 0.028;
+        float w2 = cos(pos.y * 4.6 - uTime * 2.2) * 0.026;
+        pos.z += w1 + w2;
+        vec4 worldPos = modelMatrix * vec4(pos, 1.0);
+        vNormalWorld = normalize(mat3(modelMatrix) * normal);
+        vViewDir = normalize(cameraPosition - worldPos.xyz);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
       }
     `,
     fragmentShader: `
       uniform float uTime;
       uniform vec3 uBaseColor;
+      uniform vec3 uDeepColor;
       uniform vec3 uFoamColor;
       varying vec2 vUv;
+      varying vec3 vNormalWorld;
+      varying vec3 vViewDir;
       void main() {
         vec2 centered = vUv - 0.5;
         float dist = length(centered);
-        float ripple = sin(dist * 34.0 - uTime * 4.2);
-        float foam = step(0.72, ripple) * (1.0 - smoothstep(0.32, 0.5, dist));
-        vec3 col = mix(uBaseColor, uFoamColor, foam);
-        gl_FragColor = vec4(col, 0.9);
+
+        // Dual intersecting wave ripples
+        float r1 = sin(dist * 36.0 - uTime * 4.2);
+        float r2 = sin((centered.x * 26.0 + centered.y * 18.0) + uTime * 2.8) * 0.5 +
+                   cos((centered.x * -19.0 + centered.y * 24.0) - uTime * 2.3) * 0.5;
+        float foam = step(0.68, r1) * (1.0 - smoothstep(0.30, 0.50, dist));
+        float rimFoam = smoothstep(0.41, 0.48, dist) * (0.65 + 0.35 * sin(uTime * 3.0 + atan(centered.y, centered.x) * 8.0));
+        float caustic = smoothstep(0.62, 0.90, r2) * (1.0 - smoothstep(0.20, 0.49, dist));
+
+        // Depth tint + bright sky Fresnel sheen
+        vec3 col = mix(uDeepColor, uBaseColor, smoothstep(0.06, 0.44, dist));
+        col = mix(col, vec3(0.49, 0.83, 0.99), caustic * 0.55);
+        col = mix(col, uFoamColor, max(foam * 0.95, rimFoam * 0.8));
+
+        float fresnel = pow(1.0 - max(dot(normalize(vNormalWorld), normalize(vViewDir)), 0.0), 3.0);
+        col += vec3(0.85, 0.96, 1.0) * fresnel * 0.35;
+
+        // Crisp specular sun sparkle
+        float sparkle = step(0.955, sin(centered.x * 75.0 + uTime * 3.4) * cos(centered.y * 75.0 - uTime * 2.9));
+        col += vec3(1.0) * sparkle * 0.55;
+
+        gl_FragColor = vec4(col, 0.91);
       }
     `,
   });

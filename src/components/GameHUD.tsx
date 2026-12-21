@@ -21,6 +21,7 @@ import {
   Clock,
   Film,
   Map as MapIcon,
+  Tv,
 } from 'lucide-react';
 import { getUiStrings } from '../game/i18n';
 import type {
@@ -80,6 +81,7 @@ interface GameHUDProps {
   onCycleCarriedItem: () => void;
   onDropCarriedItem: () => void;
   onOpenCinema: () => void;
+  onOpenMyLifeTv: () => void;
   mapOpen: boolean;
   onToggleMap: () => void;
   onPause: () => void;
@@ -121,6 +123,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onCycleCarriedItem,
   onDropCarriedItem,
   onOpenCinema,
+  onOpenMyLifeTv,
   mapOpen,
   onToggleMap,
   onPause,
@@ -378,8 +381,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             className={`pointer-events-auto px-5 py-2.5 rounded-xl font-display font-bold text-sm shadow-xl border-2 transition-transform active:scale-95 ${
               interactTarget.type === 'building_closed'
                 ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-slate-900'
-                : interactTarget.type === 'watch_cinema'
-                  ? 'bg-rose-500 hover:bg-rose-400 text-white border-white'
+                : interactTarget.type === 'watch_cinema' ||
+                    interactTarget.type === 'watch_mylife_tv' ||
+                    interactTarget.type === 'watch_billboard'
+                  ? 'bg-red-600 hover:bg-red-500 text-white border-white'
                   : interactTarget.type === 'ride_vehicle'
                     ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-white'
                     : interactTarget.type === 'use_vending'
@@ -527,6 +532,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             >
               <Building2 className="w-4 h-4 text-emerald-400" />
               <span>{t.buildings}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="hud-mylife-tv-btn"
+              onClick={() => {
+                switchAudio.playUiClick();
+                onOpenMyLifeTv();
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold whitespace-nowrap text-red-300"
+            >
+              <Tv className="w-4 h-4 text-red-400" />
+              <span>MyLife TV</span>
             </button>
 
             <button
