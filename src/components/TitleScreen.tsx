@@ -10,6 +10,7 @@ import {
   Volume2,
   VolumeX,
   Newspaper,
+  Info,
 } from 'lucide-react';
 import { getUiStrings } from '../game/i18n';
 import { OST_TRACKS } from '../game/worldData';
@@ -32,6 +33,7 @@ interface TitleScreenProps {
   onOpenSettings: () => void;
   onOpenAccount: () => void;
   onOpenNews: () => void;
+  onOpenAbout: () => void;
   onStart: () => void;
 }
 
@@ -51,6 +53,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onOpenSettings,
   onOpenAccount,
   onOpenNews,
+  onOpenAbout,
   onStart,
 }) => {
   const t = getUiStrings(language);
@@ -126,6 +129,19 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           >
             <Newspaper className="w-4 h-4 text-amber-200" />
             <span>News &amp; Updates</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="title-about-btn"
+            onClick={() => {
+              switchAudio.playUiClick();
+              onOpenAbout();
+            }}
+            className="inline-flex items-center gap-1.5 bg-sky-700/95 hover:bg-sky-600 text-white px-3.5 py-2.5 rounded-xl border border-sky-300/55 shadow-lg text-xs font-bold transition-transform active:scale-95 whitespace-nowrap"
+          >
+            <Info className="w-4 h-4 text-sky-200" />
+            <span>About Us</span>
           </button>
 
           <button

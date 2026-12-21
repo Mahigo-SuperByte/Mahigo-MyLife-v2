@@ -1219,7 +1219,7 @@ test('Mii Head shader syncs cleanly to MyLife 4-band Toon World Shader', async (
   assert.equal(phongMesh.material.gradientMap, getToonGradientMap());
 });
 
-test('v2.8.2 updates CURRENT_GAME_VERSION, latest breaking news changelog, and MyLife lighting preset', async () => {
+test('v2.8.3 updates CURRENT_GAME_VERSION, latest breaking news changelog, and MyLife lighting preset', async () => {
   const { CURRENT_GAME_VERSION, LATEST_NEWS_CHANGELOG } = await import('./mylifeMedia');
   const {
     MYLIFE_RENDERER_TONE_EXPOSURE,
@@ -1229,10 +1229,11 @@ test('v2.8.2 updates CURRENT_GAME_VERSION, latest breaking news changelog, and M
   } = await import('../three/toonMaterials');
   const THREE = await import('three');
 
-  assert.equal(CURRENT_GAME_VERSION, 'v2.8.2');
-  assert.equal(LATEST_NEWS_CHANGELOG[0].version, 'v2.8.2');
+  assert.equal(CURRENT_GAME_VERSION, 'v2.8.3');
+  assert.equal(LATEST_NEWS_CHANGELOG[0].version, 'v2.8.3');
   assert.equal(LATEST_NEWS_CHANGELOG[0].isBreaking, true);
-  assert.match(LATEST_NEWS_CHANGELOG[0].headline, /Shader|Azure Coins/i);
+  assert.match(LATEST_NEWS_CHANGELOG[0].headline, /About Us|About Mahigo MyLife/i);
+  assert.equal(LATEST_NEWS_CHANGELOG[1].version, 'v2.8.2');
 
   assert.equal(MYLIFE_RENDERER_TONE_MAPPING, THREE.ACESFilmicToneMapping);
   assert.equal(MYLIFE_RENDERER_TONE_EXPOSURE, 1.1);

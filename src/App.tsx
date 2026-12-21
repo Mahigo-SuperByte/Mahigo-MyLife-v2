@@ -89,6 +89,7 @@ import { BuildingsDirectoryModal } from './components/BuildingsDirectoryModal';
 import { TravelModal } from './components/TravelModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AccountWorldModal } from './components/AccountWorldModal';
+import { AboutModal } from './components/AboutModal';
 import { WorldMapOverlay } from './components/WorldMapOverlay';
 import { VendingMachineModal } from './components/VendingMachineModal';
 import {
@@ -288,6 +289,7 @@ function MahigoWorldApp() {
   const cinemaPrevMutedRef = useRef<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   // Auto-silence background OST while Star Cineplex selector/YouTube screening is open, then restore OST when done
   useEffect(() => {
@@ -1337,6 +1339,7 @@ function MahigoWorldApp() {
             setMyLifeTvTab('changelog');
             setMyLifeTvOpen(true);
           }}
+          onOpenAbout={() => setAboutOpen(true)}
           onStart={handleStartWorld}
         />
       )}
@@ -1717,6 +1720,15 @@ function MahigoWorldApp() {
         onSaveWorldCode={handleSaveWorldCode}
         onJoinWorldCode={handleJoinWorldCode}
         onClose={() => setAccountOpen(false)}
+      />
+
+      <AboutModal
+        open={aboutOpen}
+        onClose={() => setAboutOpen(false)}
+        onOpenChangelog={() => {
+          setMyLifeTvTab('changelog');
+          setMyLifeTvOpen(true);
+        }}
       />
     </div>
   );

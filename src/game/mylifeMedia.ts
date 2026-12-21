@@ -45,7 +45,7 @@ export interface PlazaBillboardDef {
   interactRadius: number;
 }
 
-export const CURRENT_GAME_VERSION = 'v2.8.2';
+export const CURRENT_GAME_VERSION = 'v2.8.3';
 
 export const DAILY_ADS: DailyAdDef[] = [
   {
@@ -207,6 +207,16 @@ export const DAILY_ADS: DailyAdDef[] = [
 ];
 
 export const LATEST_NEWS_CHANGELOG: ChangelogNewsItem[] = [
+  {
+    id: 'news-v283-about-dialog',
+    version: 'v2.8.3',
+    date: 'Dec 21, 2026',
+    category: 'FEATURE',
+    headline: 'New "About Us" Button & About Mahigo MyLife Dialog on Title Screen!',
+    summary:
+      'Tap "About Us" right from the Title Screen to open the new About Mahigo MyLife dialog showcasing the SonarBangla & Mahigo Internationals story, live plaza stats, OST tracks, Azure Coins, and quick changelog access.',
+    isBreaking: true,
+  },
   {
     id: 'news-v282-shader-sync-azure-coins',
     version: 'v2.8.2',
