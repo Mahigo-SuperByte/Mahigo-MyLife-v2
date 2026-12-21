@@ -3,7 +3,6 @@ import {
   Camera,
   ChevronDown,
   ChevronUp,
-  Coins,
   Crosshair,
   Heart,
   MessageCircle,
@@ -23,6 +22,7 @@ import {
   Map as MapIcon,
   Tv,
 } from 'lucide-react';
+import { AzureCoinIcon } from './AzureCoinIcon';
 import { getUiStrings } from '../game/i18n';
 import type {
   CameraPOV,
@@ -183,12 +183,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
 
           <div
-            className="flex items-center gap-1 font-mono-num text-sm sm:text-base font-bold text-sky-300 shrink-0 whitespace-nowrap"
+            className="flex items-center gap-1.5 font-mono-num text-sm sm:text-base font-bold text-sky-300 shrink-0 whitespace-nowrap"
             title="Mahigo Azure Coins (MhAC / Mahir Azure Coins)"
           >
-            <Coins className="w-4 h-4 text-amber-400 shrink-0" />
+            <AzureCoinIcon className="w-5 h-5 shrink-0 drop-shadow-sm" />
             <span data-testid="azure-coins-value">{Math.round(progress.azureCoins)}</span>
-            <span className="text-[11px] sm:text-xs text-amber-300 font-extrabold tracking-wide">MhAC</span>
+            <span className="text-[11px] sm:text-xs text-sky-200 font-extrabold tracking-wide">MhAC</span>
           </div>
         </div>
 

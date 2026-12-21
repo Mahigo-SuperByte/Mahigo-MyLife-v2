@@ -208,6 +208,7 @@ class LocalFflRuntime {
       const wrapper = new THREE.Group();
       wrapper.add(charModel.meshes);
       normalizeHeadToSocket(wrapper);
+      applyMyLifeWorldShader(wrapper);
 
       return {
         group: wrapper,
@@ -216,6 +217,7 @@ class LocalFflRuntime {
           const baseIdx = getBaseExpressionIndex(idx);
           try {
             charModel.setExpression(baseIdx);
+            applyMyLifeWorldShader(wrapper);
           } catch {
             // fallback if expression flag omitted
           }
@@ -441,8 +443,14 @@ export function createProceduralFallbackHead(): LoadedMiiHeadInstance {
 
   const facePlane = new THREE.Mesh(
     new THREE.PlaneGeometry(0.32, 0.32),
-    new THREE.MeshBasicMaterial({ map: faceTex, transparent: true }),
+    createToonMaterial(0xffffff, { map: faceTex }),
   );
+  if (facePlane.material instanceof THREE.MeshToonMaterial) {
+    facePlane.material.transparent = true;
+    facePlane.material.depthWrite = false;
+    facePlane.material.alphaTest = 0.02;
+    facePlane.material.userData = { mylifeWorldShader: true };
+  }
   facePlane.position.set(0, 0.27, 0.234);
   group.add(facePlane);
 
@@ -833,6 +841,8 @@ export function applyMyLifeWorldShader(sceneGroup: THREE.Group) {
       if (
         !(mat instanceof THREE.MeshStandardMaterial) &&
         !(mat instanceof THREE.MeshPhysicalMaterial) &&
+        !(mat instanceof THREE.MeshLambertMaterial) &&
+        !(mat instanceof THREE.MeshPhongMaterial) &&
         !(mat instanceof THREE.MeshBasicMaterial)
       ) {
         return mat;

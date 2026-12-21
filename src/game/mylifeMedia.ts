@@ -45,7 +45,7 @@ export interface PlazaBillboardDef {
   interactRadius: number;
 }
 
-export const CURRENT_GAME_VERSION = 'v2.8.1';
+export const CURRENT_GAME_VERSION = 'v2.8.2';
 
 export const DAILY_ADS: DailyAdDef[] = [
   {
@@ -207,6 +207,16 @@ export const DAILY_ADS: DailyAdDef[] = [
 ];
 
 export const LATEST_NEWS_CHANGELOG: ChangelogNewsItem[] = [
+  {
+    id: 'news-v282-shader-sync-azure-coins',
+    version: 'v2.8.2',
+    date: 'Dec 21, 2026',
+    category: 'UPDATE',
+    headline: 'Synced MyLife Head Shaders Everywhere & New White-M Azure Coins!',
+    summary:
+      'Photo Booth portraits now match MyLife’s ACES tone mapping, RoomEnvironment, and 3-point warm/cool Toon lighting 1:1 alongside your avatar, remote friends, plaza NPCs, and interior staff! Plus, 3D and HUD Azure Coins now gleam with a crisp White "M" and light blue outline.',
+    isBreaking: true,
+  },
   {
     id: 'news-v281-mii-shader-sync',
     version: 'v2.8.1',

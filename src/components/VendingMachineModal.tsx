@@ -1,5 +1,6 @@
 import React from 'react';
-import { Coins, Sparkles, X } from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
+import { AzureCoinIcon } from './AzureCoinIcon';
 import { VENDING_ITEMS, type VendingItemDef } from '../game/worldData';
 import { switchAudio } from '../audio/switchAudio';
 
@@ -39,8 +40,8 @@ export const VendingMachineModal: React.FC<VendingMachineModalProps> = ({
             </h2>
           </div>
           <div className="flex items-center gap-3">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/50 text-xs font-mono-num font-bold text-amber-300">
-              <Coins className="w-3.5 h-3.5" />
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/50 text-xs font-mono-num font-bold text-sky-200">
+              <AzureCoinIcon className="w-4 h-4 shrink-0" />
               <span>{Math.round(azureCoins)} MhAC</span>
             </div>
             <button

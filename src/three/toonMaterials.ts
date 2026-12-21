@@ -17,6 +17,19 @@ export function getToonGradientMap(): THREE.DataTexture {
   return tex;
 }
 
+export const MYLIFE_RENDERER_TONE_MAPPING = THREE.ACESFilmicToneMapping;
+export const MYLIFE_RENDERER_TONE_EXPOSURE = 1.1;
+
+export const MYLIFE_WORLD_LIGHT_PRESET = {
+  hemiSkyColor: 0xdbeafe,
+  hemiGroundColor: 0x86efac,
+  hemiIntensity: 0.95,
+  keyColor: 0xfff4d6,
+  keyIntensity: 1.55,
+  rimColor: 0x93c5fd,
+  rimIntensity: 0.55,
+} as const;
+
 export function createToonMaterial(
   color: THREE.ColorRepresentation,
   options: {
@@ -34,6 +47,101 @@ export function createToonMaterial(
     map: options.map ?? null,
     side: options.side ?? THREE.FrontSide,
   });
+}
+
+let sharedAzureCoinFaceTex: THREE.CanvasTexture | null = null;
+
+/**
+ * Generates a high-contrast Azure Coin face texture:
+ * vibrant azure gradient coin disc with a light blue inner bevel ring
+ * and a bold White "M" letter with a crisp light blue outline.
+ */
+export function createAzureCoinFaceTexture(
+  renderer?: THREE.WebGLRenderer,
+): THREE.CanvasTexture {
+  if (sharedAzureCoinFaceTex) {
+    if (renderer) {
+      sharedAzureCoinFaceTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    }
+    return sharedAzureCoinFaceTex;
+  }
+
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  if (ctx) {
+    const cx = size / 2;
+    const cy = size / 2;
+
+    // Vibrant Azure disc gradient
+    const bgGrad = ctx.createRadialGradient(cx - 26, cy - 30, 14, cx, cy, 128);
+    bgGrad.addColorStop(0, '#38bdf8');
+    bgGrad.addColorStop(0.55, '#0284c7');
+    bgGrad.addColorStop(1, '#0369a1');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, size, size);
+
+    // Light blue embossed ring
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 108, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Soft pale inner ring highlight
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 96, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Subtle glossy crescent shine
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 92, -Math.PI * 0.86, -Math.PI * 0.14);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.restore();
+
+    // Bold centered White "M" with Light Blue outline
+    ctx.font = '900 132px Outfit, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+
+    // Soft azure drop shadow for depth
+    ctx.fillStyle = 'rgba(7, 89, 133, 0.55)';
+    ctx.fillText('M', cx + 4, cy + 12);
+
+    // Light blue outline stroke (#7dd3fc)
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 18;
+    ctx.strokeText('M', cx, cy + 6);
+
+    // Crisp inner cyan-blue outline ring (#38bdf8)
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 7;
+    ctx.strokeText('M', cx, cy + 6);
+
+    // Pure white fill for "M"
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('M', cx, cy + 6);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (renderer) {
+    tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  }
+  tex.needsUpdate = true;
+  sharedAzureCoinFaceTex = tex;
+  return tex;
 }
 
 /**

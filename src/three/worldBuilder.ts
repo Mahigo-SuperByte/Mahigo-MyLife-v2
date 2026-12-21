@@ -38,6 +38,7 @@ import {
 import type { BuildingDefinition, DayCyclePhase, WorldZone } from '../game/types';
 import { MII_PRESETS } from '../game/miiUtils';
 import {
+  createAzureCoinFaceTexture,
   createHardwoodTexture,
   createPlazaTileTexture,
   createToonMaterial,
@@ -1904,20 +1905,37 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     [8, 16],
     [0, 22],
   ];
-  const coinDiscGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.12, 16);
+  const coinDiscGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.11, 24);
   coinDiscGeo.rotateX(Math.PI / 2);
-  const coinMat = createToonMaterial(0x0ea5e9, {
-    emissive: 0x38bdf8,
-    emissiveIntensity: 0.45,
+  const coinFaceGeo = new THREE.CircleGeometry(0.39, 24);
+  const coinRimGeo = new THREE.TorusGeometry(0.42, 0.055, 8, 24);
+  const coinFaceTex = createAzureCoinFaceTexture(renderer);
+
+  const coinMat = createToonMaterial(0x0284c7, {
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.35,
   });
-  const coinRimMat = createToonMaterial(0xfef08a);
+  const coinFaceMat = createToonMaterial(0xffffff, {
+    map: coinFaceTex,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.22,
+  });
+  const coinRimMat = createToonMaterial(0x7dd3fc, {
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.28,
+  });
 
   coinCoords.forEach(([cx, cz], idx) => {
     const grp = new THREE.Group();
     grp.position.set(cx, 1.1, cz);
     const body = new THREE.Mesh(coinDiscGeo, coinMat);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 8, 18), coinRimMat);
-    grp.add(body, rim);
+    const frontFace = new THREE.Mesh(coinFaceGeo, coinFaceMat);
+    frontFace.position.z = 0.068;
+    const backFace = new THREE.Mesh(coinFaceGeo, coinFaceMat);
+    backFace.position.z = -0.068;
+    backFace.rotation.y = Math.PI;
+    const rim = new THREE.Mesh(coinRimGeo, coinRimMat);
+    grp.add(body, frontFace, backFace, rim);
     plazaGroup.add(grp);
     coins.push({ id: `coin-${idx}`, mesh: grp, x: cx, z: cz, collectedUntil: 0 });
   });

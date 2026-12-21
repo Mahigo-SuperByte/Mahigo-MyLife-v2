@@ -38,7 +38,12 @@ import {
 } from '../game/worldData';
 import { switchAudio } from '../audio/switchAudio';
 import { createCharacterRig, createFirstPersonArm, type CharacterRig } from '../three/characterRig';
-import { createAmbientToonSkyDome } from '../three/toonMaterials';
+import {
+  MYLIFE_RENDERER_TONE_EXPOSURE,
+  MYLIFE_RENDERER_TONE_MAPPING,
+  MYLIFE_WORLD_LIGHT_PRESET,
+  createAmbientToonSkyDome,
+} from '../three/toonMaterials';
 import { buildMahigoWorld } from '../three/worldBuilder';
 import { buildCarriedItemMesh } from '../three/carriedItems';
 import { localFflRuntime, disposeObject3D } from '../three/miiHeadLoader';
@@ -156,13 +161,13 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     fpsArmRef.current?.setCarriedItem(props.avatar.carriedItemId ?? 'none');
     applyCountryRef.current?.(props.avatar.country);
 
-    const headKey = `${props.avatar.miiStoreData}|${props.avatar.shaderType}|${props.avatar.texResolution}`;
+    const headKey = `${props.avatar.miiStoreData}|mylife|${props.avatar.texResolution}`;
     if (headKey !== avatarKeyRef.current) {
       avatarKeyRef.current = headKey;
       void rig
         .setHeadFromOptions({
           storeData: props.avatar.miiStoreData,
-          shaderType: props.avatar.shaderType,
+          shaderType: 'mylife',
           texResolution: props.avatar.texResolution,
         })
         .then((src) => propsRef.current.onMiiSourceResolved(src));
@@ -197,8 +202,8 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     });
     rendererRef.current = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMapping = MYLIFE_RENDERER_TONE_MAPPING;
+    renderer.toneMappingExposure = MYLIFE_RENDERER_TONE_EXPOSURE;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -227,10 +232,17 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     scene.add(skyDome.mesh);
 
     // Balanced 3-point warm/cool lighting rig
-    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x86efac, 0.95);
+    const hemiLight = new THREE.HemisphereLight(
+      MYLIFE_WORLD_LIGHT_PRESET.hemiSkyColor,
+      MYLIFE_WORLD_LIGHT_PRESET.hemiGroundColor,
+      MYLIFE_WORLD_LIGHT_PRESET.hemiIntensity,
+    );
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff4d6, 1.55);
+    const keyLight = new THREE.DirectionalLight(
+      MYLIFE_WORLD_LIGHT_PRESET.keyColor,
+      MYLIFE_WORLD_LIGHT_PRESET.keyIntensity,
+    );
     keyLight.position.set(28, 42, 24);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -242,7 +254,10 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.55);
+    const rimLight = new THREE.DirectionalLight(
+      MYLIFE_WORLD_LIGHT_PRESET.rimColor,
+      MYLIFE_WORLD_LIGHT_PRESET.rimIntensity,
+    );
     rimLight.position.set(-22, 18, -28);
     scene.add(rimLight);
 
@@ -308,11 +323,11 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     localRig.root.position.set(initSpawn.x, initSpawn.y, initSpawn.z);
     scene.add(localRig.root);
 
-    avatarKeyRef.current = `${initialAvatar.miiStoreData}|${initialAvatar.shaderType}|${initialAvatar.texResolution}`;
+    avatarKeyRef.current = `${initialAvatar.miiStoreData}|mylife|${initialAvatar.texResolution}`;
     void localRig
       .setHeadFromOptions({
         storeData: initialAvatar.miiStoreData,
-        shaderType: initialAvatar.shaderType,
+        shaderType: 'mylife',
         texResolution: initialAvatar.texResolution,
       })
       .then((src) => propsRef.current.onMiiSourceResolved(src));
@@ -735,7 +750,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           const av = propsRef.current.avatar;
           const src = await localRig.setHeadFromOptions({
             storeData: av.miiStoreData,
-            shaderType: av.shaderType,
+            shaderType: 'mylife',
             texResolution: av.texResolution,
           });
           propsRef.current.onMiiSourceResolved(src);

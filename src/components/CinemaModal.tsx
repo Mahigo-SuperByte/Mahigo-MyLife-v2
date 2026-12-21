@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  Coins,
   ExternalLink,
   Film,
   Lightbulb,
@@ -12,6 +11,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
+import { AzureCoinIcon } from './AzureCoinIcon';
 import type { CarriedItemDef, PlayerProgress, ShopItem } from '../game/types';
 import { CARRIED_ITEMS, SHOP_ITEMS } from '../game/worldData';
 import { switchAudio } from '../audio/switchAudio';
@@ -303,8 +303,8 @@ export const CinemaModal: React.FC<CinemaModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-amber-400/30 font-mono-num text-sm font-bold text-amber-300">
-              <Coins className="w-4 h-4 text-amber-400" />
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-sky-400/30 font-mono-num text-sm font-bold text-sky-200">
+              <AzureCoinIcon className="w-4 h-4 shrink-0" />
               <span>{Math.round(progress.azureCoins)} MhAC</span>
             </div>
             <button
@@ -468,7 +468,7 @@ export const CinemaModal: React.FC<CinemaModalProps> = ({
                       onClick={() => handleOrderSnack(item)}
                       className="w-full py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1 transition-transform active:scale-95"
                     >
-                      <Coins className="w-3.5 h-3.5" />
+                      <AzureCoinIcon className="w-4 h-4 shrink-0" />
                       <span>Order · {item.price} MhAC</span>
                     </button>
                   </div>

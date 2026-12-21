@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { X, Coins, Building2, ShoppingBag, Check, Volume2, Lock } from 'lucide-react';
+import { X, Building2, ShoppingBag, Check, Volume2, Lock } from 'lucide-react';
+import { AzureCoinIcon } from './AzureCoinIcon';
 import {
   BUILDINGS,
   NPCS,
@@ -116,7 +117,7 @@ export const ShopDialogueModal: React.FC<ShopDialogueModalProps> = ({
           </div>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-1.5 text-sm font-mono-num font-bold text-sky-300">
-              <Coins className="w-4 h-4 text-amber-400" />
+              <AzureCoinIcon className="w-4 h-4 shrink-0" />
               <span>{progress.azureCoins} MhAC</span>
             </div>
             <button

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Camera, Download, RotateCcw, Sparkles, X } from 'lucide-react';
 import type { PlayerAvatarConfig } from '../game/types';
 import { MII_EXPRESSIONS } from '../game/expressions';
@@ -14,6 +15,12 @@ import {
   type PhotoBoothZoomId,
 } from '../game/photoBooth';
 import { createCharacterRig, type CharacterRig } from '../three/characterRig';
+import { applyMyLifeWorldShader } from '../three/miiHeadLoader';
+import {
+  MYLIFE_RENDERER_TONE_EXPOSURE,
+  MYLIFE_RENDERER_TONE_MAPPING,
+  MYLIFE_WORLD_LIGHT_PRESET,
+} from '../three/toonMaterials';
 import { switchAudio } from '../audio/switchAudio';
 
 interface PhotoBoothModalProps {
@@ -88,6 +95,8 @@ export const PhotoBoothModal: React.FC<PhotoBoothModalProps> = ({
     renderer.setSize(width, height, false);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = MYLIFE_RENDERER_TONE_MAPPING;
+    renderer.toneMappingExposure = MYLIFE_RENDERER_TONE_EXPOSURE;
     renderer.domElement.className = 'w-full h-full block rounded-2xl';
     host.innerHTML = '';
     host.appendChild(renderer.domElement);
@@ -95,18 +104,33 @@ export const PhotoBoothModal: React.FC<PhotoBoothModalProps> = ({
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(stateRef.current.bgColor);
 
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envTarget.texture;
+    pmremGenerator.dispose();
+
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
     const initialZoom = PHOTO_BOOTH_ZOOMS.find((z) => z.id === stateRef.current.zoomId) ?? PHOTO_BOOTH_ZOOMS[1];
     camera.position.set(0, initialZoom.cameraY, initialZoom.cameraZ);
     camera.lookAt(0, initialZoom.targetY, 0);
 
-    // Soft three-point portrait lighting
-    const hemi = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 1.35);
+    // Synced MyLife 3-point warm/cool toon lighting rig
+    const hemi = new THREE.HemisphereLight(
+      MYLIFE_WORLD_LIGHT_PRESET.hemiSkyColor,
+      MYLIFE_WORLD_LIGHT_PRESET.hemiGroundColor,
+      MYLIFE_WORLD_LIGHT_PRESET.hemiIntensity,
+    );
     scene.add(hemi);
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.65);
+    const keyLight = new THREE.DirectionalLight(
+      MYLIFE_WORLD_LIGHT_PRESET.keyColor,
+      MYLIFE_WORLD_LIGHT_PRESET.keyIntensity,
+    );
     keyLight.position.set(2.8, 3.8, 4.2);
     scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0xfbcfe8, 0.7);
+    const rimLight = new THREE.DirectionalLight(
+      MYLIFE_WORLD_LIGHT_PRESET.rimColor,
+      MYLIFE_WORLD_LIGHT_PRESET.rimIntensity,
+    );
     rimLight.position.set(-2.8, 2.6, -2.5);
     scene.add(rimLight);
 
@@ -135,7 +159,7 @@ export const PhotoBoothModal: React.FC<PhotoBoothModalProps> = ({
     void rig
       .setHeadFromOptions({
         storeData: avatar.miiStoreData,
-        shaderType: avatar.shaderType || 'mylife',
+        shaderType: 'mylife',
         texResolution: 512,
         initialExpression: stateRef.current.expression,
         preloadExpressions: false,
@@ -143,6 +167,7 @@ export const PhotoBoothModal: React.FC<PhotoBoothModalProps> = ({
       })
       .then(() => {
         if (disposed) return;
+        applyMyLifeWorldShader(rig.root);
         rig.setExpression(stateRef.current.expression);
         setHeadReady(true);
       });
@@ -187,6 +212,7 @@ export const PhotoBoothModal: React.FC<PhotoBoothModalProps> = ({
       disposed = true;
       window.cancelAnimationFrame(rafId);
       rig.dispose();
+      envTarget.dispose();
       renderer.dispose();
       rendererRef.current = null;
       sceneRef.current = null;
@@ -201,7 +227,6 @@ export const PhotoBoothModal: React.FC<PhotoBoothModalProps> = ({
     avatar.pantsColor,
     avatar.accessoryId,
     avatar.outfitStyle,
-    avatar.shaderType,
   ]);
 
   // Apply expression immediately on click

@@ -1206,4 +1206,42 @@ test('Mii Head shader syncs cleanly to MyLife 4-band Toon World Shader', async (
   assert.equal(mesh.material.emissiveIntensity, 0.2);
   assert.equal(mesh.material.opacity, 0.9);
   assert.equal(mesh.material.toneMapped, true);
+
+  // Also ensure Lambert/Phong materials convert cleanly to MyLife Toon Shader
+  const phongMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshPhongMaterial({ color: 0xffffff }),
+  );
+  const grp2 = new THREE.Group();
+  grp2.add(phongMesh);
+  applyMyLifeWorldShader(grp2);
+  assert.ok(phongMesh.material instanceof THREE.MeshToonMaterial);
+  assert.equal(phongMesh.material.gradientMap, getToonGradientMap());
 });
+
+test('v2.8.2 updates CURRENT_GAME_VERSION, latest breaking news changelog, and MyLife lighting preset', async () => {
+  const { CURRENT_GAME_VERSION, LATEST_NEWS_CHANGELOG } = await import('./mylifeMedia');
+  const {
+    MYLIFE_RENDERER_TONE_EXPOSURE,
+    MYLIFE_RENDERER_TONE_MAPPING,
+    MYLIFE_WORLD_LIGHT_PRESET,
+    createAzureCoinFaceTexture,
+  } = await import('../three/toonMaterials');
+  const THREE = await import('three');
+
+  assert.equal(CURRENT_GAME_VERSION, 'v2.8.2');
+  assert.equal(LATEST_NEWS_CHANGELOG[0].version, 'v2.8.2');
+  assert.equal(LATEST_NEWS_CHANGELOG[0].isBreaking, true);
+  assert.match(LATEST_NEWS_CHANGELOG[0].headline, /Shader|Azure Coins/i);
+
+  assert.equal(MYLIFE_RENDERER_TONE_MAPPING, THREE.ACESFilmicToneMapping);
+  assert.equal(MYLIFE_RENDERER_TONE_EXPOSURE, 1.1);
+  assert.ok(MYLIFE_WORLD_LIGHT_PRESET.keyIntensity > 1);
+
+  // Ensure Azure Coin texture creates cleanly even without WebGL renderer (Node test env)
+  if (typeof document !== 'undefined') {
+    const tex = createAzureCoinFaceTexture();
+    assert.ok(tex instanceof THREE.CanvasTexture);
+  }
+});
+

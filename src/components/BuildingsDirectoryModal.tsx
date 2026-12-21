@@ -1,5 +1,6 @@
 import React from 'react';
-import { X, Building2, Coins, Check, DoorOpen, Lock } from 'lucide-react';
+import { X, Building2, Check, DoorOpen, Lock } from 'lucide-react';
+import { AzureCoinIcon } from './AzureCoinIcon';
 import { BUILDINGS, isBuildingClosedForSleep, isNpcSleepPhase } from '../game/worldData';
 import type { BuildingDefinition, DayCyclePhase, PlayerProgress } from '../game/types';
 import { switchAudio } from '../audio/switchAudio';
@@ -41,8 +42,8 @@ export const BuildingsDirectoryModal: React.FC<BuildingsDirectoryModalProps> = (
             </h2>
           </div>
           <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1 text-sm font-mono-num font-bold text-sky-300">
-              <Coins className="w-4 h-4 text-amber-400" />
+            <span className="inline-flex items-center gap-1.5 text-sm font-mono-num font-bold text-sky-300">
+              <AzureCoinIcon className="w-4 h-4 shrink-0" />
               {progress.azureCoins} MhAC
             </span>
             <button
