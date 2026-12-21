@@ -417,7 +417,9 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       if (tf) {
         const sideX = Math.cos(tf.yaw);
         const sideZ = -Math.sin(tf.yaw);
-        const resolved = resolveMovement(tf.x + sideX * 2.4, tf.z + sideZ * 2.4, 0, 0, 'plaza', 0.55);
+        const baseX = tf.vehicleX ?? tf.x;
+        const baseZ = tf.vehicleZ ?? tf.z;
+        const resolved = resolveMovement(baseX + sideX * 2.5, baseZ + sideZ * 2.5, 0, 0, 'plaza', 0.55);
         sim.x = resolved.x;
         sim.z = resolved.z;
       } else {
@@ -610,11 +612,16 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         }
         propsRef.current.onOpenTravel();
       } else if (target.type === 'ride_vehicle') {
-        switchAudio.playInteractChime();
-        sim.vehicleRide = { id: target.vehicleId, name: target.vehicleName };
-        sim.sitting = true;
-        sim.isGrounded = true;
-        triggerAction('sit', 1.4);
+        if (sim.vehicleRide) {
+          switchAudio.playUiClick();
+          dismountVehicle(false);
+        } else {
+          switchAudio.playInteractChime();
+          sim.vehicleRide = { id: target.vehicleId, name: target.vehicleName };
+          sim.sitting = true;
+          sim.isGrounded = true;
+          triggerAction('sit', 1.4);
+        }
       } else if (target.type === 'sit_seat') {
         switchAudio.playUiClick();
         sim.sitting = !sim.sitting;
@@ -1293,7 +1300,10 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         fpsArm.group.visible = true;
         fpsArm.animate(dt, elapsed, speed, sim.armSwingTimer, sim.itemActionTimer);
 
-        const eyeY = sim.y + (sim.sitting ? 1.15 : 1.56) + sim.sneakCameraOffset;
+        const eyeY =
+          sim.y +
+          (sim.vehicleRide ? 1.28 : sim.sitting ? 1.15 : 1.56) +
+          sim.sneakCameraOffset;
         _camGoal.set(sim.x, eyeY, sim.z);
         _lookGoal.set(
           sim.x - sinY * 10 * Math.cos(sim.pitch),
@@ -1307,7 +1317,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         localRig.root.visible = true;
         fpsArm.group.visible = false;
 
-        const dist = zone === 'plaza' ? 3.2 : 2.3;
+        const dist = zone === 'plaza' ? (sim.vehicleRide ? 3.5 : 3.2) : 2.3;
         _camGoal.set(sim.x - sinY * dist, sim.y + 1.55 - sim.pitch * 1.1 + sim.sneakCameraOffset * 0.65, sim.z - cosY * dist);
         _lookGoal.set(sim.x, sim.y + 1.48 + sim.sneakCameraOffset * 0.85, sim.z);
         camera.position.lerp(_camGoal, 1 - Math.exp(-12 * dt));
@@ -1318,7 +1328,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         localRig.root.visible = true;
         fpsArm.group.visible = false;
 
-        const dist = zone === 'plaza' ? 5.0 : 3.2;
+        const dist = zone === 'plaza' ? (sim.vehicleRide ? 5.4 : 5.0) : 3.2;
         const desiredX = sim.x + sinY * dist;
         const desiredZ = sim.z + cosY * dist;
         // Clamp camera inside room bounds or generous expanded town bounds

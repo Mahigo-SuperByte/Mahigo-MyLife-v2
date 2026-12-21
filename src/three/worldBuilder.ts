@@ -15,8 +15,10 @@ import {
   PLAZA_TRASH_BINS,
   PLAZA_VENDING_MACHINES,
   SAARC_FLAG_POLES,
+  VEHICLE_SEAT_LAYOUTS,
   areVehiclesActiveInPhase,
   buildingHasAssignedNpc,
+  computeVehicleSeatWorldPosition,
   getBuildingFrontSpawn,
   getCountryWorldTheme,
   getInteriorEmployeePlacements,
@@ -30,6 +32,8 @@ import {
   resolveMovement,
   type CircleCollider,
   type LiveVehicleRef,
+  type VehicleKind,
+  type VehicleSeatOffset,
 } from '../game/worldData';
 import type { BuildingDefinition, DayCyclePhase, WorldZone } from '../game/types';
 import { MII_PRESETS } from '../game/miiUtils';
@@ -94,7 +98,15 @@ export interface BuiltWorldResult {
   getSwingSeatTransform: (index?: number) => { x: number; y: number; z: number; angle: number };
   getDynamicObjectColliders: (zone?: WorldZone) => CircleCollider[];
   getVehicles: () => LiveVehicleRef[];
-  getVehicleTransform: (vehicleId: string) => { x: number; y: number; z: number; yaw: number; name: string } | null;
+  getVehicleTransform: (vehicleId: string) => {
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    name: string;
+    vehicleX: number;
+    vehicleZ: number;
+  } | null;
   dispose: () => void;
 }
 
@@ -144,7 +156,7 @@ function buildMultiPartBuilding(def: BuildingDefinition): {
     home_rose: 0xffe4e6,
     apartment_2a: 0xe0f2fe,
     shwapno: 0xf0fdf4,
-    artisan: 0xfff1f2,
+    artisan: 0xbbf7d0,
     tilottoma: 0xf8fafc,
     kfc: 0xffffff,
     muji: 0xf5efe6,
@@ -171,7 +183,7 @@ function buildMultiPartBuilding(def: BuildingDefinition): {
     home_rose: 0xe11d48,
     apartment_2a: 0x0284c7,
     shwapno: 0x16a34a,
-    artisan: 0xdb2777,
+    artisan: 0x15803d,
     tilottoma: 0x0369a1,
     kfc: 0xdc2626,
     muji: 0x7f1d1d,
@@ -239,7 +251,7 @@ function buildMultiPartBuilding(def: BuildingDefinition): {
 
     const crown = new THREE.Mesh(
       new THREE.BoxGeometry(w * 0.65, 0.9, d * 0.65),
-      createToonMaterial(0x1e293b),
+      createToonMaterial(def.id === 'artisan' ? 0x166534 : 0x1e293b),
     );
     crown.position.y = h + 1.3;
     group.add(crown);
@@ -263,10 +275,13 @@ function buildMultiPartBuilding(def: BuildingDefinition): {
   rightJamb.position.set(1.1, 1.65, d / 2 + 0.08);
   const doorPanel = new THREE.Mesh(
     new THREE.BoxGeometry(1.96, 2.55, 0.15),
-    createToonMaterial(def.isHomeLike ? 0x7c2d12 : 0x38bdf8, {
-      emissive: def.isHomeLike ? 0x451a03 : 0x0284c7,
-      emissiveIntensity: 0.25,
-    }),
+    createToonMaterial(
+      def.isHomeLike ? 0x7c2d12 : def.id === 'artisan' ? 0x4ade80 : 0x38bdf8,
+      {
+        emissive: def.isHomeLike ? 0x451a03 : def.id === 'artisan' ? 0x15803d : 0x0284c7,
+        emissiveIntensity: 0.25,
+      },
+    ),
   );
   doorPanel.position.set(0, 1.62, d / 2 + 0.05);
   const doorMat = new THREE.Mesh(
@@ -2063,13 +2078,14 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
   // 12) Live Animated Ring Road Vehicles (Dhaka CNG Auto, Bangkok Tuk-Tuk, Mahigo City Bus)
   interface RingVehicle {
     id: string;
+    kind: VehicleKind;
     name: string;
     group: THREE.Group;
     wheels: THREE.Mesh[];
     progress: number; // 0..1 around rectangular loop x=±41, z=±39
     speed: number;
     radius: number;
-    seatHeight: number;
+    playerSeat: VehicleSeatOffset;
     x: number;
     z: number;
     yaw: number;
@@ -2080,7 +2096,7 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     return w;
   };
   const vehicleRiderRigs: CharacterRig[] = [];
-  const makeRiderAvatar = (shirtColor: string, presetIdx: number, scale = 0.82) => {
+  const makeRiderAvatar = (shirtColor: string, presetIdx: number, scale = 0.84) => {
     const preset = MII_PRESETS[presetIdx % MII_PRESETS.length];
     const rig = createCharacterRig({
       shirtColor,
@@ -2107,106 +2123,245 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     vehicleRiderRigs.push(rig);
     return rig.root;
   };
-  const buildVehicle = (kind: 'cng' | 'tuktuk' | 'bus') => {
+  const addCabinSeatCushion = (
+    parent: THREE.Group,
+    seat: VehicleSeatOffset,
+    cushionColor: number,
+    backColor: number,
+    seatWidth = 0.72,
+  ) => {
+    // CharacterRig with isSitting has hips at seat.y + 0.56 -> place seat cushion top cleanly under hips
+    const seatBase = new THREE.Mesh(
+      new THREE.BoxGeometry(seatWidth, 0.16, 0.58),
+      createToonMaterial(cushionColor),
+    );
+    seatBase.position.set(seat.x, seat.y + 0.42, seat.z + 0.04);
+    const seatBack = new THREE.Mesh(
+      new THREE.BoxGeometry(seatWidth, 0.56, 0.14),
+      createToonMaterial(backColor),
+    );
+    seatBack.position.set(seat.x, seat.y + 0.74, seat.z - 0.22);
+    parent.add(seatBase, seatBack);
+  };
+  const buildVehicle = (kind: VehicleKind) => {
     const g = new THREE.Group();
     const wheels: THREE.Mesh[] = [];
+    const layout = VEHICLE_SEAT_LAYOUTS[kind];
     if (kind === 'bus') {
-      // Open-window bus shell so seated FFL.js Nintendo Mii heads are clearly visible from outside!
-      const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.92, 4.8), createToonMaterial(0x0284c7));
-      chassis.position.y = 0.82;
-      chassis.castShadow = true;
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.28, 4.84), createToonMaterial(0xfacc15));
-      stripe.position.y = 0.72;
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.16, 4.82), createToonMaterial(0x0369a1));
-      roof.position.y = 2.26;
-      roof.castShadow = true;
-      const routeBar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.2, 0.08), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-      routeBar.position.set(0, 2.15, 2.41);
-      const seatBench = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.25, 3.6), createToonMaterial(0x334155));
-      seatBench.position.set(0, 1.0, -0.15);
+      // Open-cabin city bus with recessed floor, clear panoramic windows & dedicated seats for driver, Miis, and Player!
+      const cabinFloor = new THREE.Mesh(
+        new THREE.BoxGeometry(2.3, 0.18, 5.0),
+        createToonMaterial(0x1e293b),
+      );
+      cabinFloor.position.y = 0.54;
+      cabinFloor.receiveShadow = true;
+
+      const skirtMat = createToonMaterial(0x0284c7);
+      const sideWallL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.68, 5.0), skirtMat);
+      sideWallL.position.set(-1.12, 0.92, 0);
+      sideWallL.castShadow = true;
+      const sideWallR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.68, 5.0), skirtMat);
+      sideWallR.position.set(1.12, 0.92, 0);
+      sideWallR.castShadow = true;
+      const frontDash = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.72, 0.18), skirtMat);
+      frontDash.position.set(0, 0.94, 2.42);
+      const rearPanel = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.72, 0.18), skirtMat);
+      rearPanel.position.set(0, 0.94, -2.42);
+
+      const stripeMat = createToonMaterial(0xfacc15);
+      const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 5.02), stripeMat);
+      stripeL.position.set(-1.18, 0.82, 0);
+      const stripeR = stripeL.clone();
+      stripeR.position.x = 1.18;
+
+      const roofGroup = new THREE.Group();
+      const roofFrameMat = createToonMaterial(0x0369a1);
+      const roofBeamL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 5.06), roofFrameMat);
+      roofBeamL.position.set(-1.05, 2.52, 0);
+      const roofBeamR = roofBeamL.clone();
+      roofBeamR.position.x = 1.05;
+      const roofCapF = new THREE.Mesh(new THREE.BoxGeometry(2.36, 0.16, 0.65), roofFrameMat);
+      roofCapF.position.set(0, 2.52, 2.2);
+      const roofCapB = roofCapF.clone();
+      roofCapB.position.z = -2.2;
+      const skyGlass = new THREE.Mesh(
+        new THREE.BoxGeometry(1.84, 0.06, 3.76),
+        new THREE.MeshToonMaterial({
+          color: 0xe0f2fe,
+          transparent: true,
+          opacity: 0.14,
+          depthWrite: false,
+        }),
+      );
+      skyGlass.position.set(0, 2.54, 0);
+      roofGroup.add(roofBeamL, roofBeamR, roofCapF, roofCapB, skyGlass);
+      const routeBar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.22, 0.08), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      routeBar.position.set(0, 2.38, 2.54);
 
       const busPillarMat = createToonMaterial(0x0369a1);
-      for (const px of [-1.0, 1.0]) {
-        for (const pz of [-2.32, -0.75, 0.85, 2.32]) {
-          const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.98, 0.12), busPillarMat);
-          pillar.position.set(px, 1.73, pz);
+      for (const px of [-1.1, 1.1]) {
+        for (const pz of [-2.42, -0.82, 0.82, 2.42]) {
+          const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.24, 0.12), busPillarMat);
+          pillar.position.set(px, 1.86, pz);
           g.add(pillar);
         }
       }
       const glassMat = new THREE.MeshToonMaterial({
         color: 0xe0f2fe,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.16,
         depthWrite: false,
       });
-      const sideGlassL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.86, 4.45), glassMat);
-      sideGlassL.position.set(-1.04, 1.73, 0);
+      const sideGlassL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.14, 4.68), glassMat);
+      sideGlassL.position.set(-1.12, 1.86, 0);
       const sideGlassR = sideGlassL.clone();
-      sideGlassR.position.x = 1.04;
-      const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.86, 0.03), glassMat);
-      frontGlass.position.set(0, 1.73, 2.36);
+      sideGlassR.position.x = 1.12;
+      const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(2.08, 1.14, 0.03), glassMat);
+      frontGlass.position.set(0, 1.86, 2.46);
       const rearGlass = frontGlass.clone();
-      rearGlass.position.z = -2.36;
+      rearGlass.position.z = -2.46;
+
+      // Steering wheel at driver station
+      const steeringCol = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.04, 0.65, 6),
+        createToonMaterial(0x0f172a),
+      );
+      steeringCol.position.set(layout.npcSeats[0].x, 1.22, 2.02);
+      steeringCol.rotation.x = 0.5;
+      const steeringWheel = new THREE.Mesh(
+        new THREE.TorusGeometry(0.2, 0.035, 8, 14),
+        createToonMaterial(0x334155),
+      );
+      steeringWheel.position.set(layout.npcSeats[0].x, 1.44, 1.9);
+      steeringWheel.rotation.x = Math.PI / 3;
 
       const headL = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-      headL.position.set(-0.68, 0.78, 2.42);
+      headL.position.set(-0.74, 0.82, 2.52);
       const headR = headL.clone();
-      headR.position.x = 0.68;
-      const frontGrille = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.28, 0.08), createToonMaterial(0x0f172a));
-      frontGrille.position.set(0, 0.62, 2.42);
+      headR.position.x = 0.74;
+      const frontGrille = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.28, 0.08), createToonMaterial(0x0f172a));
+      frontGrille.position.set(0, 0.68, 2.52);
       const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.08), tailMat);
-      tailL.position.set(-0.72, 0.78, -2.42);
+      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.08), tailMat);
+      tailL.position.set(-0.76, 0.82, -2.52);
       const tailR = tailL.clone();
-      tailR.position.x = 0.72;
+      tailR.position.x = 0.76;
 
-      // Visible seated FFL.js Nintendo Mii driver & passengers inside open-window bus!
-      const p1 = makeRiderAvatar('#f43f5e', 0, 0.84);
-      p1.position.set(-0.46, 0.68, 1.35);
-      const p2 = makeRiderAvatar('#22c55e', 1, 0.84);
-      p2.position.set(0.46, 0.68, 0.05);
-      const p3 = makeRiderAvatar('#f59e0b', 2, 0.84);
-      p3.position.set(-0.46, 0.68, -1.2);
+      // Seat cushions for all 3 NPC Miis + open Player passenger seat!
+      layout.npcSeats.forEach((seat) => {
+        addCabinSeatCushion(g, seat, 0x334155, 0x1e293b, 0.74);
+      });
+      addCabinSeatCushion(g, layout.playerSeat, 0x0ea5e9, 0x0284c7, 0.74);
 
-      g.add(chassis, stripe, roof, routeBar, seatBench, headL, headR, frontGrille, tailL, tailR, p1, p2, p3, sideGlassL, sideGlassR, frontGlass, rearGlass);
-      [[-1.02, 0.38, 1.5], [1.02, 0.38, 1.5], [-1.02, 0.38, -1.5], [1.02, 0.38, -1.5]].forEach(([wx, wy, wz]) => {
+      const riderColors = ['#f43f5e', '#22c55e', '#f59e0b'];
+      layout.npcSeats.forEach((seat, sIdx) => {
+        const rider = makeRiderAvatar(riderColors[sIdx % riderColors.length], sIdx, 0.86);
+        rider.position.set(seat.x, seat.y, seat.z);
+        g.add(rider);
+      });
+
+      g.add(
+        cabinFloor,
+        sideWallL,
+        sideWallR,
+        frontDash,
+        rearPanel,
+        stripeL,
+        stripeR,
+        roofGroup,
+        routeBar,
+        steeringCol,
+        steeringWheel,
+        headL,
+        headR,
+        frontGrille,
+        tailL,
+        tailR,
+        sideGlassL,
+        sideGlassR,
+        frontGlass,
+        rearGlass,
+      );
+      [[-1.08, 0.4, 1.56], [1.08, 0.4, 1.56], [-1.08, 0.4, -1.56], [1.08, 0.4, -1.56]].forEach(([wx, wy, wz]) => {
         const w = makeWheel(0.42);
         w.position.set(wx, wy, wz);
         wheels.push(w);
         g.add(w);
       });
     } else {
+      // Spacious Dhaka CNG Auto / Bangkok Tuk-Tuk with open side canopy, front driver Mii + spacious 2-seat passenger bench!
       const bodyColor = kind === 'cng' ? 0x16a34a : 0x2563eb;
       const roofColor = kind === 'cng' ? 0x065f46 : 0xfacc15;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.75, 2.2), createToonMaterial(bodyColor));
-      body.position.y = 0.68;
-      body.castShadow = true;
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.16, 2.0), createToonMaterial(roofColor));
-      roof.position.y = 1.98;
-      for (const px of [-0.58, 0.58]) {
-        for (const pz of [-0.85, 0.85]) {
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.21, 6), ironMat);
-          post.position.set(px, 1.38, pz);
+      const cushionColor = kind === 'cng' ? 0x334155 : 0xbe123c;
+      const cushionBackColor = kind === 'cng' ? 0x1e293b : 0x9f1239;
+
+      const bodyMat = createToonMaterial(bodyColor);
+      const cabinDeck = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.14, 2.84), createToonMaterial(0x1e293b));
+      cabinDeck.position.set(0, 0.48, 0);
+      cabinDeck.receiveShadow = true;
+
+      const frontCowling = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.72, 0.52), bodyMat);
+      frontCowling.position.set(0, 0.84, 1.18);
+      frontCowling.castShadow = true;
+      const rearCowling = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.66, 0.2), bodyMat);
+      rearCowling.position.set(0, 0.82, -1.34);
+      rearCowling.castShadow = true;
+      const sideSillL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 2.48), bodyMat);
+      sideSillL.position.set(-0.88, 0.64, -0.1);
+      const sideSillR = sideSillL.clone();
+      sideSillR.position.x = 0.88;
+
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.16, 2.82), createToonMaterial(roofColor));
+      roof.position.set(0, 2.42, -0.02);
+      roof.castShadow = true;
+      for (const px of [-0.84, 0.84]) {
+        for (const pz of [-1.28, 0.08, 1.18]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 1.62, 6), ironMat);
+          post.position.set(px, 1.56, pz);
           g.add(post);
         }
       }
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-      head.position.set(0, 0.68, 1.12);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      head.position.set(0, 0.78, 1.46);
       const windshield = new THREE.Mesh(
-        new THREE.BoxGeometry(1.12, 0.56, 0.04),
-        new THREE.MeshToonMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.34, depthWrite: false }),
+        new THREE.BoxGeometry(1.52, 0.88, 0.04),
+        new THREE.MeshToonMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.24, depthWrite: false }),
       );
-      windshield.position.set(0, 1.38, 0.9);
+      windshield.position.set(0, 1.68, 1.24);
+      const handlebar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.68, 0.07, 0.07),
+        createToonMaterial(0x0f172a),
+      );
+      handlebar.position.set(0, 1.32, 1.02);
       const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.06), tailMat);
-      tailL.position.set(-0.46, 0.68, -1.12);
+      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.06), tailMat);
+      tailL.position.set(-0.62, 0.78, -1.45);
       const tailR = tailL.clone();
-      tailR.position.x = 0.46;
-      // Visible seated FFL.js Nintendo Mii rider inside open canopy
-      const rider = makeRiderAvatar(kind === 'cng' ? '#f97316' : '#ec4899', kind === 'cng' ? 3 : 4, 0.78);
-      rider.position.set(0, 0.48, -0.22);
-      g.add(body, roof, head, windshield, tailL, tailR, rider);
-      [[0, 0.3, 0.95], [-0.72, 0.3, -0.7], [0.72, 0.3, -0.7]].forEach(([wx, wy, wz]) => {
+      tailR.position.x = 0.62;
+
+      // Dedicated seat cushions for driver, companion passenger Mii, and open Player seat
+      layout.npcSeats.forEach((seat, sIdx) => {
+        addCabinSeatCushion(
+          g,
+          seat,
+          sIdx === 0 ? 0x1e293b : cushionColor,
+          sIdx === 0 ? 0x0f172a : cushionBackColor,
+          sIdx === 0 ? 0.62 : 0.74,
+        );
+      });
+      addCabinSeatCushion(g, layout.playerSeat, 0x0ea5e9, 0x0284c7, 0.74);
+
+      const riderColors =
+        kind === 'cng' ? ['#f97316', '#38bdf8'] : ['#ec4899', '#22c55e'];
+      const basePreset = kind === 'cng' ? 3 : 5;
+      layout.npcSeats.forEach((seat, sIdx) => {
+        const rider = makeRiderAvatar(riderColors[sIdx % riderColors.length], basePreset + sIdx, 0.82);
+        rider.position.set(seat.x, seat.y, seat.z);
+        g.add(rider);
+      });
+
+      g.add(cabinDeck, frontCowling, rearCowling, sideSillL, sideSillR, roof, head, windshield, handlebar, tailL, tailR);
+      [[0, 0.32, 1.18], [-0.94, 0.32, -0.95], [0.94, 0.32, -0.95]].forEach(([wx, wy, wz]) => {
         const w = makeWheel(0.32);
         w.position.set(wx, wy, wz);
         wheels.push(w);
@@ -2217,9 +2372,45 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     return { group: g, wheels };
   };
   const ringVehicles: RingVehicle[] = [
-    { id: 'bus-01', name: 'Mahigo City Bus', ...buildVehicle('bus'), progress: 0.08, speed: 0.018, radius: 1.9, seatHeight: 1.45, x: 0, z: -39, yaw: Math.PI / 2 },
-    { id: 'cng-01', name: 'Dhaka CNG Auto', ...buildVehicle('cng'), progress: 0.42, speed: 0.025, radius: 1.25, seatHeight: 0.95, x: 41, z: 0, yaw: 0 },
-    { id: 'tuktuk-01', name: 'Bangkok Tuk-Tuk', ...buildVehicle('tuktuk'), progress: 0.74, speed: 0.023, radius: 1.25, seatHeight: 0.95, x: -41, z: 0, yaw: Math.PI },
+    {
+      id: 'bus-01',
+      kind: 'bus',
+      name: 'Mahigo City Bus',
+      ...buildVehicle('bus'),
+      progress: 0.08,
+      speed: 0.018,
+      radius: 2.0,
+      playerSeat: VEHICLE_SEAT_LAYOUTS.bus.playerSeat,
+      x: 0,
+      z: -39,
+      yaw: Math.PI / 2,
+    },
+    {
+      id: 'cng-01',
+      kind: 'cng',
+      name: 'Dhaka CNG Auto',
+      ...buildVehicle('cng'),
+      progress: 0.42,
+      speed: 0.025,
+      radius: 1.45,
+      playerSeat: VEHICLE_SEAT_LAYOUTS.cng.playerSeat,
+      x: 41,
+      z: 0,
+      yaw: 0,
+    },
+    {
+      id: 'tuktuk-01',
+      kind: 'tuktuk',
+      name: 'Bangkok Tuk-Tuk',
+      ...buildVehicle('tuktuk'),
+      progress: 0.74,
+      speed: 0.023,
+      radius: 1.45,
+      playerSeat: VEHICLE_SEAT_LAYOUTS.tuktuk.playerSeat,
+      x: -41,
+      z: 0,
+      yaw: Math.PI,
+    },
   ];
   const sampleRingLoop = (u: number): { x: number; z: number; yaw: number } => {
     const p = ((u % 1) + 1) % 1;
@@ -2320,13 +2511,16 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     // Floor & 4 Walls
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(14, 14),
-      createToonMaterial(0xffffff, { map: hardwoodTex }),
+      createToonMaterial(
+        zone === 'artisan' ? 0x86efac : 0xffffff,
+        zone === 'artisan' ? undefined : { map: hardwoodTex },
+      ),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     interiorGroup.add(floor);
 
-    const wallMat = createToonMaterial(isHome ? 0xfef9c3 : 0xf1f5f9);
+    const wallMat = createToonMaterial(isHome ? 0xfef9c3 : zone === 'artisan' ? 0x86efac : 0xf1f5f9);
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(14, 6, 0.4), wallMat);
     backWall.position.set(0, 3, -7);
     const frontWall = new THREE.Mesh(new THREE.BoxGeometry(14, 6, 0.4), wallMat);
@@ -2335,7 +2529,13 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     leftWall.position.set(-7, 3, 0);
     const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 6, 14), wallMat);
     rightWall.position.set(7, 3, 0);
-    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), createToonMaterial(0xf8fafc));
+    const ceiling = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 14),
+      createToonMaterial(
+        zone === 'artisan' ? 0xdcfce7 : 0xf8fafc,
+        zone === 'artisan' ? { emissive: 0x22c55e, emissiveIntensity: 0.16 } : undefined,
+      ),
+    );
     ceiling.rotation.x = Math.PI / 2;
     ceiling.position.y = 6;
     interiorGroup.add(backWall, frontWall, leftWall, rightWall, ceiling);
@@ -2343,20 +2543,28 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
     // Glowing 3D Exit Door on Front Wall (+Z = 6.7)
     const exitDoorFrame = new THREE.Mesh(
       new THREE.BoxGeometry(2.5, 3.1, 0.35),
-      createToonMaterial(0x1e293b),
+      createToonMaterial(zone === 'artisan' ? 0x14532d : 0x1e293b),
     );
     exitDoorFrame.position.set(0, 1.55, 6.75);
     const exitDoorLeaf = new THREE.Mesh(
       new THREE.BoxGeometry(2.0, 2.8, 0.4),
-      createToonMaterial(0x0ea5e9, { emissive: 0x0284c7, emissiveIntensity: 0.35 }),
+      createToonMaterial(
+        zone === 'artisan' ? 0x22c55e : 0x0ea5e9,
+        { emissive: zone === 'artisan' ? 0x15803d : 0x0284c7, emissiveIntensity: 0.35 },
+      ),
     );
     exitDoorLeaf.position.set(0, 1.45, 6.75);
     const exitMat = new THREE.Mesh(
       new THREE.BoxGeometry(2.6, 0.04, 1.3),
-      createToonMaterial(0x38bdf8),
+      createToonMaterial(zone === 'artisan' ? 0x16a34a : 0x38bdf8),
     );
     exitMat.position.set(0, 0.02, 5.8);
-    const exitSignTex = makeSignTexture('EXIT DOOR', 'Press E to Exit Outside', '#0f172a', '#38bdf8');
+    const exitSignTex = makeSignTexture(
+      'EXIT DOOR',
+      'Press E to Exit Outside',
+      '#0f172a',
+      zone === 'artisan' ? '#22c55e' : '#38bdf8',
+    );
     const exitSign = new THREE.Mesh(
       new THREE.PlaneGeometry(2.4, 0.75),
       new THREE.MeshBasicMaterial({ map: exitSignTex }),
@@ -2614,12 +2822,12 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
           sub: 'Fresh Snacks · Jingle OST',
         },
         artisan: {
-          counter: 0xdb2777,
-          wall: 0xfff1f2,
-          shelf: 0xfce7f3,
-          accent: 0xec4899,
+          counter: 0x15803d,
+          wall: 0x86efac,
+          shelf: 0xbbf7d0,
+          accent: 0x22c55e,
           title: 'ARTISAN DRESS',
-          sub: 'Global Fashion · Chic OST',
+          sub: 'Green Boutique · Global Fashion',
         },
         tilottoma: {
           counter: 0x0284c7,
@@ -2859,6 +3067,22 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
         };
         wallMat.color.setHex(st.wall);
 
+        if (zone === 'artisan') {
+          const artisanCarpetTrim = new THREE.Mesh(
+            new THREE.BoxGeometry(11.8, 0.03, 11.8),
+            createToonMaterial(0x15803d),
+          );
+          artisanCarpetTrim.position.set(0, 0.015, 0);
+          artisanCarpetTrim.receiveShadow = true;
+          const artisanCarpet = new THREE.Mesh(
+            new THREE.BoxGeometry(10.8, 0.04, 10.8),
+            createToonMaterial(0x16a34a),
+          );
+          artisanCarpet.position.set(0, 0.035, 0);
+          artisanCarpet.receiveShadow = true;
+          interiorGroup.add(artisanCarpetTrim, artisanCarpet);
+        }
+
         const counter = new THREE.Mesh(
           new THREE.BoxGeometry(4.8, 1.1, 1.3),
           createToonMaterial(st.counter),
@@ -2933,7 +3157,7 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
             new THREE.PlaneGeometry(2.8, 0.78),
             new THREE.MeshBasicMaterial({ map: qSignTex }),
           );
-          qSign.position.set(4.7, 2.35, -6.72);
+          qSign.position.set(4.7, 3.85, -6.72);
           interiorGroup.add(bedFrame, mattress, blanket, pillow, stand, qSign);
 
           residentPlacements.forEach(({ npc: emp, x, z, yaw, radius }) => {
@@ -2945,7 +3169,7 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
             empRig.root.position.set(x, 0, z);
             empRig.root.rotation.y = yaw;
             empRig.setNametag(emp.name, `Lives inside ${st.title}`);
-            empRig.setSpeechBubble(`Welcome! I live right inside ${st.title}!`);
+            empRig.setSpeechBubble(`Home & Shop: ${st.title}!`);
             empRig.setExpression(emp.defaultExpression ?? 1);
             void empRig
               .setHeadFromOptions({
@@ -3390,7 +3614,16 @@ export function buildMahigoWorld(renderer: THREE.WebGLRenderer): BuiltWorldResul
       if (!vehiclesVisible) return null;
       const v = ringVehicles.find((item) => item.id === vehicleId);
       if (!v) return null;
-      return { x: v.x, y: v.seatHeight, z: v.z, yaw: v.yaw, name: v.name };
+      const seatWorld = computeVehicleSeatWorldPosition(v.x, 0.04, v.z, v.yaw, v.playerSeat);
+      return {
+        x: seatWorld.x,
+        y: seatWorld.y,
+        z: seatWorld.z,
+        yaw: v.yaw,
+        name: v.name,
+        vehicleX: v.x,
+        vehicleZ: v.z,
+      };
     },
     dispose: () => {
       for (const n of npcs) n.rig.dispose();

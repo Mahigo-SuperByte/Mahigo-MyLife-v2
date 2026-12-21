@@ -990,7 +990,7 @@ export const BUILDINGS: BuildingDefinition[] = [
     facingYaw: -Math.PI / 2,
     price: 420,
     isHomeLike: false,
-    accentColor: '#ec4899',
+    accentColor: '#16a34a',
     description: 'Tailored outfits, caps, and global fashion styles that customize your 3D Mii body rig.',
   },
   {
@@ -3867,16 +3867,15 @@ export function findNearestInteractable(
   }
 
   if (zone === 'plaza') {
-    let bestDist = 3.2;
-    let best: InteractTarget | null = null;
-
-    // 1. Live moving vehicles (Mini City Bus, CNG Auto, Tuk-Tuk)
+    // 1. Live moving vehicles (Mini City Bus, CNG Auto, Tuk-Tuk) — prioritized when passing near player
+    let bestVehicle: InteractTarget | null = null;
+    let bestVehicleDist = Infinity;
     if (liveVehicles && liveVehicles.length > 0) {
       for (const v of liveVehicles) {
         const d = Math.hypot(x - v.x, z - v.z);
-        if (d < v.radius + 2.4 && d < bestDist + 1.0) {
-          bestDist = Math.min(bestDist, d);
-          best = {
+        if (d < v.radius + 3.6 && d < bestVehicleDist) {
+          bestVehicleDist = d;
+          bestVehicle = {
             type: 'ride_vehicle',
             vehicleId: v.id,
             vehicleName: v.name,
@@ -3885,6 +3884,12 @@ export function findNearestInteractable(
         }
       }
     }
+    if (bestVehicle) {
+      return bestVehicle;
+    }
+
+    let bestDist = 3.2;
+    let best: InteractTarget | null = null;
 
     // 2. Vending Machines
     PLAZA_VENDING_MACHINES.forEach((vm, idx) => {
@@ -4149,4 +4154,60 @@ export function getBuildingFrontSpawn(zone: WorldZone, index: number): { x: numb
     z: Number((b.doorZ + outZ * 1.2 + latZ * fan).toFixed(2)),
   };
 }
+
+export type VehicleKind = 'bus' | 'cng' | 'tuktuk';
+
+export interface VehicleSeatOffset {
+  x: number;
+  y: number;
+  z: number;
+  label: string;
+}
+
+export interface VehicleSeatLayout {
+  playerSeat: VehicleSeatOffset;
+  npcSeats: VehicleSeatOffset[];
+}
+
+export const VEHICLE_SEAT_LAYOUTS: Record<VehicleKind, VehicleSeatLayout> = {
+  bus: {
+    playerSeat: { x: 0.54, y: 0.44, z: -1.18, label: 'Rear Window Passenger Seat' },
+    npcSeats: [
+      { x: -0.54, y: 0.44, z: 1.42, label: 'Driver Seat' },
+      { x: 0.54, y: 0.44, z: 0.14, label: 'Mid Passenger Seat' },
+      { x: -0.54, y: 0.44, z: -1.18, label: 'Rear Left Passenger Seat' },
+    ],
+  },
+  cng: {
+    playerSeat: { x: 0.46, y: 0.36, z: -0.58, label: 'Right Canopy Passenger Seat' },
+    npcSeats: [
+      { x: 0, y: 0.36, z: 0.72, label: 'Driver Seat' },
+      { x: -0.46, y: 0.36, z: -0.58, label: 'Left Canopy Passenger Seat' },
+    ],
+  },
+  tuktuk: {
+    playerSeat: { x: 0.46, y: 0.36, z: -0.58, label: 'Right Canopy Passenger Seat' },
+    npcSeats: [
+      { x: 0, y: 0.36, z: 0.72, label: 'Driver Seat' },
+      { x: -0.46, y: 0.36, z: -0.58, label: 'Left Canopy Passenger Seat' },
+    ],
+  },
+};
+
+export function computeVehicleSeatWorldPosition(
+  vehicleX: number,
+  vehicleYBase: number,
+  vehicleZ: number,
+  yaw: number,
+  seatOffset: Pick<VehicleSeatOffset, 'x' | 'y' | 'z'>,
+): { x: number; y: number; z: number } {
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  return {
+    x: vehicleX + seatOffset.x * cos + seatOffset.z * sin,
+    y: vehicleYBase + seatOffset.y,
+    z: vehicleZ - seatOffset.x * sin + seatOffset.z * cos,
+  };
+}
+
 
