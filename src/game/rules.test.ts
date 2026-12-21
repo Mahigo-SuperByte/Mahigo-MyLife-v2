@@ -36,6 +36,9 @@ import {
   VENDING_ITEMS,
   advanceEwcClockMinutes,
   areVehiclesActiveInPhase,
+  clampVehicleLookPitch,
+  computeAngleDelta,
+  computeVehicleHeadYawOffset,
   computeVehicleSeatWorldPosition,
   findNearestInteractable,
   getBuildingClosedNotice,
@@ -60,6 +63,7 @@ import {
   pickNightResidenceForNpc,
   resolveMovement,
   resolveWorldClockState,
+  updateVehicleRideYaw,
 } from './worldData';
 import { purchaseBuildingDeed, purchaseShopItem } from './economy';
 import { formatWorldCode, parseWorldCode } from './worldCode';
@@ -935,5 +939,40 @@ test('Artisan building uses green theme colors instead of pink', () => {
   const artisan = BUILDINGS.find((b) => b.id === 'artisan')!;
   assert.equal(artisan.accentColor, '#16a34a');
 });
+
+test('Vehicle look mechanics allow horizontal and vertical view with turn tracking and realistic head offset', () => {
+  // 1. Angle differences wrap cleanly across [-PI, PI]
+  assert.ok(Math.abs(computeAngleDelta(Math.PI / 2, 0) - Math.PI / 2) < 1e-6);
+  assert.ok(Math.abs(computeAngleDelta(0, Math.PI / 2) - (-Math.PI / 2)) < 1e-6);
+  assert.ok(Math.abs(computeAngleDelta(-Math.PI * 0.9, Math.PI * 0.9) - 0.2 * Math.PI) < 1e-6);
+
+  // 2. Vertical pitch clamping covers viewing floor/seats (-0.75) up to sky/skylight (0.82)
+  assert.equal(clampVehicleLookPitch(-1.5), -0.75);
+  assert.equal(clampVehicleLookPitch(1.5), 0.82);
+  assert.equal(clampVehicleLookPitch(0.2), 0.2);
+
+  // 3. Horizontal vehicle look turning: when vehicle turns 90 deg (PI/2), view turns smoothly along with it
+  const initialLookYaw = Math.PI / 2 + Math.PI; // Looking straight forward in vehicle heading Math.PI/2
+  const turnedYaw = updateVehicleRideYaw(initialLookYaw, 0, Math.PI / 2, 0); // Vehicle turned from PI/2 to 0 (delta = -PI/2)
+  assert.ok(Math.abs(turnedYaw - (0 + Math.PI)) < 1e-6, 'View turns with vehicle');
+
+  // Manual look input works independently of vehicle heading
+  const manualLook = updateVehicleRideYaw(initialLookYaw, Math.PI / 2, Math.PI / 2, 0.45);
+  assert.ok(Math.abs(manualLook - (initialLookYaw + 0.45)) < 1e-6, 'Manual horizontal look applies cleanly');
+
+  // 4. Head rotation offset tracking
+  // Looking straight forward: head faces directly forward (0 offset)
+  const forwardHead = computeVehicleHeadYawOffset(Math.PI / 2 + Math.PI, Math.PI / 2);
+  assert.ok(Math.abs(forwardHead) < 1e-6, 'Head faces straight forward when looking straight ahead');
+
+  // Looking 30 deg to the right: head turns right smoothly
+  const rightHead = computeVehicleHeadYawOffset(Math.PI / 2 + Math.PI - 0.5, Math.PI / 2);
+  assert.ok(rightHead > 0 && rightHead <= 0.75, 'Head turns right toward look view');
+
+  // Extreme look angle clamps head to natural neck rotation limit (0.75 rad ~ 43 deg)
+  const extremeHead = computeVehicleHeadYawOffset(0, Math.PI / 2);
+  assert.equal(Math.abs(extremeHead), 0.75, 'Head clamps to natural neck limit');
+});
+
 
 

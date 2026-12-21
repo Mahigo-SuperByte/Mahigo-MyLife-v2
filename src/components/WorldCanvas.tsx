@@ -22,11 +22,14 @@ import {
   NPCS,
   PLAYGROUND_ACTIVITIES,
   PLAYGROUND_CENTER,
+  clampVehicleLookPitch,
+  computeVehicleHeadYawOffset,
   findNearestInteractable,
   getSpawnForZone,
   isBuildingClosedForSleep,
   isShiftSneakingWhenIdle,
   resolveMovement,
+  updateVehicleRideYaw,
   type InteractTarget,
   type LiveVehicleRef,
 } from '../game/worldData';
@@ -196,6 +199,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
+    renderer.domElement.style.touchAction = 'none';
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#ccebff');
@@ -345,6 +349,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       sitting: false,
       playgroundRide: null as { activity: PlaygroundActivityId; timer: number } | null,
       vehicleRide: null as { id: string; name: string } | null,
+      lastVehicleYaw: null as number | null,
       activeEmote: null as 'love' | 'wink' | 'money' | 'cheeky' | null,
       emoteTimer: 0,
       activeAction: 'none' as PlayerActionType,
@@ -410,6 +415,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       if (!ride) return;
       const tf = world.getVehicleTransform(ride.id);
       sim.vehicleRide = null;
+      sim.lastVehicleYaw = null;
       sim.sitting = false;
       sim.y = 0;
       sim.vy = 0;
@@ -621,6 +627,15 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           sim.sitting = true;
           sim.isGrounded = true;
           triggerAction('sit', 1.4);
+          const tf = world.getVehicleTransform(target.vehicleId);
+          if (tf) {
+            sim.x = tf.x;
+            sim.y = tf.y;
+            sim.z = tf.z;
+            sim.yaw = tf.yaw + Math.PI;
+            sim.pitch = 0.08;
+            sim.lastVehicleYaw = tf.yaw;
+          }
         }
       } else if (target.type === 'sit_seat') {
         switchAudio.playUiClick();
@@ -809,14 +824,20 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       if (propsRef.current.screenState !== 'playing') return;
       if (document.pointerLockElement === renderer.domElement) {
         sim.yaw -= e.movementX * 0.0026;
-        sim.pitch = THREE.MathUtils.clamp(sim.pitch - e.movementY * 0.0022, -0.65, 0.72);
+        const nextPitch = sim.pitch - e.movementY * 0.0022;
+        sim.pitch = sim.vehicleRide
+          ? clampVehicleLookPitch(nextPitch)
+          : THREE.MathUtils.clamp(nextPitch, -0.65, 0.72);
       } else if (sim.draggingLook) {
         const dx = e.clientX - sim.lastPointerX;
         const dy = e.clientY - sim.lastPointerY;
         sim.lastPointerX = e.clientX;
         sim.lastPointerY = e.clientY;
         sim.yaw -= dx * 0.0055;
-        sim.pitch = THREE.MathUtils.clamp(sim.pitch - dy * 0.0045, -0.65, 0.72);
+        const nextPitch = sim.pitch - dy * 0.0045;
+        sim.pitch = sim.vehicleRide
+          ? clampVehicleLookPitch(nextPitch)
+          : THREE.MathUtils.clamp(nextPitch, -0.65, 0.72);
       }
     };
 
@@ -1024,19 +1045,41 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         let forwardInput = 0;
         let strafeInput = 0;
 
-        if (keys.has('KeyW') || keys.has('ArrowUp')) forwardInput += 1;
-        if (keys.has('KeyS') || keys.has('ArrowDown')) forwardInput -= 1;
-        if (keys.has('KeyD') || keys.has('ArrowRight')) strafeInput += 1;
-        if (keys.has('KeyA') || keys.has('ArrowLeft')) strafeInput -= 1;
+        if (sim.vehicleRide) {
+          // Horizontal look view (Yaw): ArrowLeft / ArrowRight, KeyJ / KeyL, or mobile joystick X
+          if (keys.has('KeyJ') || keys.has('ArrowLeft')) sim.yaw += 2.4 * dt;
+          if (keys.has('KeyL') || keys.has('ArrowRight')) sim.yaw -= 2.4 * dt;
+          if (Math.abs(mob.moveX) > 0.08) {
+            sim.yaw -= mob.moveX * 2.6 * dt;
+          }
 
-        if (Math.abs(mob.moveX) > 0.05 || Math.abs(mob.moveY) > 0.05) {
-          strafeInput += mob.moveX;
-          forwardInput -= mob.moveY;
+          // Vertical look view (Pitch): ArrowUp / ArrowDown, KeyI / KeyK, or mobile joystick Y
+          if (keys.has('KeyI') || keys.has('ArrowUp')) {
+            sim.pitch = clampVehicleLookPitch(sim.pitch + 2.0 * dt);
+          }
+          if (keys.has('KeyK') || keys.has('ArrowDown')) {
+            sim.pitch = clampVehicleLookPitch(sim.pitch - 2.0 * dt);
+          }
+          if (Math.abs(mob.moveY) > 0.08) {
+            sim.pitch = clampVehicleLookPitch(sim.pitch + mob.moveY * 2.2 * dt);
+          }
+        } else {
+          if (keys.has('KeyW') || keys.has('ArrowUp')) forwardInput += 1;
+          if (keys.has('KeyS') || keys.has('ArrowDown')) forwardInput -= 1;
+          if (keys.has('KeyD') || keys.has('ArrowRight')) strafeInput += 1;
+          if (keys.has('KeyA') || keys.has('ArrowLeft')) strafeInput -= 1;
+
+          if (Math.abs(mob.moveX) > 0.05 || Math.abs(mob.moveY) > 0.05) {
+            strafeInput += mob.moveX;
+            forwardInput -= mob.moveY;
+          }
+
+          // Camera turn with Q/E? No, E is Interact; let's allow J/L for keyboard look too
+          if (keys.has('KeyJ')) sim.yaw += 2.2 * dt;
+          if (keys.has('KeyL')) sim.yaw -= 2.2 * dt;
+          if (keys.has('KeyI')) sim.pitch = THREE.MathUtils.clamp(sim.pitch + 1.8 * dt, -0.65, 0.72);
+          if (keys.has('KeyK')) sim.pitch = THREE.MathUtils.clamp(sim.pitch - 1.8 * dt, -0.65, 0.72);
         }
-
-        // Camera turn with Q/E? No, E is Interact; let's allow J/L for keyboard look too
-        if (keys.has('KeyJ')) sim.yaw += 2.2 * dt;
-        if (keys.has('KeyL')) sim.yaw -= 2.2 * dt;
 
         const inputLen = Math.hypot(forwardInput, strafeInput);
         if (sim.playgroundRide) {
@@ -1085,7 +1128,8 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         }
 
         if (sim.vehicleRide) {
-          if (inputLen > 0.25 || jumpQueued || sim.jumpBufferTimer > 0) {
+          const walkDismount = keys.has('KeyW') || keys.has('KeyS') || jumpQueued || sim.jumpBufferTimer > 0;
+          if (walkDismount) {
             dismountVehicle(jumpQueued || sim.jumpBufferTimer > 0);
           } else {
             const tf = world.getVehicleTransform(sim.vehicleRide.id);
@@ -1093,7 +1137,8 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
               sim.x = tf.x;
               sim.y = tf.y;
               sim.z = tf.z;
-              sim.yaw = tf.yaw + Math.PI;
+              sim.yaw = updateVehicleRideYaw(sim.yaw, tf.yaw, sim.lastVehicleYaw);
+              sim.lastVehicleYaw = tf.yaw;
               sim.sitting = true;
               sim.isGrounded = true;
             } else {
@@ -1277,7 +1322,22 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
 
       // Update local rig transform
       localRig.root.position.set(sim.x, sim.y, sim.z);
-      localRig.root.rotation.y = sim.yaw + Math.PI; // Model faces -Z forward in world
+      if (sim.vehicleRide) {
+        // When seated inside a vehicle, the body remains seated facing forward in the vehicle
+        const tf = world.getVehicleTransform(sim.vehicleRide.id);
+        localRig.root.rotation.y = tf ? tf.yaw : (sim.yaw + Math.PI);
+      } else {
+        localRig.root.rotation.y = sim.yaw + Math.PI; // Model faces -Z forward in world
+      }
+
+      // Seated head tracking towards camera look direction
+      let headYawOffset = 0;
+      if (sim.vehicleRide) {
+        const tf = world.getVehicleTransform(sim.vehicleRide.id);
+        if (tf) {
+          headYawOffset = computeVehicleHeadYawOffset(sim.yaw, tf.yaw);
+        }
+      }
 
       localRig.animate({
         dt,
@@ -1287,11 +1347,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         isSitting: sim.sitting,
         isSneaking,
         itemActionTimer: sim.itemActionTimer,
+        headYawOffset,
         headPitch: -sim.pitch * 0.65,
         squashY: sim.squashY,
       });
 
-      // Camera POV Transitions (1st POV Minecraft-style / 2nd POV front selfie / 3rd POV follow)
+      // Camera POV Transitions (1st POV cockpit / 2nd POV front selfie / 3rd POV follow orbit)
       const sinY = Math.sin(sim.yaw);
       const cosY = Math.cos(sim.yaw);
 
@@ -1310,21 +1371,27 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           eyeY + Math.sin(sim.pitch) * 10,
           sim.z - cosY * 10 * Math.cos(sim.pitch),
         );
-        camera.position.lerp(_camGoal, 1 - Math.exp(-26 * dt));
-        _currentLook.lerp(_lookGoal, 1 - Math.exp(-26 * dt));
+        const posLerpRate = sim.vehicleRide ? 38 : 26;
+        camera.position.lerp(_camGoal, 1 - Math.exp(-posLerpRate * dt));
+        _currentLook.lerp(_lookGoal, 1 - Math.exp(-posLerpRate * dt));
         camera.lookAt(_currentLook);
       } else if (pov === '2nd') {
         localRig.root.visible = true;
         fpsArm.group.visible = false;
 
         const dist = zone === 'plaza' ? (sim.vehicleRide ? 3.5 : 3.2) : 2.3;
-        _camGoal.set(sim.x - sinY * dist, sim.y + 1.55 - sim.pitch * 1.1 + sim.sneakCameraOffset * 0.65, sim.z - cosY * dist);
-        _lookGoal.set(sim.x, sim.y + 1.48 + sim.sneakCameraOffset * 0.85, sim.z);
-        camera.position.lerp(_camGoal, 1 - Math.exp(-12 * dt));
-        _currentLook.lerp(_lookGoal, 1 - Math.exp(-14 * dt));
+        _camGoal.set(
+          sim.x - sinY * dist,
+          sim.y + 1.55 - sim.pitch * 1.4 + sim.sneakCameraOffset * 0.65,
+          sim.z - cosY * dist,
+        );
+        _lookGoal.set(sim.x, sim.y + 1.48 + sim.pitch * 0.7 + sim.sneakCameraOffset * 0.85, sim.z);
+        const posLerpRate = sim.vehicleRide ? 26 : 12;
+        camera.position.lerp(_camGoal, 1 - Math.exp(-posLerpRate * dt));
+        _currentLook.lerp(_lookGoal, 1 - Math.exp(-posLerpRate * dt));
         camera.lookAt(_currentLook);
       } else {
-        // 3rd POV Follow Camera
+        // 3rd POV Follow / Orbit Camera
         localRig.root.visible = true;
         fpsArm.group.visible = false;
 
@@ -1335,12 +1402,17 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         const maxRoom = zone === 'plaza' ? 95 : 6.2;
         _camGoal.set(
           THREE.MathUtils.clamp(desiredX, -maxRoom, maxRoom),
-          sim.y + 2.35 - sim.pitch * 1.6 + sim.sneakCameraOffset * 0.5,
+          sim.y + 2.35 - sim.pitch * 2.2 + sim.sneakCameraOffset * 0.5,
           THREE.MathUtils.clamp(desiredZ, -maxRoom, maxRoom),
         );
-        _lookGoal.set(sim.x - sinY * 1.5, sim.y + 1.45 + sim.pitch * 1.2 + sim.sneakCameraOffset * 0.75, sim.z - cosY * 1.5);
-        camera.position.lerp(_camGoal, 1 - Math.exp(-12 * dt));
-        _currentLook.lerp(_lookGoal, 1 - Math.exp(-14 * dt));
+        _lookGoal.set(
+          sim.x - sinY * 1.5,
+          sim.y + 1.45 + sim.pitch * 1.5 + sim.sneakCameraOffset * 0.75,
+          sim.z - cosY * 1.5,
+        );
+        const posLerpRate = sim.vehicleRide ? 24 : 12;
+        camera.position.lerp(_camGoal, 1 - Math.exp(-posLerpRate * dt));
+        _currentLook.lerp(_lookGoal, 1 - Math.exp(-posLerpRate * dt));
         camera.lookAt(_currentLook);
       }
 

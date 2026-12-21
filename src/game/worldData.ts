@@ -4210,4 +4210,41 @@ export function computeVehicleSeatWorldPosition(
   };
 }
 
+export function computeAngleDelta(targetAngle: number, sourceAngle: number): number {
+  let diff = targetAngle - sourceAngle;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return diff;
+}
+
+export const VEHICLE_PITCH_MIN = -0.75; // Look down into cabin/seats/dashboard
+export const VEHICLE_PITCH_MAX = 0.82;  // Look up toward roof/sky/tall buildings
+
+export function clampVehicleLookPitch(pitch: number): number {
+  return Math.max(VEHICLE_PITCH_MIN, Math.min(VEHICLE_PITCH_MAX, pitch));
+}
+
+export function updateVehicleRideYaw(
+  currentYaw: number,
+  currentVehicleYaw: number,
+  lastVehicleYaw: number | null,
+  manualDeltaYaw = 0,
+): number {
+  let yaw = currentYaw + manualDeltaYaw;
+  if (lastVehicleYaw !== null) {
+    const turnDelta = computeAngleDelta(currentVehicleYaw, lastVehicleYaw);
+    yaw += turnDelta;
+  }
+  return yaw;
+}
+
+export function computeVehicleHeadYawOffset(cameraYaw: number, vehicleYaw: number): number {
+  // Vehicle forward direction in world space is vehicleYaw.
+  // In our coordinate system, looking straight ahead in a vehicle corresponds to cameraYaw = vehicleYaw + Math.PI.
+  const rel = computeAngleDelta(cameraYaw - Math.PI, vehicleYaw);
+  // Clamp head rotation to realistic human neck range (-0.75 rad to 0.75 rad = ~43 deg)
+  return Math.max(-0.75, Math.min(0.75, -rel));
+}
+
+
 
