@@ -45,7 +45,7 @@ export interface PlazaBillboardDef {
   interactRadius: number;
 }
 
-export const CURRENT_GAME_VERSION = 'v2.8.0';
+export const CURRENT_GAME_VERSION = 'v2.8.1';
 
 export const DAILY_ADS: DailyAdDef[] = [
   {
@@ -207,6 +207,16 @@ export const DAILY_ADS: DailyAdDef[] = [
 ];
 
 export const LATEST_NEWS_CHANGELOG: ChangelogNewsItem[] = [
+  {
+    id: 'news-v281-mii-shader-sync',
+    version: 'v2.8.1',
+    date: 'Dec 21, 2026',
+    category: 'UPDATE',
+    headline: 'Mii Head Shaders Synced to MyLife’s World Toon Shader!',
+    summary:
+      'Every Mii head — your avatar, remote friends, plaza NPCs, Photo Booth portraits, and fallback heads — now shares MyLife’s unified 4-band Toon shading, emissive mapping, and day/night lighting.',
+    isBreaking: true,
+  },
   {
     id: 'news-v280-photo-booth',
     version: 'v2.8.0',

@@ -978,7 +978,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           rig.setNametag(rp.miiName || rp.displayName, rp.country);
           void rig.setHeadFromOptions({
             storeData: rp.miiStoreData,
-            shaderType: 'switch',
+            shaderType: 'mylife',
             texResolution: 256,
           });
           scene.add(rig.root);
@@ -989,7 +989,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           entry.rig.setNametag(rp.miiName || rp.displayName, rp.country);
           void entry.rig.setHeadFromOptions({
             storeData: rp.miiStoreData,
-            shaderType: 'switch',
+            shaderType: 'mylife',
             texResolution: 256,
           });
         }

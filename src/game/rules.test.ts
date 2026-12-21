@@ -1180,3 +1180,30 @@ test('Photo Booth supports 8 animated poses, backdrop swatches, and safe PNG fil
   const name = buildPhotoFileName('Mahir 7532!', 'peace', 19);
   assert.match(name, /^mahigo-photo-mahir-7532-peace-exp19-.*\.png$/);
 });
+
+test('Mii Head shader syncs cleanly to MyLife 4-band Toon World Shader', async () => {
+  const THREE = await import('three');
+  const { applyMyLifeWorldShader } = await import('../three/miiHeadLoader');
+  const { getToonGradientMap } = await import('../three/toonMaterials');
+
+  const group = new THREE.Group();
+  const stdMat = new THREE.MeshStandardMaterial({
+    color: 0xf7cbb2,
+    emissive: 0x111111,
+    emissiveIntensity: 0.2,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.9,
+  });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), stdMat);
+  group.add(mesh);
+
+  applyMyLifeWorldShader(group);
+  assert.ok(mesh.material instanceof THREE.MeshToonMaterial, 'Material must convert to MeshToonMaterial');
+  assert.equal(mesh.material.gradientMap, getToonGradientMap(), 'Must share exact MyLife gradientMap');
+  assert.equal(mesh.material.userData.mylifeWorldShader, true);
+  assert.equal(mesh.material.vertexColors, true);
+  assert.equal(mesh.material.emissiveIntensity, 0.2);
+  assert.equal(mesh.material.opacity, 0.9);
+  assert.equal(mesh.material.toneMapped, true);
+});

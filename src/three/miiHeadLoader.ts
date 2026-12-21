@@ -8,7 +8,7 @@ import {
 } from '../game/expressions';
 import { base64ToUint8, buildMiiGlbUrl, MII_PRESETS, pickRandomNetworkMii } from '../game/miiUtils';
 import type { MiiShaderType } from '../game/types';
-import { getToonGradientMap } from './toonMaterials';
+import { createToonMaterial, getToonGradientMap } from './toonMaterials';
 
 export interface MiiHeadLoadOptions {
   storeData: string;
@@ -400,8 +400,10 @@ function compositeFacelineTexture(sourceTex: THREE.Texture, fallbackSkinHex: str
 export function createProceduralFallbackHead(): LoadedMiiHeadInstance {
   const group = new THREE.Group();
 
-  const skinMat = new THREE.MeshToonMaterial({ color: 0xf7cbb2 });
-  const hairMat = new THREE.MeshToonMaterial({ color: 0x2a1f1d });
+  const skinMat = createToonMaterial(0xf7cbb2);
+  const hairMat = createToonMaterial(0x2a1f1d);
+  skinMat.userData = { mylifeWorldShader: true };
+  hairMat.userData = { mylifeWorldShader: true };
 
   const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.24, 24, 20), skinMat);
   cranium.scale.set(1.02, 1.08, 0.96);
@@ -815,7 +817,7 @@ function prepareVariantScene(sceneGroup: THREE.Group): THREE.Group {
   return sceneGroup;
 }
 
-function applyMyLifeWorldShader(sceneGroup: THREE.Group) {
+export function applyMyLifeWorldShader(sceneGroup: THREE.Group) {
   const grad = getToonGradientMap();
   sceneGroup.traverse((child) => {
     const mesh = child as THREE.Mesh;
@@ -823,6 +825,8 @@ function applyMyLifeWorldShader(sceneGroup: THREE.Group) {
     const convert = (mat: THREE.Material): THREE.Material => {
       if (mat instanceof THREE.MeshToonMaterial) {
         mat.gradientMap = grad;
+        mat.toneMapped = true;
+        mat.userData = { ...(mat.userData ?? {}), mylifeWorldShader: true };
         mat.needsUpdate = true;
         return mat;
       }
@@ -838,6 +842,10 @@ function applyMyLifeWorldShader(sceneGroup: THREE.Group) {
         name: std.name,
         color: std.color ? std.color.clone() : new THREE.Color(0xffffff),
         map: std.map ?? null,
+        emissive: std.emissive ? std.emissive.clone() : new THREE.Color(0x000000),
+        emissiveMap: std.emissiveMap ?? null,
+        emissiveIntensity: std.emissiveIntensity ?? 0,
+        vertexColors: Boolean(std.vertexColors),
         gradientMap: grad,
         transparent: std.transparent,
         opacity: std.opacity,
@@ -847,6 +855,7 @@ function applyMyLifeWorldShader(sceneGroup: THREE.Group) {
         polygonOffset: std.polygonOffset,
         polygonOffsetFactor: std.polygonOffsetFactor,
         polygonOffsetUnits: std.polygonOffsetUnits,
+        toneMapped: true,
       });
       toon.userData = { ...(std.userData ?? {}), mylifeWorldShader: true };
       return toon;
@@ -866,10 +875,14 @@ function applyMyLifeWorldShader(sceneGroup: THREE.Group) {
  * 3) Stylized procedural fallback if offline
  */
 export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHeadInstance> {
+  const useMyLifeWorldShader = !opts.shaderType || opts.shaderType === 'mylife';
   // 1. Prefer native FFL.js CharModel if local resource is initialized
   if (localFflRuntime.isReady()) {
     const localModel = localFflRuntime.createCharModel(opts.storeData);
     if (localModel) {
+      if (useMyLifeWorldShader) {
+        applyMyLifeWorldShader(localModel.group);
+      }
       return localModel;
     }
   }
@@ -881,7 +894,6 @@ export async function loadMiiHead(opts: MiiHeadLoadOptions): Promise<LoadedMiiHe
   let currentExp = 0;
   let disposed = false;
 
-  const useMyLifeWorldShader = !opts.shaderType || opts.shaderType === 'mylife';
   const prepareVariant = (sceneGroup: THREE.Group): THREE.Group => {
     const prepped = prepareVariantScene(sceneGroup);
     if (useMyLifeWorldShader) {
