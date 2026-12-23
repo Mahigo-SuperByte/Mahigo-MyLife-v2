@@ -2,7 +2,6 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { resolveAutoExpression, type PlayerActionType } from '../game/expressions';
-import { detectMobileTouchDevice } from '../game/device';
 import type {
   BuildingDefinition,
   CameraPOV,
@@ -23,15 +22,18 @@ import {
   PLAYGROUND_ACTIVITIES,
   PLAYGROUND_CENTER,
   SWING_SEAT_CAMERA_YAW,
+  clampCameraLookDelta,
   clampVehicleLookPitch,
   computeAngleDelta,
   computeSwingHeadYawOffset,
   computeVehicleHeadYawOffset,
   findNearestInteractable,
   getSpawnForZone,
+  getSyncedTrackForPhase,
   isBuildingClosedForSleep,
   isShiftSneakingWhenIdle,
   resolveMovement,
+  shouldSnapCameraImmediately,
   updateVehicleRideYaw,
   type InteractTarget,
   type LiveVehicleRef,
@@ -52,6 +54,9 @@ export interface MobileInputState {
   moveX: number; // -1..1
   moveY: number; // -1..1
   sprint: boolean;
+  lookTurnX: number; // -1..1 continuous yaw turn buttons
+  deltaYaw: number; // accumulated radians from touch look pad
+  deltaPitch: number; // accumulated radians from touch look pad
 }
 
 export interface LiveMapSnapshot {
@@ -385,6 +390,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       lastMapSync: 0,
       lastNetSync: 0,
       draggingLook: false,
+      lookPointerId: null as number | null,
       lastPointerX: 0,
       lastPointerY: 0,
     };
@@ -478,6 +484,11 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       _currentLook.set(sim.x - sinY * 1.5, sim.y + 1.45, sim.z - cosY * 1.5);
       camera.lookAt(_currentLook);
       propsRef.current.onZoneChange('plaza');
+      if (propsRef.current.screenState === 'playing') {
+        switchAudio.setTrack(getSyncedTrackForPhase(propsRef.current.dayCycle.phase, 'plaza'), {
+          immediate: true,
+        });
+      }
       switchAudio.playInteractChime();
     };
 
@@ -521,6 +532,11 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       sim.lastInteractKey = immediateTarget ? `${immediateTarget.type}:${immediateTarget.label}` : '';
       propsRef.current.onInteractTargetChange(immediateTarget);
       switchAudio.playDoorTransition();
+      if (propsRef.current.screenState === 'playing') {
+        switchAudio.setTrack(getSyncedTrackForPhase(propsRef.current.dayCycle.phase, nextZone), {
+          immediate: true,
+        });
+      }
       propsRef.current.onZoneChange(nextZone);
     };
 
@@ -863,13 +879,36 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       }
     };
 
+    const releaseLookDrag = (pointerId?: number) => {
+      if (pointerId !== undefined && sim.lookPointerId !== null && sim.lookPointerId !== pointerId) {
+        return;
+      }
+      if (sim.lookPointerId !== null) {
+        try {
+          renderer.domElement.releasePointerCapture?.(sim.lookPointerId);
+        } catch {
+          // ignore if capture already released
+        }
+      }
+      sim.draggingLook = false;
+      sim.lookPointerId = null;
+    };
+
     const onPointerDown = (e: PointerEvent) => {
       if (propsRef.current.screenState !== 'playing') return;
       switchAudio.unlock();
-      if (e.button === 0 || e.button === 2) {
-        sim.draggingLook = true;
-        sim.lastPointerX = e.clientX;
-        sim.lastPointerY = e.clientY;
+      if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
+      if (sim.draggingLook && sim.lookPointerId !== null && sim.lookPointerId !== e.pointerId) {
+        return;
+      }
+      sim.draggingLook = true;
+      sim.lookPointerId = e.pointerId;
+      sim.lastPointerX = e.clientX;
+      sim.lastPointerY = e.clientY;
+      try {
+        renderer.domElement.setPointerCapture?.(e.pointerId);
+      } catch {
+        // ignore if pointer capture is unsupported in emulated browser
       }
     };
 
@@ -877,40 +916,45 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       if (propsRef.current.screenState !== 'playing') return;
       const freeVerticalLook = Boolean(sim.vehicleRide || sim.playgroundRide?.activity === 'swing');
       if (document.pointerLockElement === renderer.domElement) {
-        sim.yaw -= e.movementX * 0.0026;
-        const nextPitch = sim.pitch - e.movementY * 0.0022;
+        const clamped = clampCameraLookDelta(e.movementX, e.movementY, 48);
+        sim.yaw -= clamped.dx * 0.0026;
+        const nextPitch = sim.pitch - clamped.dy * 0.0022;
         sim.pitch = freeVerticalLook
           ? clampVehicleLookPitch(nextPitch)
           : THREE.MathUtils.clamp(nextPitch, -0.65, 0.72);
-      } else if (sim.draggingLook) {
-        const dx = e.clientX - sim.lastPointerX;
-        const dy = e.clientY - sim.lastPointerY;
+      } else if (sim.draggingLook && (sim.lookPointerId === null || e.pointerId === sim.lookPointerId)) {
+        // Guard against missed pointerup events in VNC / Browserling / Browser.lol
+        if (e.pointerType === 'mouse' && e.buttons === 0) {
+          releaseLookDrag(e.pointerId);
+          return;
+        }
+        const rawDx = e.clientX - sim.lastPointerX;
+        const rawDy = e.clientY - sim.lastPointerY;
         sim.lastPointerX = e.clientX;
         sim.lastPointerY = e.clientY;
-        sim.yaw -= dx * 0.0055;
-        const nextPitch = sim.pitch - dy * 0.0045;
+        const clamped = clampCameraLookDelta(rawDx, rawDy, 72);
+        sim.yaw -= clamped.dx * 0.0055;
+        const nextPitch = sim.pitch - clamped.dy * 0.0045;
         sim.pitch = freeVerticalLook
           ? clampVehicleLookPitch(nextPitch)
           : THREE.MathUtils.clamp(nextPitch, -0.65, 0.72);
       }
     };
 
-    const onPointerUp = () => {
-      sim.draggingLook = false;
+    const onPointerUp = (e: PointerEvent) => {
+      releaseLookDrag(e.pointerId);
     };
 
-    const onDoubleClick = () => {
-      if (
-        !detectMobileTouchDevice() &&
-        propsRef.current.screenState === 'playing' &&
-        document.pointerLockElement !== renderer.domElement
-      ) {
-        try {
-          renderer.domElement.requestPointerLock?.();
-        } catch {
-          // ignore
-        }
-      }
+    const onPointerCancel = () => {
+      releaseLookDrag();
+    };
+
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+    };
+
+    const onDocumentMouseLeave = () => {
+      releaseLookDrag();
     };
 
     const onPointerLockChange = () => {
@@ -919,7 +963,14 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
 
     const onBlur = () => {
       keys.clear();
-      sim.draggingLook = false;
+      releaseLookDrag();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        keys.clear();
+        releaseLookDrag();
+      }
     };
 
     const onFocus = () => {
@@ -943,10 +994,13 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
     window.addEventListener('focus', onFocus);
     window.addEventListener('resize', onResize);
     document.addEventListener('pointerlockchange', onPointerLockChange);
+    document.addEventListener('mouseleave', onDocumentMouseLeave);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('contextmenu', onContextMenu);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
-    renderer.domElement.addEventListener('dblclick', onDoubleClick);
+    window.addEventListener('pointercancel', onPointerCancel);
 
     const resizeObserver = new ResizeObserver(onResize);
     resizeObserver.observe(container);
@@ -970,7 +1024,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           frameId = window.setTimeout(poll, 5);
         } else {
           if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 80);
+          frameId = window.setTimeout(cb, 24);
         }
       };
       frameId = window.setTimeout(poll, 5);
@@ -1105,6 +1159,20 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
         let strafeInput = 0;
         const onSwing = sim.playgroundRide?.activity === 'swing';
 
+        const freeVerticalLook = Boolean(sim.vehicleRide || onSwing);
+        if (Math.abs(mob.deltaYaw) > 0 || Math.abs(mob.deltaPitch) > 0) {
+          sim.yaw += mob.deltaYaw;
+          const nextPitch = sim.pitch + mob.deltaPitch;
+          sim.pitch = freeVerticalLook
+            ? clampVehicleLookPitch(nextPitch)
+            : THREE.MathUtils.clamp(nextPitch, -0.65, 0.72);
+          mob.deltaYaw = 0;
+          mob.deltaPitch = 0;
+        }
+        if (Math.abs(mob.lookTurnX) > 0.01) {
+          sim.yaw += mob.lookTurnX * 2.2 * dt;
+        }
+
         if (sim.vehicleRide || onSwing) {
           // Horizontal look view (Yaw): ArrowLeft / ArrowRight, KeyJ / KeyL, (KeyA / KeyD on swing), or mobile joystick X
           if (keys.has('KeyJ') || keys.has('ArrowLeft') || (onSwing && keys.has('KeyA'))) {
@@ -1138,7 +1206,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
             forwardInput -= mob.moveY;
           }
 
-          // Camera turn with Q/E? No, E is Interact; let's allow J/L for keyboard look too
+          // Camera turn with J/L and pitch with I/K
           if (keys.has('KeyJ')) sim.yaw += 2.2 * dt;
           if (keys.has('KeyL')) sim.yaw -= 2.2 * dt;
           if (keys.has('KeyI')) sim.pitch = THREE.MathUtils.clamp(sim.pitch + 1.8 * dt, -0.65, 0.72);
@@ -1450,9 +1518,20 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           eyeY + Math.sin(sim.pitch) * 10,
           sim.z - cosY * 10 * Math.cos(sim.pitch),
         );
-        const posLerpRate = sim.vehicleRide ? 38 : 26;
-        camera.position.lerp(_camGoal, 1 - Math.exp(-posLerpRate * dt));
-        _currentLook.lerp(_lookGoal, 1 - Math.exp(-posLerpRate * dt));
+        const snapNow = shouldSnapCameraImmediately({
+          rawDt,
+          isSoftwareGl,
+          isFirstPersonOnFoot: !sim.vehicleRide,
+          distanceToGoal: camera.position.distanceTo(_camGoal),
+        });
+        if (snapNow) {
+          camera.position.copy(_camGoal);
+          _currentLook.copy(_lookGoal);
+        } else {
+          const posLerpRate = sim.vehicleRide ? 38 : 26;
+          camera.position.lerp(_camGoal, 1 - Math.exp(-posLerpRate * dt));
+          _currentLook.lerp(_lookGoal, 1 - Math.exp(-posLerpRate * dt));
+        }
         camera.lookAt(_currentLook);
       } else if (pov === '2nd') {
         localRig.root.visible = true;
@@ -1465,9 +1544,20 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           sim.z - cosY * dist,
         );
         _lookGoal.set(sim.x, sim.y + 1.48 + sim.pitch * 0.7 + sim.sneakCameraOffset * 0.85, sim.z);
-        const posLerpRate = sim.vehicleRide ? 26 : 12;
-        camera.position.lerp(_camGoal, 1 - Math.exp(-posLerpRate * dt));
-        _currentLook.lerp(_lookGoal, 1 - Math.exp(-posLerpRate * dt));
+        const snapNow = shouldSnapCameraImmediately({
+          rawDt,
+          isSoftwareGl,
+          isFirstPersonOnFoot: false,
+          distanceToGoal: camera.position.distanceTo(_camGoal),
+        });
+        if (snapNow) {
+          camera.position.copy(_camGoal);
+          _currentLook.copy(_lookGoal);
+        } else {
+          const posLerpRate = sim.vehicleRide ? 26 : 12;
+          camera.position.lerp(_camGoal, 1 - Math.exp(-posLerpRate * dt));
+          _currentLook.lerp(_lookGoal, 1 - Math.exp(-posLerpRate * dt));
+        }
         camera.lookAt(_currentLook);
       } else {
         // 3rd POV Follow / Orbit Camera
@@ -1489,9 +1579,20 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
           sim.y + 1.45 + sim.pitch * 1.5 + sim.sneakCameraOffset * 0.75,
           sim.z - cosY * 1.5,
         );
-        const posLerpRate = sim.vehicleRide ? 24 : 12;
-        camera.position.lerp(_camGoal, 1 - Math.exp(-posLerpRate * dt));
-        _currentLook.lerp(_lookGoal, 1 - Math.exp(-posLerpRate * dt));
+        const snapNow = shouldSnapCameraImmediately({
+          rawDt,
+          isSoftwareGl,
+          isFirstPersonOnFoot: false,
+          distanceToGoal: camera.position.distanceTo(_camGoal),
+        });
+        if (snapNow) {
+          camera.position.copy(_camGoal);
+          _currentLook.copy(_lookGoal);
+        } else {
+          const posLerpRate = sim.vehicleRide ? 24 : 12;
+          camera.position.lerp(_camGoal, 1 - Math.exp(-posLerpRate * dt));
+          _currentLook.lerp(_lookGoal, 1 - Math.exp(-posLerpRate * dt));
+        }
         camera.lookAt(_currentLook);
       }
 
@@ -1628,10 +1729,13 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = (props) => {
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
+      document.removeEventListener('mouseleave', onDocumentMouseLeave);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
-      renderer.domElement.removeEventListener('dblclick', onDoubleClick);
+      window.removeEventListener('pointercancel', onPointerCancel);
 
       for (const entry of remoteRigs.values()) {
         entry.rig.dispose();

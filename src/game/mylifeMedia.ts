@@ -45,7 +45,7 @@ export interface PlazaBillboardDef {
   interactRadius: number;
 }
 
-export const CURRENT_GAME_VERSION = 'v2.8.3';
+export const CURRENT_GAME_VERSION = 'v2.8.4';
 
 export const DAILY_ADS: DailyAdDef[] = [
   {
@@ -207,6 +207,16 @@ export const DAILY_ADS: DailyAdDef[] = [
 ];
 
 export const LATEST_NEWS_CHANGELOG: ChangelogNewsItem[] = [
+  {
+    id: 'news-v284-camera-ost-fix',
+    version: 'v2.8.4',
+    date: 'Dec 23, 2026',
+    category: 'FIX',
+    headline: 'Fixed Mobile & Emulated Browser Camera + Building Exit OST Switch!',
+    summary:
+      'Camera look now clamps lag spikes, isolates multi-touch pointers, prevents accidental Browser.lol/Browserling pointer-lock freezes, adds a dedicated mobile Look pad with Turn buttons, and snaps cleanly at low FPS. Exiting any building now immediately stops the interior track and switches back to the Plaza OST.',
+    isBreaking: true,
+  },
   {
     id: 'news-v283-about-dialog',
     version: 'v2.8.3',

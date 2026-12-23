@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { Camera, Hand, ArrowUp, Zap } from 'lucide-react';
+import { Camera, Hand, ArrowUp, Zap, ChevronLeft, ChevronRight, Move } from 'lucide-react';
 import type { MobileInputState } from './WorldCanvas';
+import { clampCameraLookDelta } from '../game/worldData';
 
 interface MobileControlsProps {
   visible: boolean;
@@ -13,8 +14,9 @@ interface MobileControlsProps {
 }
 
 /**
- * Smooth, zero-drift circular virtual joystick + touch action buttons.
- * Locks onto the initiating pointerId and resets cleanly on release/cancel.
+ * Smooth, zero-drift circular virtual joystick + dedicated touch Camera Look pad
+ * & Turn buttons. Each control locks onto its own pointerId so multi-touch moving
+ * and looking simultaneously never fight or jump.
  */
 export const MobileControls: React.FC<MobileControlsProps> = ({
   visible,
@@ -27,6 +29,8 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 }) => {
   const padRef = useRef<HTMLDivElement | null>(null);
   const activePointerId = useRef<number | null>(null);
+  const lookPointerId = useRef<number | null>(null);
+  const lastLookPos = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const [knobOffset, setKnobOffset] = useState({ x: 0, y: 0 });
   const [sprintActive, setSprintActive] = useState(false);
 
@@ -72,8 +76,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     mobileInputRef.current.moveY = 0;
   };
 
+  const resetLook = () => {
+    lookPointerId.current = null;
+  };
+
   return (
-    <div className="fixed inset-x-0 bottom-5 z-30 flex items-end justify-between px-5 pointer-events-none select-none">
+    <div className="fixed inset-x-0 bottom-5 z-30 flex items-end justify-between px-4 sm:px-5 pointer-events-none select-none">
       {/* Left Circular Virtual Joystick */}
       <div
         ref={padRef}
@@ -81,8 +89,9 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         aria-label="Movement Joystick"
         onPointerDown={(e) => {
           e.preventDefault();
+          e.stopPropagation();
           activePointerId.current = e.pointerId;
-          e.currentTarget.setPointerCapture(e.pointerId);
+          e.currentTarget.setPointerCapture?.(e.pointerId);
           updateStick(e.clientX, e.clientY);
         }}
         onPointerMove={(e) => {
@@ -97,7 +106,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         }}
         className="pointer-events-auto relative w-28 h-28 rounded-full bg-slate-950/65 border-2 border-white/35 touch-none flex items-center justify-center shadow-2xl"
       >
-        {/* Subtle cardinal markers for the circular joystick */}
         <span className="absolute top-2 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-white/45 pointer-events-none" />
         <span className="absolute bottom-2 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-white/45 pointer-events-none" />
         <span className="absolute left-2 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-white/45 pointer-events-none" />
@@ -111,8 +119,87 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         />
       </div>
 
-      {/* Right Touch Action Buttons */}
+      {/* Right Camera Look Pad + Turn Buttons + Touch Action Buttons */}
       <div className="pointer-events-auto flex flex-col items-end gap-2">
+        {/* Compact Swipe-to-Look Pad + Left/Right Turn buttons for laggy/mobile screens */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            aria-label="Turn Camera Left"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              mobileInputRef.current.lookTurnX = 1;
+            }}
+            onPointerUp={() => {
+              mobileInputRef.current.lookTurnX = 0;
+            }}
+            onPointerCancel={() => {
+              mobileInputRef.current.lookTurnX = 0;
+            }}
+            onPointerLeave={() => {
+              mobileInputRef.current.lookTurnX = 0;
+            }}
+            className="w-10 h-10 rounded-full bg-slate-950/75 border border-white/35 text-white flex items-center justify-center shadow-lg active:bg-sky-500 active:text-slate-950 touch-none"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+
+          <div
+            role="application"
+            aria-label="Camera Look Pad"
+            data-testid="mobile-look-pad"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              lookPointerId.current = e.pointerId;
+              lastLookPos.current = { x: e.clientX, y: e.clientY };
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              if (lookPointerId.current !== e.pointerId) return;
+              const rawDx = e.clientX - lastLookPos.current.x;
+              const rawDy = e.clientY - lastLookPos.current.y;
+              lastLookPos.current = { x: e.clientX, y: e.clientY };
+              const clamped = clampCameraLookDelta(rawDx, rawDy, 64);
+              mobileInputRef.current.deltaYaw -= clamped.dx * 0.007;
+              mobileInputRef.current.deltaPitch -= clamped.dy * 0.0055;
+            }}
+            onPointerUp={(e) => {
+              if (lookPointerId.current === e.pointerId) resetLook();
+            }}
+            onPointerCancel={(e) => {
+              if (lookPointerId.current === e.pointerId) resetLook();
+            }}
+            className="h-10 px-3.5 rounded-full bg-slate-950/70 border border-sky-300/45 text-sky-100 text-[11px] font-semibold flex items-center gap-1.5 shadow-lg touch-none"
+          >
+            <Move className="w-3.5 h-3.5 text-sky-300" />
+            <span>Look</span>
+          </div>
+
+          <button
+            type="button"
+            aria-label="Turn Camera Right"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              mobileInputRef.current.lookTurnX = -1;
+            }}
+            onPointerUp={() => {
+              mobileInputRef.current.lookTurnX = 0;
+            }}
+            onPointerCancel={() => {
+              mobileInputRef.current.lookTurnX = 0;
+            }}
+            onPointerLeave={() => {
+              mobileInputRef.current.lookTurnX = 0;
+            }}
+            className="w-10 h-10 rounded-full bg-slate-950/75 border border-white/35 text-white flex items-center justify-center shadow-lg active:bg-sky-500 active:text-slate-950 touch-none"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        </div>
+
         {canInteract && interactLabel && (
           <div className="px-3 py-1 rounded-full bg-emerald-600/95 border border-white/40 text-white text-[11px] font-semibold shadow-lg max-w-[200px] truncate">
             {interactLabel}

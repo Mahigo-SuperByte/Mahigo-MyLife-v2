@@ -4974,5 +4974,34 @@ export function computeSwingHeadYawOffset(
   return computeAngleDelta(cameraYaw, seatCameraYaw);
 }
 
+/**
+ * Clamps raw mouse / pointer-lock / touch look deltas so lag spikes in
+ * emulated browsers (e.g. Browser.lol, Browserling, VNC) never spin the camera.
+ */
+export function clampCameraLookDelta(
+  dx: number,
+  dy: number,
+  maxAbsDelta = 64,
+): { dx: number; dy: number } {
+  const safeDx = Number.isFinite(dx) ? Math.max(-maxAbsDelta, Math.min(maxAbsDelta, dx)) : 0;
+  const safeDy = Number.isFinite(dy) ? Math.max(-maxAbsDelta, Math.min(maxAbsDelta, dy)) : 0;
+  return { dx: safeDx, dy: safeDy };
+}
 
-
+/**
+ * Determines when the camera should snap directly to its goal instead of
+ * rubber-band lerping (e.g. laggy software GL frames, 1st-person on foot, or teleports).
+ */
+export function shouldSnapCameraImmediately(params: {
+  rawDt: number;
+  isSoftwareGl: boolean;
+  isFirstPersonOnFoot: boolean;
+  distanceToGoal: number;
+}): boolean {
+  return (
+    params.isFirstPersonOnFoot ||
+    params.isSoftwareGl ||
+    params.rawDt > 0.085 ||
+    params.distanceToGoal > 5.0
+  );
+}

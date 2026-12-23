@@ -441,7 +441,14 @@ function MahigoWorldApp() {
 
   const worldHandleRef = useRef<WorldCanvasHandle | null>(null);
   const liveMapRef = useRef<LiveMapSnapshot | null>(null);
-  const mobileInputRef = useRef<MobileInputState>({ moveX: 0, moveY: 0, sprint: false });
+  const mobileInputRef = useRef<MobileInputState>({
+    moveX: 0,
+    moveY: 0,
+    sprint: false,
+    lookTurnX: 0,
+    deltaYaw: 0,
+    deltaPitch: 0,
+  });
   const mpClientRef = useRef<MultiplayerClient | null>(null);
 
   const isInsideHome = isHomeLikeZone(zone);
@@ -533,22 +540,31 @@ function MahigoWorldApp() {
   }, [isInsideHome]);
 
   // Music Sync: Dedicated Title Screen OST on 'title', Night/Midnight -> Night Market Lanterns, Day/Dawn/Sunrise/Sunset -> Mahigo Plaza Breeze, Home -> Cozy Home Lounge
+  const prevMusicContextRef = useRef<{ zone: WorldZone; screen: GameScreenState }>({
+    zone,
+    screen: screenState,
+  });
   useEffect(() => {
-    if (!musicSynced) return;
+    const contextChanged =
+      prevMusicContextRef.current.zone !== zone ||
+      prevMusicContextRef.current.screen !== screenState;
+    prevMusicContextRef.current = { zone, screen: screenState };
+
+    // Always re-enable sync & switch OST immediately when changing zone (entering/exiting any building) or screen
+    if (contextChanged && !musicSynced) {
+      setMusicSynced(true);
+    }
+    if (!contextChanged && !musicSynced) return;
+
     if (screenState === 'title') {
       setOstTrack('title');
-      switchAudio.setTrack('title');
+      switchAudio.setTrack('title', { immediate: contextChanged });
       return;
     }
     const synced = getSyncedTrackForPhase(dayCycle.phase, zone);
     setOstTrack(synced);
-    switchAudio.setTrack(synced);
+    switchAudio.setTrack(synced, { immediate: contextChanged });
   }, [screenState, dayCycle.phase, zone, musicSynced]);
-
-  // Re-enable Music Sync whenever the player changes zone or leaves/returns to Title Screen
-  useEffect(() => {
-    setMusicSynced(true);
-  }, [zone, screenState]);
 
   // Announce Good Night / Good Morning via toast & lazypy.ro TTS when NPCs walk to/from the Capsule Hotel
   const prevSleepPhaseRef = useRef<boolean | null>(null);

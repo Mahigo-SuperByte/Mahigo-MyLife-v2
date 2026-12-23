@@ -10,6 +10,7 @@ class SwitchAudioEngine {
   private masterGain: GainNode | null = null;
   private limiter: DynamicsCompressorNode | null = null;
   private musicBus: GainNode | null = null;
+  private trackBus: GainNode | null = null;
   private sfxBus: GainNode | null = null;
   private delayNode: DelayNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -18,6 +19,8 @@ class SwitchAudioEngine {
   private musicAllowed = true;
   private musicEnabled = false;
   private currentTrack: OstTrackId = 'plaza';
+  private pendingTrack: OstTrackId | null = null;
+  private trackChangeToken = 0;
   private stepIndex = 0;
   private schedulerId: number | null = null;
   private switchFadeTimeout: number | null = null;
@@ -64,6 +67,7 @@ class SwitchAudioEngine {
 
       this.musicBus.connect(this.limiter);
       this.musicBus.connect(this.delayNode);
+      this.trackBus = this.createFreshTrackBus();
 
       this.sfxBus = this.ctx.createGain();
       this.sfxBus.gain.value = 0.38;
@@ -113,6 +117,33 @@ class SwitchAudioEngine {
 
   public isRunning(): boolean {
     return this.ctx?.state === 'running';
+  }
+
+  private createFreshTrackBus(): GainNode | null {
+    if (!this.ctx || !this.musicBus) return null;
+    const bus = this.ctx.createGain();
+    bus.gain.value = 1;
+    bus.connect(this.musicBus);
+    return bus;
+  }
+
+  private retireTrackBus(oldBus: GainNode | null, fadeSec = 0.04) {
+    if (!oldBus || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    try {
+      oldBus.gain.cancelScheduledValues(now);
+      oldBus.gain.setValueAtTime(Math.max(0, oldBus.gain.value), now);
+      oldBus.gain.linearRampToValueAtTime(0, now + fadeSec);
+    } catch {
+      // ignore closed/stale AudioParam
+    }
+    window.setTimeout(() => {
+      try {
+        oldBus.disconnect();
+      } catch {
+        // ignore already-disconnected bus
+      }
+    }, Math.round(fadeSec * 1000) + 40);
   }
 
   private rampGain(param: AudioParam, target: number, timeConstant: number) {
@@ -188,41 +219,87 @@ class SwitchAudioEngine {
     return this.musicAllowed;
   }
 
-  public setTrack(track: OstTrackId) {
-    if (this.currentTrack === track) return;
+  public setTrack(track: OstTrackId, options: { immediate?: boolean } = {}) {
+    const hasPendingSwitch = this.switchFadeTimeout !== null || this.pendingTrack !== null;
+    if (this.currentTrack === track && !hasPendingSwitch) {
+      return;
+    }
+
+    // Always cancel any pending crossfade timer (prevents returning to an old interior OST after exiting!)
     if (this.switchFadeTimeout !== null) {
       window.clearTimeout(this.switchFadeTimeout);
       this.switchFadeTimeout = null;
     }
+    const token = ++this.trackChangeToken;
 
-    if (!this.ctx || !this.musicBus || !this.musicEnabled) {
-      this.currentTrack = track;
-      this.stepIndex = 0;
-      if (this.ctx) this.nextNoteTime = this.ctx.currentTime + 0.05;
+    // If caller requested the track that is already active while a different fade was pending, restore immediately
+    if (this.currentTrack === track) {
+      this.pendingTrack = null;
+      if (this.ctx && this.musicBus && this.musicEnabled && this.musicAllowed) {
+        this.rampGain(this.musicBus.gain, 0.36, 0.05);
+        this.nextNoteTime = this.ctx.currentTime + 0.03;
+        this.scheduleLoop();
+      }
       return;
     }
 
-    // Smooth dip-switch crossfade to avoid abrupt audio pops
-    this.rampGain(this.musicBus.gain, 0.001, 0.06);
-
-    this.switchFadeTimeout = window.setTimeout(() => {
-      this.switchFadeTimeout = null;
+    if (!this.ctx || !this.musicBus || !this.musicEnabled) {
+      const oldBus = this.trackBus;
       this.currentTrack = track;
+      this.pendingTrack = null;
       this.stepIndex = 0;
       if (this.ctx && this.musicBus) {
-        this.nextNoteTime = this.ctx.currentTime + 0.05;
+        this.retireTrackBus(oldBus, 0.02);
+        this.trackBus = this.createFreshTrackBus();
+        this.nextNoteTime = this.ctx.currentTime + 0.03;
+      }
+      return;
+    }
+
+    // Immediately silence & retire the previous track's AudioNodes so zero old room chords ring outside
+    const oldBus = this.trackBus;
+    this.retireTrackBus(oldBus, options.immediate ? 0.02 : 0.045);
+    this.trackBus = this.createFreshTrackBus();
+
+    if (options.immediate) {
+      this.currentTrack = track;
+      this.pendingTrack = null;
+      this.stepIndex = 0;
+      this.nextNoteTime = this.ctx.currentTime + 0.025;
+      if (this.musicEnabled && this.musicAllowed) {
+        this.rampGain(this.musicBus.gain, 0.36, 0.04);
+        this.scheduleLoop();
+      }
+      return;
+    }
+
+    this.pendingTrack = track;
+    this.rampGain(this.musicBus.gain, 0.001, 0.04);
+
+    this.switchFadeTimeout = window.setTimeout(() => {
+      if (token !== this.trackChangeToken) return;
+      this.switchFadeTimeout = null;
+      this.currentTrack = track;
+      this.pendingTrack = null;
+      this.stepIndex = 0;
+      if (this.ctx && this.musicBus) {
+        this.nextNoteTime = this.ctx.currentTime + 0.025;
         if (this.musicEnabled && this.musicAllowed) {
-          this.rampGain(this.musicBus.gain, 0.36, 0.08);
+          this.rampGain(this.musicBus.gain, 0.36, 0.05);
           this.scheduleLoop();
         } else {
-          this.rampGain(this.musicBus.gain, 0, 0.06);
+          this.rampGain(this.musicBus.gain, 0, 0.04);
         }
       }
-    }, 110);
+    }, 65);
   }
 
   public getTrack(): OstTrackId {
     return this.currentTrack;
+  }
+
+  public getActiveOrPendingTrack(): OstTrackId {
+    return this.pendingTrack ?? this.currentTrack;
   }
 
   public startMusic() {
@@ -373,7 +450,8 @@ class SwitchAudioEngine {
   }
 
   private playKick(time: number) {
-    if (!this.ctx || !this.musicBus) return;
+    const dest = this.trackBus ?? this.musicBus;
+    if (!this.ctx || !dest) return;
     const t = Math.max(this.ctx.currentTime + 0.002, time);
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -384,14 +462,15 @@ class SwitchAudioEngine {
     gain.gain.linearRampToValueAtTime(0.42, t + 0.004);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.21);
     osc.connect(gain);
-    gain.connect(this.musicBus);
+    gain.connect(dest);
     this.cleanupNodes(osc, [gain]);
     osc.start(t);
     osc.stop(t + 0.22);
   }
 
   private playSnare(time: number) {
-    if (!this.ctx || !this.musicBus || !this.noiseBuffer) return;
+    const dest = this.trackBus ?? this.musicBus;
+    if (!this.ctx || !dest || !this.noiseBuffer) return;
     const t = Math.max(this.ctx.currentTime + 0.002, time);
     const osc = this.ctx.createOscillator();
     const oscGain = this.ctx.createGain();
@@ -402,7 +481,7 @@ class SwitchAudioEngine {
     oscGain.gain.linearRampToValueAtTime(0.19, t + 0.004);
     oscGain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
     osc.connect(oscGain);
-    oscGain.connect(this.musicBus);
+    oscGain.connect(dest);
     this.cleanupNodes(osc, [oscGain]);
     osc.start(t);
     osc.stop(t + 0.12);
@@ -419,14 +498,15 @@ class SwitchAudioEngine {
     nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
     noise.connect(filter);
     filter.connect(nGain);
-    nGain.connect(this.musicBus);
+    nGain.connect(dest);
     this.cleanupNodes(noise, [filter, nGain]);
     noise.start(t);
     noise.stop(t + 0.16);
   }
 
   private playHat(time: number, dur: number, vol: number) {
-    if (!this.ctx || !this.musicBus || !this.noiseBuffer) return;
+    const dest = this.trackBus ?? this.musicBus;
+    if (!this.ctx || !dest || !this.noiseBuffer) return;
     const t = Math.max(this.ctx.currentTime + 0.002, time);
     const noise = this.ctx.createBufferSource();
     noise.buffer = this.noiseBuffer;
@@ -439,14 +519,15 @@ class SwitchAudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
     noise.connect(hp);
     hp.connect(gain);
-    gain.connect(this.musicBus);
+    gain.connect(dest);
     this.cleanupNodes(noise, [hp, gain]);
     noise.start(t);
     noise.stop(t + dur + 0.01);
   }
 
   private playWarmBass(freq: number, time: number, dur: number) {
-    if (!this.ctx || !this.musicBus) return;
+    const dest = this.trackBus ?? this.musicBus;
+    if (!this.ctx || !dest) return;
     const t = Math.max(this.ctx.currentTime + 0.002, time);
     const osc = this.ctx.createOscillator();
     const sub = this.ctx.createOscillator();
@@ -467,7 +548,7 @@ class SwitchAudioEngine {
     osc.connect(filter);
     sub.connect(filter);
     filter.connect(gain);
-    gain.connect(this.musicBus);
+    gain.connect(dest);
     this.cleanupGroup([osc, sub], [filter, gain]);
     osc.start(t);
     sub.start(t);
@@ -476,7 +557,8 @@ class SwitchAudioEngine {
   }
 
   private playEpChordNote(freq: number, time: number, dur: number) {
-    if (!this.ctx || !this.musicBus) return;
+    const dest = this.trackBus ?? this.musicBus;
+    if (!this.ctx || !dest) return;
     const t = Math.max(this.ctx.currentTime + 0.002, time);
     const osc1 = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
@@ -499,7 +581,7 @@ class SwitchAudioEngine {
     osc1.connect(filter);
     osc2.connect(filter);
     filter.connect(gain);
-    gain.connect(this.musicBus);
+    gain.connect(dest);
     this.cleanupGroup([osc1, osc2], [filter, gain]);
     osc1.start(t);
     osc2.start(t);
@@ -513,7 +595,8 @@ class SwitchAudioEngine {
     dur: number,
     leadType: 'bell' | 'synth' | 'marimba',
   ) {
-    if (!this.ctx || !this.musicBus) return;
+    const dest = this.trackBus ?? this.musicBus;
+    if (!this.ctx || !dest) return;
     const t = Math.max(this.ctx.currentTime + 0.002, time);
     const carrier = this.ctx.createOscillator();
     const overtone = this.ctx.createOscillator();
@@ -540,7 +623,7 @@ class SwitchAudioEngine {
     overtone.connect(overGain);
     overGain.connect(filter);
     filter.connect(gain);
-    gain.connect(this.musicBus);
+    gain.connect(dest);
     this.cleanupGroup([carrier, overtone], [overGain, filter, gain]);
 
     carrier.start(t);

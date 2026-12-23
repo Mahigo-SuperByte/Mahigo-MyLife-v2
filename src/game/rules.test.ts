@@ -53,6 +53,7 @@ import {
   VENDING_ITEMS,
   advanceEwcClockMinutes,
   areVehiclesActiveInPhase,
+  clampCameraLookDelta,
   clampVehicleLookPitch,
   computeAngleDelta,
   computeSwingHeadYawOffset,
@@ -81,6 +82,7 @@ import {
   pickNightResidenceForNpc,
   resolveMovement,
   resolveWorldClockState,
+  shouldSnapCameraImmediately,
   updateVehicleRideYaw,
 } from './worldData';
 import { purchaseBuildingDeed, purchaseShopItem } from './economy';
@@ -1219,7 +1221,7 @@ test('Mii Head shader syncs cleanly to MyLife 4-band Toon World Shader', async (
   assert.equal(phongMesh.material.gradientMap, getToonGradientMap());
 });
 
-test('v2.8.3 updates CURRENT_GAME_VERSION, latest breaking news changelog, and MyLife lighting preset', async () => {
+test('v2.8.4 updates CURRENT_GAME_VERSION, latest breaking news changelog, and MyLife lighting preset', async () => {
   const { CURRENT_GAME_VERSION, LATEST_NEWS_CHANGELOG } = await import('./mylifeMedia');
   const {
     MYLIFE_RENDERER_TONE_EXPOSURE,
@@ -1229,11 +1231,11 @@ test('v2.8.3 updates CURRENT_GAME_VERSION, latest breaking news changelog, and M
   } = await import('../three/toonMaterials');
   const THREE = await import('three');
 
-  assert.equal(CURRENT_GAME_VERSION, 'v2.8.3');
-  assert.equal(LATEST_NEWS_CHANGELOG[0].version, 'v2.8.3');
+  assert.equal(CURRENT_GAME_VERSION, 'v2.8.4');
+  assert.equal(LATEST_NEWS_CHANGELOG[0].version, 'v2.8.4');
   assert.equal(LATEST_NEWS_CHANGELOG[0].isBreaking, true);
-  assert.match(LATEST_NEWS_CHANGELOG[0].headline, /About Us|About Mahigo MyLife/i);
-  assert.equal(LATEST_NEWS_CHANGELOG[1].version, 'v2.8.2');
+  assert.match(LATEST_NEWS_CHANGELOG[0].headline, /Camera|OST|Building/i);
+  assert.equal(LATEST_NEWS_CHANGELOG[1].version, 'v2.8.3');
 
   assert.equal(MYLIFE_RENDERER_TONE_MAPPING, THREE.ACESFilmicToneMapping);
   assert.equal(MYLIFE_RENDERER_TONE_EXPOSURE, 1.1);
@@ -1245,4 +1247,86 @@ test('v2.8.3 updates CURRENT_GAME_VERSION, latest breaking news changelog, and M
     assert.ok(tex instanceof THREE.CanvasTexture);
   }
 });
+
+test('clampCameraLookDelta prevents emulated-browser lag spikes and NaN spins', () => {
+  assert.deepEqual(clampCameraLookDelta(12, -8, 64), { dx: 12, dy: -8 });
+  assert.deepEqual(clampCameraLookDelta(500, -500, 64), { dx: 64, dy: -64 });
+  assert.deepEqual(clampCameraLookDelta(NaN, Infinity, 48), { dx: 0, dy: 0 });
+  assert.deepEqual(clampCameraLookDelta(-999, 120, 48), { dx: -48, dy: 48 });
+});
+
+test('shouldSnapCameraImmediately snaps on 1st-person on-foot, software GL, lag spikes, or teleports', () => {
+  assert.equal(
+    shouldSnapCameraImmediately({
+      rawDt: 0.016,
+      isSoftwareGl: false,
+      isFirstPersonOnFoot: false,
+      distanceToGoal: 0.35,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldSnapCameraImmediately({
+      rawDt: 0.016,
+      isSoftwareGl: false,
+      isFirstPersonOnFoot: true,
+      distanceToGoal: 0.35,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldSnapCameraImmediately({
+      rawDt: 0.016,
+      isSoftwareGl: true,
+      isFirstPersonOnFoot: false,
+      distanceToGoal: 0.35,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldSnapCameraImmediately({
+      rawDt: 0.14,
+      isSoftwareGl: false,
+      isFirstPersonOnFoot: false,
+      distanceToGoal: 0.35,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldSnapCameraImmediately({
+      rawDt: 0.016,
+      isSoftwareGl: false,
+      isFirstPersonOnFoot: false,
+      distanceToGoal: 8.5,
+    }),
+    true,
+  );
+});
+
+test('switchAudio cancels stale interior fade timeouts on immediate exit back to plaza', async () => {
+  const { switchAudio } = await import('../audio/switchAudio');
+
+  // Force clean baseline
+  switchAudio.setTrack('plaza', { immediate: true });
+  assert.equal(switchAudio.getTrack(), 'plaza');
+  assert.equal(switchAudio.getActiveOrPendingTrack(), 'plaza');
+
+  // Simulate rapid enter building -> exit building
+  switchAudio.setTrack('kfc_crispy');
+  switchAudio.setTrack('plaza', { immediate: true });
+  assert.equal(switchAudio.getTrack(), 'plaza');
+  assert.equal(switchAudio.getActiveOrPendingTrack(), 'plaza');
+
+  // Wait past the old crossfade timeout duration to ensure plaza stays active
+  await new Promise((resolve) => setTimeout(resolve, 110));
+  assert.equal(switchAudio.getTrack(), 'plaza');
+  assert.equal(switchAudio.getActiveOrPendingTrack(), 'plaza');
+
+  // Also ensure entering then immediately exiting via immediate: true works cleanly
+  switchAudio.setTrack('home', { immediate: true });
+  assert.equal(switchAudio.getTrack(), 'home');
+  switchAudio.setTrack('plaza', { immediate: true });
+  assert.equal(switchAudio.getTrack(), 'plaza');
+});
+
 
